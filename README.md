@@ -1,0 +1,99 @@
+<div align="center">
+
+# KEBR<span style="color:#C8FF2E">A</span>O
+
+**Breakbeat radio · 24/7**
+
+El ritmo kebrao del sur. Dale al play y a seguir a lo tuyo.
+
+[![Escuchar en directo](https://img.shields.io/badge/▶_ESCUCHAR-EN_DIRECTO-C8FF2E?style=for-the-badge&labelColor=070707)](https://javigt97.github.io/kebrao/)
+
+![HTML5](https://img.shields.io/badge/HTML5-070707?style=flat-square&logo=html5&logoColor=C8FF2E)
+![JavaScript](https://img.shields.io/badge/JavaScript-070707?style=flat-square&logo=javascript&logoColor=C8FF2E)
+![Web Audio](https://img.shields.io/badge/Web_Audio_API-070707?style=flat-square&logoColor=C8FF2E)
+![Cloudflare](https://img.shields.io/badge/Cloudflare_Pages-070707?style=flat-square&logo=cloudflare&logoColor=C8FF2E)
+![GitHub Pages](https://img.shields.io/badge/GitHub_Pages-070707?style=flat-square&logo=github&logoColor=C8FF2E)
+
+</div>
+
+---
+
+## Qué es
+
+KEBRAO es una radio online de breakbeat que emite las 24 horas. Esta es su página de escucha: una sola página, sin registro, sin anuncios y sin vueltas. Abrir, darle al play y sonar.
+
+Está pensada para el móvil primero, pero funciona igual en el ordenador, la tablet o la tele del salón.
+
+## Qué trae el reproductor
+
+| Función | Detalle |
+| --- | --- |
+| **Directo 24/7** | Reconexión automática si se corta la señal |
+| **Visualizador** | Barras desplazadas al ritmo del audio real |
+| **Modos de sonido** | Natural, Nitidez, Graves y Voz |
+| **Amplificación** | Hasta +15 dB con limitador, para altavoces flojos sin distorsión |
+| **Volumen** | Independiente del volumen del dispositivo |
+| **Temporizador** | Apagado automático en 15, 30, 60 o 90 minutos |
+| **Controles del sistema** | Play y pausa desde la pantalla de bloqueo y los auriculares |
+| **Compartir** | Enlace directo con el botón de compartir del móvil |
+| **Memoria** | Recuerda tu volumen, modo de sonido y amplificación |
+
+> Consejo de altavoz Bluetooth: pon el volumen del móvil al máximo y ajusta la amplificación según el altavoz. Si notas saturación, baja unos dB.
+
+## Cómo está montado
+
+```mermaid
+flowchart LR
+    A[Servidor de emisión] -->|audio| B[Proxy HTTPS<br/>Cloudflare Pages Function]
+    B -->|audio con CORS| C[Reproductor web<br/>GitHub Pages]
+    C --> D[Ecualizador + ganancia<br/>+ limitador]
+    D --> E[Tus oídos]
+```
+
+La página es HTML, CSS y JavaScript sin frameworks ni dependencias: un solo `index.html` que carga al instante.
+
+El audio pasa por un proxy HTTPS propio por dos motivos:
+
+1. **La dirección del servidor de emisión no aparece** ni en la página ni en este repositorio. Vive solo como variable secreta en Cloudflare.
+2. **El navegador puede procesar el audio** —ecualizador, amplificación y visualizador— porque el proxy sirve la señal con CORS y por HTTPS.
+
+## Estructura
+
+```text
+kebrao/
+├── index.html              Página y reproductor
+├── manifest.webmanifest    Instalable como app en el móvil
+├── assets/icon.svg         Icono
+├── functions/stream.js     Proxy HTTPS de la emisión
+├── wrangler.toml           Configuración de Cloudflare Pages
+└── .nojekyll               Publicación directa en GitHub Pages
+```
+
+## Probarlo en local
+
+```bash
+git clone https://github.com/JaviGT97/kebrao.git
+cd kebrao
+python3 -m http.server 8000
+```
+
+Y abre `http://localhost:8000`. El reproductor tirará del proxy público, así que suena sin configurar nada.
+
+## Despliegue
+
+- **Web:** GitHub Pages, rama `main`, carpeta raíz.
+- **Proxy:** Cloudflare Pages con la función `functions/stream.js` y la variable secreta `EMISION_URL` apuntando al servidor de emisión. Esa variable nunca se sube al repositorio.
+
+## Identidad
+
+Negro `#070707`, blanco hueso `#F4F1E8` y lima ácido `#C8FF2E`. Directo, sin adornos: como un cartel de rave pegado en una pared de Sevilla.
+
+---
+
+<div align="center">
+
+**KEBRAO · BREAKBEAT 24/7**
+
+Si satura, baja unos dB.
+
+</div>
