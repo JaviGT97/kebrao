@@ -10,8 +10,10 @@
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="KEBRAO"
-        android:theme="@style/Theme.Kebrao">
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="Kebrao"
+        android:theme="@style/Theme.Radio"
+        android:usesCleartextTraffic="true">
 
         <activity
             android:name=".MainActivity"
@@ -23,11 +25,20 @@
             </intent-filter>
         </activity>
 
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <service
             android:name=".RadioService"
             android:exported="true"
-            android:foregroundServiceType="mediaPlayback"
-            android:stopWithTask="false">
+            android:foregroundServiceType="mediaPlayback">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>

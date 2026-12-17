@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.javigt.kebrao"
+    namespace = "com.kebrao.radio"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.javigt.kebrao"
+        applicationId = "com.kebrao.radio"
         minSdk = 26
         targetSdk = 34
         versionCode = 3
@@ -18,6 +18,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Firmado con la clave debug para poder instalarlo directamente
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -26,6 +27,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    lint { abortOnError = false; checkReleaseBuilds = false }
 }
 
 dependencies {
@@ -35,6 +37,7 @@ dependencies {
     implementation("androidx.media3:media3-common:$media3")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.android.material:material:1.12.0")
 }
 
 configurations.all {

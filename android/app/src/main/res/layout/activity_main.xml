@@ -1,283 +1,473 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#070707"
-    android:fillViewport="true">
+    android:fillViewport="true"
+    android:overScrollMode="never"
+    android:scrollbars="none">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:paddingStart="18dp"
+        android:paddingTop="44dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="28dp">
 
-        <LinearLayout
+        <!-- Cabecera -->
+        <RelativeLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="■  KEBRAO RADIO"
-                android:textColor="#F4F1E8"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.12" />
-
-            <TextView
-                android:id="@+id/botonCompartir"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:padding="8dp"
-                android:text="Compartir"
-                android:textColor="#C8FF2E"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="vertical"
-            android:padding="20dp"
-            android:background="@drawable/tarjeta">
-
-            <TextView
-                android:id="@+id/status"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:paddingTop="5dp"
-                android:paddingBottom="5dp"
-                android:background="@drawable/pastilla_estado"
-                android:text="●  DETENIDA"
-                android:textColor="#B8B2A4"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.1" />
-
-            <TextView
-                android:id="@+id/titulo"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:text="KEBRAO"
-                android:textColor="#F4F1E8"
-                android:textSize="52sp"
-                android:textStyle="bold" />
+            android:layout_height="48dp">
 
             <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="6dp"
-                android:layout_marginTop="4dp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
-                <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="3" android:background="#F4F1E8" />
-                <View android:layout_width="10dp" android:layout_height="match_parent" />
-                <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#C8FF2E" />
-                <View android:layout_width="10dp" android:layout_height="match_parent" />
-                <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2" android:background="#F4F1E8" />
-                <View android:layout_width="10dp" android:layout_height="match_parent" />
-                <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#C8FF2E" />
-                <View android:layout_width="10dp" android:layout_height="match_parent" />
-                <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="3" android:background="#F4F1E8" />
+
+                <View
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:background="@color/accent" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:fontFamily="monospace"
+                    android:letterSpacing="0.2"
+                    android:text="KEBRAO RADIO"
+                    android:textColor="@color/text"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
-            <TextView
+            <ImageButton
+                android:id="@+id/shareButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_alignParentEnd="true"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Compartir la app"
+                android:src="@drawable/ic_share"
+                app:tint="@color/accent" />
+        </RelativeLayout>
+
+        <!-- Tarjeta principal -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/hero_bg"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="BREAKBEAT 24/7"
-                android:textColor="#F4F1E8"
-                android:textSize="14sp"
-                android:letterSpacing="0.25" />
+                android:background="@drawable/pill_bg"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="6dp">
+
+                <View
+                    android:id="@+id/liveDot"
+                    android:layout_width="8dp"
+                    android:layout_height="8dp"
+                    android:background="@drawable/dot" />
+
+                <TextView
+                    android:id="@+id/status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:fontFamily="monospace"
+                    android:letterSpacing="0.15"
+                    android:text="DETENIDA"
+                    android:textColor="@color/text"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="Kebrao - Breakbeat 24/7"
+                android:src="@drawable/kebrao_logo" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
+                android:layout_marginTop="14dp"
+                android:fontFamily="monospace"
+                android:letterSpacing="0.15"
                 android:text="SUENA AHORA"
-                android:textColor="#8A8578"
-                android:textSize="11sp"
-                android:letterSpacing="0.15" />
+                android:textColor="@color/muted"
+                android:textSize="10sp" />
 
             <TextView
                 android:id="@+id/nowPlaying"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="marquee"
+                android:marqueeRepeatLimit="marquee_forever"
+                android:singleLine="true"
                 android:text="Breakbeat 24/7"
-                android:textColor="#F4F1E8"
-                android:textSize="19sp"
+                android:textColor="@color/text"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
-            <LinearLayout
-                android:id="@+id/visualizador"
+            <com.kebrao.radio.EqualizerView
+                android:id="@+id/equalizer"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginTop="18dp"
-                android:orientation="horizontal"
-                android:gravity="bottom" />
+                android:layout_height="96dp"
+                android:layout_marginTop="16dp" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/playButton"
                 android:layout_width="match_parent"
-                android:layout_height="60dp"
+                android:layout_height="64dp"
                 android:layout_marginTop="18dp"
-                android:text="▶  ESCUCHAR"
-                android:textColor="#070707"
-                android:textSize="17sp"
+                android:letterSpacing="0.2"
+                android:text="ESCUCHAR"
+                android:textColor="@color/bg"
+                android:textSize="15sp"
                 android:textStyle="bold"
-                android:letterSpacing="0.1"
-                android:background="@drawable/boton_principal" />
+                app:backgroundTint="@color/accent"
+                app:cornerRadius="10dp"
+                app:icon="@drawable/ic_play"
+                app:iconGravity="textStart"
+                app:iconPadding="12dp"
+                app:iconSize="26dp"
+                app:iconTint="@color/bg" />
         </LinearLayout>
 
+        <!-- Modo de sonido -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:background="@drawable/card_bg"
             android:orientation="vertical"
-            android:padding="18dp"
-            android:background="@drawable/tarjeta">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="■  SONIDO"
-                android:textColor="#B8B2A4"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.15" />
+            android:padding="18dp">
 
             <LinearLayout
-                android:id="@+id/filaModos"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="horizontal" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:orientation="vertical"
-            android:padding="18dp"
-            android:background="@drawable/tarjeta">
-
-            <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="■  POTENCIA"
-                android:textColor="#B8B2A4"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.15" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
+                <View
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:background="@color/accent" />
+
                 <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Amplificación"
-                    android:textColor="#F4F1E8"
-                    android:textSize="15sp" />
-                <TextView
-                    android:id="@+id/gainLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="+9 dB"
-                    android:textColor="#C8FF2E"
-                    android:textSize="24sp"
+                    android:layout_marginStart="8dp"
+                    android:fontFamily="monospace"
+                    android:letterSpacing="0.18"
+                    android:text="SONIDO"
+                    android:textColor="@color/muted"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <SeekBar
-                android:id="@+id/gainBar"
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/eqGroup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:max="15"
-                android:progressTint="#C8FF2E"
-                android:thumbTint="#C8FF2E" />
+                android:layout_marginTop="10dp"
+                app:selectionRequired="true"
+                app:singleSelection="true">
 
-            <LinearLayout
-                android:id="@+id/filaPotencias"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:orientation="horizontal" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Volumen del dispositivo"
-                    android:textColor="#F4F1E8"
-                    android:textSize="15sp" />
-                <TextView
-                    android:id="@+id/etiquetaVolumen"
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/eqNatural"
+                    style="@style/Widget.Kebrao.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textColor="#C8FF2E"
+                    android:text="Natural" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/eqClarity"
+                    style="@style/Widget.Kebrao.Chip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Nitidez" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/eqBass"
+                    style="@style/Widget.Kebrao.Chip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Graves" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/eqVoice"
+                    style="@style/Widget.Kebrao.Chip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Voz" />
+            </com.google.android.material.chip.ChipGroup>
+        </LinearLayout>
+
+        <!-- Potencia -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="18dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <View
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:background="@color/accent" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:fontFamily="monospace"
+                    android:letterSpacing="0.18"
+                    android:text="POTENCIA"
+                    android:textColor="@color/muted"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <RelativeLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentStart="true"
+                    android:layout_alignBaseline="@id/gainValue"
+                    android:text="Amplificación"
+                    android:textColor="@color/text"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/gainValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentEnd="true"
+                    android:fontFamily="monospace"
+                    android:text="+9 dB"
+                    android:textColor="@color/accent"
+                    android:textSize="30sp"
+                    android:textStyle="bold" />
+            </RelativeLayout>
+
+            <com.google.android.material.slider.Slider
+                android:id="@+id/gainSlider"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:stepSize="1"
+                android:valueFrom="0"
+                android:valueTo="15"
+                app:haloRadius="18dp"
+                app:thumbRadius="11dp"
+                app:tickVisible="false"
+                app:trackHeight="6dp" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/presetNormal"
+                    style="@style/Widget.Kebrao.Chip.Action"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Normal" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/presetLoud"
+                    style="@style/Widget.Kebrao.Chip.Action"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Fuerte" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/presetBluetooth"
+                    style="@style/Widget.Kebrao.Chip.Action"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Bluetooth" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/presetMax"
+                    style="@style/Widget.Kebrao.Chip.Action"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Máximo" />
+            </com.google.android.material.chip.ChipGroup>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="14dp"
+                android:background="@color/stroke" />
+
+            <RelativeLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Volumen del dispositivo"
+                    android:textColor="@color/text"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/volumeValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentEnd="true"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/accent"
                     android:textSize="15sp"
                     android:textStyle="bold" />
-            </LinearLayout>
+            </RelativeLayout>
 
-            <SeekBar
-                android:id="@+id/volumeBar"
+            <com.google.android.material.slider.Slider
+                android:id="@+id/volumeSlider"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:progressTint="#C8FF2E"
-                android:thumbTint="#C8FF2E" />
+                android:stepSize="1"
+                android:valueFrom="0"
+                android:valueTo="15"
+                app:haloRadius="18dp"
+                app:thumbRadius="11dp"
+                app:tickVisible="false"
+                app:trackHeight="6dp" />
         </LinearLayout>
 
+        <!-- Temporizador -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:background="@drawable/card_bg"
             android:orientation="vertical"
-            android:padding="18dp"
-            android:background="@drawable/tarjeta">
+            android:padding="18dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="■  TEMPORIZADOR"
-                android:textColor="#B8B2A4"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.15" />
+            <RelativeLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
 
-            <LinearLayout
-                android:id="@+id/filaTemporizador"
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_centerVertical="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:layout_width="6dp"
+                        android:layout_height="6dp"
+                        android:background="@color/accent" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:fontFamily="monospace"
+                        android:letterSpacing="0.18"
+                        android:text="TEMPORIZADOR"
+                        android:textColor="@color/muted"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/sleepRemaining"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentEnd="true"
+                    android:layout_centerVertical="true"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/accent"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </RelativeLayout>
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/sleepGroup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="horizontal" />
+                android:layout_marginTop="10dp"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/sleepOff"
+                    style="@style/Widget.Kebrao.Chip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Off" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/sleep15"
+                    style="@style/Widget.Kebrao.Chip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="15 min" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/sleep30"
+                    style="@style/Widget.Kebrao.Chip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="30 min" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/sleep60"
+                    style="@style/Widget.Kebrao.Chip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="60 min" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/sleep90"
+                    style="@style/Widget.Kebrao.Chip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="90 min" />
+            </com.google.android.material.chip.ChipGroup>
         </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:layout_marginBottom="8dp"
+            android:layout_marginTop="18dp"
+            android:fontFamily="monospace"
+            android:gravity="center"
             android:text="BLUETOOTH: VOLUMEN DEL MÓVIL AL MÁXIMO Y AJUSTA LA POTENCIA. SI SATURA, BAJA UNOS dB."
-            android:textColor="#8A8578"
-            android:textSize="11sp"
-            android:letterSpacing="0.05" />
+            android:textColor="@color/muted"
+            android:textSize="10sp" />
     </LinearLayout>
 </ScrollView>
