@@ -7,6 +7,7 @@ import android.media.AudioAttributes as AtributosAudioSistema
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.audiofx.DynamicsProcessing
+import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.os.Build
 import android.os.Bundle
@@ -31,6 +32,10 @@ class RadioService : MediaSessionService() {
     companion object {
         const val URL_EMISION = "https://kebrao-stream.pages.dev/stream"
         const val ORDEN_GANANCIA = "com.javigt.kebrao.GANANCIA"
+        const val ORDEN_MODO = "com.javigt.kebrao.MODO"
+        const val ORDEN_TEMPORIZADOR = "com.javigt.kebrao.TEMPORIZADOR"
+        const val CLAVE_MODO = "modo"
+        const val CLAVE_MINUTOS = "minutos"
         const val CLAVE_GANANCIA_DB = "ganancia_db"
         const val PREFERENCIAS = "kebrao_prefs"
         const val GANANCIA_DEFECTO_DB = 9
@@ -45,6 +50,8 @@ class RadioService : MediaSessionService() {
     private var solicitudFoco: AudioFocusRequest? = null
     private var potenciador: LoudnessEnhancer? = null
     private var limitador: DynamicsProcessing? = null
+    private var ecualizador: Equalizer? = null
+    private var modoSonido = 0
     private var gananciaDb = GANANCIA_DEFECTO_DB
     private var pausadoPorFoco = false
     private var bajadoPorFoco = false
@@ -58,6 +65,14 @@ class RadioService : MediaSessionService() {
             reproductor.stop()
             stopSelf()
         }
+    }
+
+    private val apagadoTemporizador = Runnable {
+        quiereSonar = false
+        pausadoPorFoco = false
+        reproductor.pause()
+        reproductor.stop()
+        stopSelf()
     }
 
     private val reintento = Runnable {
@@ -106,6 +121,8 @@ class RadioService : MediaSessionService() {
         gestorAudio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         gananciaDb = getSharedPreferences(PREFERENCIAS, Context.MODE_PRIVATE)
             .getInt(CLAVE_GANANCIA_DB, GANANCIA_DEFECTO_DB)
+        modoSonido = getSharedPreferences(PREFERENCIAS, Context.MODE_PRIVATE)
+            .getInt(CLAVE_MODO, 0)
 
         val atributos = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -156,6 +173,7 @@ class RadioService : MediaSessionService() {
             override fun onPlayerError(error: PlaybackException) {
                 if (quiereSonar) {
                     manejador.removeCallbacks(reintento)
+        manejador.removeCallbacks(apagadoTemporizador)
                     manejador.postDelayed(reintento, ESPERA_REINTENTO_MS)
                 }
             }
@@ -163,6 +181,7 @@ class RadioService : MediaSessionService() {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED && quiereSonar && !pausadoPorFoco) {
                     manejador.removeCallbacks(reintento)
+        manejador.removeCallbacks(apagadoTemporizador)
                     manejador.postDelayed(reintento, ESPERA_REINTENTO_MS)
                 }
             }
@@ -170,6 +189,8 @@ class RadioService : MediaSessionService() {
         conectarEfectos(reproductor.audioSessionId)
 
         val ordenGanancia = SessionCommand(ORDEN_GANANCIA, Bundle.EMPTY)
+        val ordenModo = SessionCommand(ORDEN_MODO, Bundle.EMPTY)
+        val ordenTemporizador = SessionCommand(ORDEN_TEMPORIZADOR, Bundle.EMPTY)
         val intencionActividad = PendingIntent.getActivity(
             this,
             0,
@@ -184,7 +205,7 @@ class RadioService : MediaSessionService() {
                     controller: MediaSession.ControllerInfo
                 ): MediaSession.ConnectionResult {
                     val ordenes = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
-                        .buildUpon().add(ordenGanancia).build()
+                        .buildUpon().add(ordenGanancia).add(ordenModo).add(ordenTemporizador).build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                         .setAvailableSessionCommands(ordenes)
                         .build()
@@ -196,8 +217,12 @@ class RadioService : MediaSessionService() {
                     customCommand: SessionCommand,
                     args: Bundle
                 ): ListenableFuture<SessionResult> {
-                    if (customCommand.customAction == ORDEN_GANANCIA) {
-                        fijarGanancia(args.getInt(CLAVE_GANANCIA_DB, GANANCIA_DEFECTO_DB))
+                    when (customCommand.customAction) {
+                        ORDEN_GANANCIA -> fijarGanancia(
+                            args.getInt(CLAVE_GANANCIA_DB, GANANCIA_DEFECTO_DB)
+                        )
+                        ORDEN_MODO -> fijarModo(args.getInt(CLAVE_MODO, 0))
+                        ORDEN_TEMPORIZADOR -> fijarTemporizador(args.getInt(CLAVE_MINUTOS, 0))
                     }
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
@@ -234,6 +259,46 @@ class RadioService : MediaSessionService() {
         }
     }
 
+    private fun fijarModo(modo: Int) {
+        modoSonido = modo.coerceIn(0, 3)
+        getSharedPreferences(PREFERENCIAS, Context.MODE_PRIVATE)
+            .edit().putInt(CLAVE_MODO, modoSonido).apply()
+        aplicarModo()
+    }
+
+    private fun aplicarModo() {
+        val eq = ecualizador ?: return
+        val ajustes = when (modoSonido) {
+            1 -> Triple(-2f, 1.5f, 4.5f)
+            2 -> Triple(6f, 0f, -1f)
+            3 -> Triple(-4f, 4f, -1f)
+            else -> Triple(0f, 0f, 0f)
+        }
+        try {
+            val bandas = eq.numberOfBands.toInt()
+            val rango = eq.bandLevelRange
+            for (banda in 0 until bandas) {
+                val frecuencia = eq.getCenterFreq(banda.toShort()) / 1000
+                val db = when {
+                    frecuencia < 250 -> ajustes.first
+                    frecuencia > 4000 -> ajustes.third
+                    else -> ajustes.second
+                }
+                val nivel = (db * 100).toInt().coerceIn(rango[0].toInt(), rango[1].toInt())
+                eq.setBandLevel(banda.toShort(), nivel.toShort())
+            }
+            eq.enabled = modoSonido != 0
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun fijarTemporizador(minutos: Int) {
+        manejador.removeCallbacks(apagadoTemporizador)
+        if (minutos > 0) {
+            manejador.postDelayed(apagadoTemporizador, minutos * 60L * 1000L)
+        }
+    }
+
     private fun conectarEfectos(idSesionAudio: Int) {
         soltarEfectos()
         if (idSesionAudio == C.AUDIO_SESSION_ID_UNSET || idSesionAudio == 0) return
@@ -244,6 +309,12 @@ class RadioService : MediaSessionService() {
             }
         } catch (_: Exception) {
             potenciador = null
+        }
+        try {
+            ecualizador = Equalizer(0, idSesionAudio)
+            aplicarModo()
+        } catch (_: Exception) {
+            ecualizador = null
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
@@ -267,8 +338,10 @@ class RadioService : MediaSessionService() {
     private fun soltarEfectos() {
         try { potenciador?.release() } catch (_: Exception) {}
         try { limitador?.release() } catch (_: Exception) {}
+        try { ecualizador?.release() } catch (_: Exception) {}
         potenciador = null
         limitador = null
+        ecualizador = null
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = sesion
@@ -280,6 +353,7 @@ class RadioService : MediaSessionService() {
     override fun onDestroy() {
         manejador.removeCallbacks(cierrePorPausa)
         manejador.removeCallbacks(reintento)
+        manejador.removeCallbacks(apagadoTemporizador)
         soltarFoco()
         soltarEfectos()
         sesion?.release()

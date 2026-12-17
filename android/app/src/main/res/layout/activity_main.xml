@@ -1,93 +1,283 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:gravity="center_horizontal"
-    android:padding="24dp"
-    android:background="#070707">
+    android:background="#070707"
+    android:fillViewport="true">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="48dp"
-        android:text="KEBRAO"
-        android:textColor="#F4F1E8"
-        android:textSize="40sp"
-        android:textStyle="bold"
-        android:letterSpacing="0.08" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="breakbeat radio 24/7"
-        android:textColor="#C8FF2E"
-        android:textSize="15sp" />
-
-    <TextView
-        android:id="@+id/status"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:text="Pausada"
-        android:textColor="#F4F1E8"
-        android:textSize="16sp" />
-
-    <TextView
-        android:id="@+id/nowPlaying"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:gravity="center"
-        android:textColor="#B8B2A4"
-        android:textSize="14sp" />
+        android:orientation="vertical"
+        android:padding="16dp">
 
-    <Button
-        android:id="@+id/playButton"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="32dp"
-        android:minWidth="220dp"
-        android:minHeight="56dp"
-        android:text="Reproducir"
-        android:textSize="17sp"
-        android:textColor="#070707"
-        android:backgroundTint="#C8FF2E" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="48dp"
-        android:text="Volumen del dispositivo"
-        android:textColor="#F4F1E8" />
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="■  KEBRAO RADIO"
+                android:textColor="#F4F1E8"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.12" />
 
-    <SeekBar
-        android:id="@+id/volumeBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:progressTint="#C8FF2E"
-        android:thumbTint="#C8FF2E" />
+            <TextView
+                android:id="@+id/botonCompartir"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:padding="8dp"
+                android:text="Compartir"
+                android:textColor="#C8FF2E"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
-    <TextView
-        android:id="@+id/gainLabel"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:textColor="#F4F1E8" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical"
+            android:padding="20dp"
+            android:background="@drawable/tarjeta">
 
-    <SeekBar
-        android:id="@+id/gainBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:max="15"
-        android:progressTint="#C8FF2E"
-        android:thumbTint="#C8FF2E" />
+            <TextView
+                android:id="@+id/status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
+                android:paddingTop="5dp"
+                android:paddingBottom="5dp"
+                android:background="@drawable/pastilla_estado"
+                android:text="●  DETENIDA"
+                android:textColor="#B8B2A4"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.1" />
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="La amplificación pasa por un limitador para evitar distorsión. Si grabas un audio o entra una llamada, la radio se pausa sola y vuelve cuando terminas."
-        android:textColor="#B8B2A4"
-        android:textSize="12sp" />
-</LinearLayout>
+            <TextView
+                android:id="@+id/titulo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="KEBRAO"
+                android:textColor="#F4F1E8"
+                android:textSize="52sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="6dp"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
+                <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="3" android:background="#F4F1E8" />
+                <View android:layout_width="10dp" android:layout_height="match_parent" />
+                <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#C8FF2E" />
+                <View android:layout_width="10dp" android:layout_height="match_parent" />
+                <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2" android:background="#F4F1E8" />
+                <View android:layout_width="10dp" android:layout_height="match_parent" />
+                <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#C8FF2E" />
+                <View android:layout_width="10dp" android:layout_height="match_parent" />
+                <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="3" android:background="#F4F1E8" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="BREAKBEAT 24/7"
+                android:textColor="#F4F1E8"
+                android:textSize="14sp"
+                android:letterSpacing="0.25" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:text="SUENA AHORA"
+                android:textColor="#8A8578"
+                android:textSize="11sp"
+                android:letterSpacing="0.15" />
+
+            <TextView
+                android:id="@+id/nowPlaying"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Breakbeat 24/7"
+                android:textColor="#F4F1E8"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/visualizador"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="18dp"
+                android:orientation="horizontal"
+                android:gravity="bottom" />
+
+            <Button
+                android:id="@+id/playButton"
+                android:layout_width="match_parent"
+                android:layout_height="60dp"
+                android:layout_marginTop="18dp"
+                android:text="▶  ESCUCHAR"
+                android:textColor="#070707"
+                android:textSize="17sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.1"
+                android:background="@drawable/boton_principal" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="vertical"
+            android:padding="18dp"
+            android:background="@drawable/tarjeta">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="■  SONIDO"
+                android:textColor="#B8B2A4"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.15" />
+
+            <LinearLayout
+                android:id="@+id/filaModos"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="vertical"
+            android:padding="18dp"
+            android:background="@drawable/tarjeta">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="■  POTENCIA"
+                android:textColor="#B8B2A4"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.15" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Amplificación"
+                    android:textColor="#F4F1E8"
+                    android:textSize="15sp" />
+                <TextView
+                    android:id="@+id/gainLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="+9 dB"
+                    android:textColor="#C8FF2E"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <SeekBar
+                android:id="@+id/gainBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="15"
+                android:progressTint="#C8FF2E"
+                android:thumbTint="#C8FF2E" />
+
+            <LinearLayout
+                android:id="@+id/filaPotencias"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Volumen del dispositivo"
+                    android:textColor="#F4F1E8"
+                    android:textSize="15sp" />
+                <TextView
+                    android:id="@+id/etiquetaVolumen"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#C8FF2E"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <SeekBar
+                android:id="@+id/volumeBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:progressTint="#C8FF2E"
+                android:thumbTint="#C8FF2E" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="vertical"
+            android:padding="18dp"
+            android:background="@drawable/tarjeta">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="■  TEMPORIZADOR"
+                android:textColor="#B8B2A4"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.15" />
+
+            <LinearLayout
+                android:id="@+id/filaTemporizador"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="8dp"
+            android:text="BLUETOOTH: VOLUMEN DEL MÓVIL AL MÁXIMO Y AJUSTA LA POTENCIA. SI SATURA, BAJA UNOS dB."
+            android:textColor="#8A8578"
+            android:textSize="11sp"
+            android:letterSpacing="0.05" />
+    </LinearLayout>
+</ScrollView>
