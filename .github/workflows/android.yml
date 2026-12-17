@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "android/**"
+      - "tools/**"
       - ".github/workflows/android.yml"
 
 jobs:
@@ -16,6 +17,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Probar el motor de audio
+        run: |
+          mkdir -p /tmp/dsp
+          javac -encoding UTF-8 -d /tmp/dsp android/app/src/main/java/com/kebrao/radio/audio/KebraoDsp.java tools/audiotest/DspTest.java
+          java -cp /tmp/dsp DspTest
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
