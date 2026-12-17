@@ -81,7 +81,38 @@ class RadioService : MediaSessionService() {
     private val prefs get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private val retryRunnable = Runnable {
-        if (player.playWhenReady) player.prepare()
+        if (quiereSonar && !pausedByFocus) {
+            player.prepare()
+            player.play()
+        }
+    }
+
+    private var bufferizandoDesde = 0L
+    private val vigilante = object : Runnable {
+        override fun run() {
+            if (quiereSonar && !pausedByFocus) {
+                when (player.playbackState) {
+                    Player.STATE_ENDED, Player.STATE_IDLE -> reconectar()
+                    Player.STATE_BUFFERING -> {
+                        if (bufferizandoDesde == 0L) {
+                            bufferizandoDesde = System.currentTimeMillis()
+                        } else if (System.currentTimeMillis() - bufferizandoDesde > 30_000L) {
+                            bufferizandoDesde = 0L
+                            reconectar()
+                        }
+                    }
+                    else -> bufferizandoDesde = 0L
+                }
+            }
+            handler.postDelayed(this, 10_000L)
+        }
+    }
+
+    private fun reconectar() {
+        handler.removeCallbacks(retryRunnable)
+        val espera = minOf(3_000L * (retryCount + 1), 15_000L)
+        retryCount++
+        handler.postDelayed(retryRunnable, espera)
     }
 
     private val oyenteFoco = AudioManager.OnAudioFocusChangeListener { cambio ->
@@ -212,6 +243,7 @@ class RadioService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) retryCount = 0
+                if (playbackState == Player.STATE_ENDED && quiereSonar && !pausedByFocus) reconectar()
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -239,15 +271,13 @@ class RadioService : MediaSessionService() {
 
             // Reconexión automática con espera creciente (3 s, 6 s ... hasta 15 s)
             override fun onPlayerError(error: PlaybackException) {
-                handler.removeCallbacks(retryRunnable)
-                val delay = minOf(3_000L * (retryCount + 1), 15_000L)
-                retryCount++
-                handler.postDelayed(retryRunnable, delay)
+                if (quiereSonar && !pausedByFocus) reconectar()
             }
         })
 
         val setFx = SessionCommand(CMD_SET_FX, Bundle.EMPTY)
         val sleep = SessionCommand(CMD_SLEEP, Bundle.EMPTY)
+        handler.postDelayed(vigilante, 10_000L)
         session = MediaSession.Builder(this, player)
             .setCallback(object : MediaSession.Callback {
                 override fun onConnect(
