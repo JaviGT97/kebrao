@@ -101,6 +101,18 @@ class RadioService : MediaSessionService() {
                             reconectar()
                         }
                     }
+                    Player.STATE_READY -> {
+                        bufferizandoDesde = 0L
+                        val porDelante = player.bufferedPosition - player.currentPosition
+                        if (porDelante > 20_000L) {
+                            if (player.isCurrentMediaItemSeekable && player.duration > 0) {
+                                player.seekTo(player.duration)
+                            } else {
+                                player.prepare()
+                                player.play()
+                            }
+                        }
+                    }
                     else -> bufferizandoDesde = 0L
                 }
             }
@@ -198,7 +210,7 @@ class RadioService : MediaSessionService() {
 
         // Más colchón de buffer: menos cortes en móvil y mejor con Bluetooth
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, 2_500, 5_000)
+            .setBufferDurationsMs(10_000, 20_000, 1_500, 3_000)
             .build()
 
         // El audio pasa por nuestro procesador justo antes de salir al sistema. La salida en coma
