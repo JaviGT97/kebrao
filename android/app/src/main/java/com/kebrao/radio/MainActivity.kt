@@ -48,6 +48,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var eqGroup: ChipGroup
     private lateinit var sleepGroup: ChipGroup
     private lateinit var sleepRemaining: TextView
+    private lateinit var oyentes: TextView
 
     /** Momento en que se armó el temporizador; evita resetear el chip antes de que el servicio confirme. */
     private var sleepArmedAtMs = 0L
@@ -100,6 +101,8 @@ class MainActivity : AppCompatActivity() {
         eqGroup = findViewById(R.id.eqGroup)
         sleepGroup = findViewById(R.id.sleepGroup)
         sleepRemaining = findViewById(R.id.sleepRemaining)
+        oyentes = findViewById(R.id.oyentes)
+        cargarOyentes()
         nowPlaying.isSelected = true // activa el desplazamiento del título
 
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -162,6 +165,26 @@ class MainActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.shareButton).setOnClickListener {
             shareApp()
         }
+    }
+
+    private fun cargarOyentes() {
+        Thread {
+            var texto = ""
+            try {
+                val conexion = java.net.URL("https://kebrao-stream.pages.dev/oyentes")
+                    .openConnection() as java.net.HttpURLConnection
+                conexion.connectTimeout = 5000
+                conexion.readTimeout = 5000
+                val cuerpo = conexion.inputStream.bufferedReader().readText()
+                val numero = Regex("\"oyentes\"\\s*:\\s*(\\d+)").find(cuerpo)?.groupValues?.get(1)?.toIntOrNull()
+                if (numero != null) {
+                    texto = if (numero == 1) "1 OYENTE EN LÍNEA" else "$numero OYENTES EN LÍNEA"
+                }
+            } catch (_: Exception) {
+            }
+            ui.post { oyentes.text = texto }
+            ui.postDelayed({ cargarOyentes() }, 30000)
+        }.start()
     }
 
     override fun onStart() {
