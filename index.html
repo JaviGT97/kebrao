@@ -191,31 +191,48 @@
     return a;
   }
 
-  function buildGraph(){
+  const MODOS = { natural:0, clarity:1, bass:2, voice:3 };
+  async function buildGraph(){
     const AC = window.AudioContext || window.webkitAudioContext;
     ctx = new AC();
     const src = ctx.createMediaElementSource(audio);
-    const low = ctx.createBiquadFilter();  low.type = "lowshelf";  low.frequency.value = 140;
-    const mid = ctx.createBiquadFilter();  mid.type = "peaking";   mid.frequency.value = 2200; mid.Q.value = .9;
-    const hi  = ctx.createBiquadFilter();  hi.type  = "highshelf"; hi.frequency.value = 4500;
-    const gain = ctx.createGain();
-    const lim = ctx.createDynamicsCompressor();     
-    lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .003; lim.release.value = .12;
     const an = ctx.createAnalyser(); an.fftSize = 128; an.smoothingTimeConstant = .78;
-    src.connect(low); low.connect(mid); mid.connect(hi); hi.connect(gain); gain.connect(lim); lim.connect(an); an.connect(ctx.destination);
-    nodes = { low, mid, hi, gain, an };
+    let motor = null;
+    try {
+      await ctx.audioWorklet.addModule("assets/motor-audio.js");
+      motor = new AudioWorkletNode(ctx, "motor-kebrao", {
+        numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
+        processorOptions: { gananciaDb: state.gain, modo: MODOS[state.mode] ?? 0 }
+      });
+    } catch { motor = null; }
+    if (motor){
+      src.connect(motor); motor.connect(an); an.connect(ctx.destination);
+      nodes = { motor, an };
+    } else {
+      const low = ctx.createBiquadFilter();  low.type = "lowshelf";  low.frequency.value = 140;
+      const mid = ctx.createBiquadFilter();  mid.type = "peaking";   mid.frequency.value = 2200; mid.Q.value = .9;
+      const hi  = ctx.createBiquadFilter();  hi.type  = "highshelf"; hi.frequency.value = 4500;
+      const gain = ctx.createGain();
+      const lim = ctx.createDynamicsCompressor();
+      lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .003; lim.release.value = .12;
+      src.connect(low); low.connect(mid); mid.connect(hi); hi.connect(gain); gain.connect(lim); lim.connect(an); an.connect(ctx.destination);
+      nodes = { low, mid, hi, gain, an };
+    }
     applyFx();
   }
-
-  const MODES = {
-    natural:{low:0, mid:0, hi:0},
-    clarity:{low:-2,mid:1.5,hi:4.5},
-    bass:   {low:6, mid:0, hi:-1},
-    voice:  {low:-4,mid:4, hi:-1}
-  };
   function applyFx(){
     if (!nodes) return;
-    const m = MODES[state.mode] || MODES.natural, t = ctx.currentTime;
+    if (nodes.motor){
+      nodes.motor.port.postMessage({ gananciaDb: state.gain, modo: MODOS[state.mode] ?? 0 });
+      return;
+    }
+    const valores = {
+      natural:{low:0, mid:0, hi:0},
+      clarity:{low:-2,mid:1.5,hi:4.5},
+      bass:   {low:6, mid:0, hi:-1},
+      voice:  {low:-4,mid:4, hi:-1}
+    };
+    const m = valores[state.mode] || valores.natural, t = ctx.currentTime;
     nodes.low.gain.setTargetAtTime(m.low, t, .02);
     nodes.mid.gain.setTargetAtTime(m.mid, t, .02);
     nodes.hi.gain.setTargetAtTime(m.hi,  t, .02);
@@ -229,7 +246,7 @@
     audio = newAudio(cors);
     fxOk = false;
     if (cors){
-      try { buildGraph(); fxOk = true; } catch { fxOk = false; }
+      buildGraph().then(() => { fxOk = true; }).catch(() => { fxOk = false; });
     }
     $("fxNote").classList.toggle("hidden", cors || !wantPlay);
     audio.dataset.cors = cors ? "1" : "0";

@@ -50,7 +50,7 @@ flowchart LR
     D --> E[Tus oídos]
 ```
 
-La página es HTML, CSS y JavaScript sin frameworks ni dependencias: un solo `index.html` que carga al instante.
+La página es HTML, CSS y JavaScript sin frameworks ni dependencias. El sonido pasa por el mismo motor que la app Android, portado a un AudioWorklet (`assets/motor-audio.js`): ecualizador, ganancia, compresor suave y limitador con anticipación, con la misma respuesta medida. Si el navegador no soporta AudioWorklet, cae a la cadena clásica de Web Audio.
 
 El audio pasa por un proxy HTTPS propio por dos motivos:
 
@@ -64,6 +64,7 @@ kebrao/
 ├── index.html              Página y reproductor
 ├── manifest.webmanifest    Instalable como app en el móvil
 ├── assets/icon.svg         Icono
+├── assets/motor-audio.js   Motor de audio de la web (AudioWorklet, el mismo que la app)
 ├── functions/stream.js     Proxy HTTPS de la emisión
 ├── wrangler.toml           Configuración de Cloudflare Pages
 ├── android/                App Android nativa (Kotlin + Media3)
