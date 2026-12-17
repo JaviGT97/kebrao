@@ -49,6 +49,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sleepGroup: ChipGroup
     private lateinit var sleepRemaining: TextView
 
+    /** Momento en que se armó el temporizador; evita resetear el chip antes de que el servicio confirme. */
+    private var sleepArmedAtMs = 0L
+
     private val prefs by lazy { getSharedPreferences(RadioService.PREFS, Context.MODE_PRIVATE) }
 
     private val eqChips = mapOf(
@@ -231,6 +234,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun sendSleep(minutes: Int) {
+        sleepArmedAtMs = if (minutes > 0) System.currentTimeMillis() else 0L
         val args = Bundle().apply { putInt(RadioService.KEY_MINUTES, minutes) }
         controller?.sendCustomCommand(SessionCommand(RadioService.CMD_SLEEP, Bundle.EMPTY), args)
         // El servicio escribe el fin en las preferencias; mostramos el estado enseguida
@@ -255,7 +259,9 @@ class MainActivity : AppCompatActivity() {
             sleepRemaining.text = String.format("Se apaga en %d:%02d", m, s)
         } else {
             sleepRemaining.text = ""
-            if (end > 0 && sleepGroup.checkedChipId != R.id.sleepOff) sleepGroup.check(R.id.sleepOff)
+            // El temporizador terminó (el servicio pone el fin a 0): desmarcar el chip.
+            val confirmado = System.currentTimeMillis() - sleepArmedAtMs > 3000
+            if ((end > 0 || confirmado) && sleepGroup.checkedChipId != R.id.sleepOff) sleepGroup.check(R.id.sleepOff)
         }
     }
 

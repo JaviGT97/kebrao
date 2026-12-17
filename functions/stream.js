@@ -20,5 +20,7 @@ export async function onRequestGet(contexto) {
 
 export async function onRequestHead(contexto) {
   const respuesta = await onRequestGet(contexto);
+  // Cerrar la conexión con la emisión: sin esto queda abierta y consumiendo hasta que caduque
+  try { await respuesta.body?.cancel(); } catch (_) {}
   return new Response(null, { status: respuesta.status, headers: respuesta.headers });
 }

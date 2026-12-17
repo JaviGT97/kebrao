@@ -5,11 +5,6 @@ import android.content.Intent
 import android.media.AudioAttributes as AtributosAudioSistema
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.audiofx.BassBoost
-import android.media.audiofx.DynamicsProcessing
-import android.media.audiofx.Equalizer
-import android.media.audiofx.LoudnessEnhancer
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -19,10 +14,14 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -30,6 +29,8 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.kebrao.radio.audio.KebraoAudioProcessor
+import com.kebrao.radio.audio.KebraoDsp
 
 @OptIn(UnstableApi::class)
 class RadioService : MediaSessionService() {
@@ -52,20 +53,18 @@ class RadioService : MediaSessionService() {
         /** Si la pausa dura más que esto, al reanudar se vuelve a conectar al directo. */
         const val STALE_AFTER_MS = 20_000L
 
-        const val EQ_NATURAL = 0
-        const val EQ_CLARITY = 1
-        const val EQ_BASS = 2
-        const val EQ_VOICE = 3
+        const val EQ_NATURAL = KebraoDsp.MODE_NATURAL
+        const val EQ_CLARITY = KebraoDsp.MODE_CLARITY
+        const val EQ_BASS = KebraoDsp.MODE_BASS
+        const val EQ_VOICE = KebraoDsp.MODE_VOICE
     }
 
     private var session: MediaSession? = null
     private lateinit var player: ExoPlayer
     private val handler = Handler(Looper.getMainLooper())
 
-    private var equalizer: Equalizer? = null
-    private var bassBoost: BassBoost? = null
-    private var enhancer: LoudnessEnhancer? = null
-    private var limiter: DynamicsProcessing? = null
+    /** Motor de audio propio (EQ + ganancia + compresor + limitador): suena igual en todos los móviles. */
+    private val audioFx = KebraoAudioProcessor()
 
     private var gainDb = DEFAULT_GAIN_DB
     private var eqMode = EQ_NATURAL
@@ -102,6 +101,9 @@ class RadioService : MediaSessionService() {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 pausedByFocus = false
                 quiereSonar = false
+                // Si estaba atenuada, que no se quede a 0,15 al volver a darle al play
+                bajadoPorFoco = false
+                player.volume = 1f
                 player.pause()
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
@@ -154,6 +156,7 @@ class RadioService : MediaSessionService() {
 
         gainDb = prefs.getInt(KEY_GAIN_DB, DEFAULT_GAIN_DB)
         eqMode = prefs.getInt(KEY_EQ, EQ_NATURAL)
+        audioFx.setTarget(gainDb, eqMode)
         // Un temporizador no sobrevive a que se reinicie el servicio
         prefs.edit().putLong(PREF_SLEEP_END, 0L).putInt(PREF_SLEEP_MIN, 0).apply()
 
@@ -167,7 +170,21 @@ class RadioService : MediaSessionService() {
             .setBufferDurationsMs(15_000, 50_000, 2_500, 5_000)
             .build()
 
-        player = ExoPlayer.Builder(this)
+        // El audio pasa por nuestro procesador justo antes de salir al sistema. La salida en coma
+        // flotante va desactivada a propósito: la cadena de Media3 (Sonic, saltar silencios) exige 16 bits.
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setAudioProcessors(arrayOf<AudioProcessor>(audioFx))
+                .setEnableFloatOutput(false)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .build()
+        }
+
+        player = ExoPlayer.Builder(this, renderers)
             .setLoadControl(loadControl)
             .setAudioAttributes(attrs, /* handleAudioFocus = */ false)
             .setHandleAudioBecomingNoisy(true)
@@ -193,10 +210,6 @@ class RadioService : MediaSessionService() {
         )
 
         player.addListener(object : Player.Listener {
-            override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                attachEffects(audioSessionId)
-            }
-
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) retryCount = 0
             }
@@ -207,6 +220,9 @@ class RadioService : MediaSessionService() {
                     if (!pausedByFocus && !pedirFoco()) {
                         pausedByFocus = true
                         player.pause()
+                    } else if (bajadoPorFoco) {
+                        bajadoPorFoco = false
+                        player.volume = 1f
                     }
                     val stale = pausedAt > 0 && System.currentTimeMillis() - pausedAt > STALE_AFTER_MS
                     pausedAt = 0L
@@ -229,7 +245,6 @@ class RadioService : MediaSessionService() {
                 handler.postDelayed(retryRunnable, delay)
             }
         })
-        attachEffects(player.audioSessionId)
 
         val setFx = SessionCommand(CMD_SET_FX, Bundle.EMPTY)
         val sleep = SessionCommand(CMD_SLEEP, Bundle.EMPTY)
@@ -286,107 +301,7 @@ class RadioService : MediaSessionService() {
         gainDb = db.coerceIn(0, MAX_GAIN_DB)
         eqMode = eq
         prefs.edit().putInt(KEY_GAIN_DB, gainDb).putInt(KEY_EQ, eqMode).apply()
-        try { enhancer?.setTargetGain(gainDb * 100) } catch (_: Exception) {}
-        applyEq()
-    }
-
-    /** Ajuste (en milibelios) por banda según la frecuencia central (Hz). */
-    private fun eqOffset(mode: Int, hz: Int): Int = when (mode) {
-        EQ_CLARITY -> when {      // más presencia y aire, menos "barro"
-            hz < 250 -> -200
-            hz < 1000 -> 0
-            hz < 3000 -> 250
-            else -> 450
-        }
-        EQ_BASS -> when {         // más cuerpo en graves
-            hz < 250 -> 550
-            hz < 1000 -> 150
-            else -> 0
-        }
-        EQ_VOICE -> when {        // locución más clara
-            hz < 150 -> -400
-            hz < 500 -> 0
-            hz < 4000 -> 300
-            else -> -100
-        }
-        else -> 0
-    }
-
-    private fun applyEq() {
-        try {
-            equalizer?.let { e ->
-                val min = e.bandLevelRange[0].toInt()
-                val max = e.bandLevelRange[1].toInt()
-                for (b in 0 until e.numberOfBands.toInt()) {
-                    val hz = e.getCenterFreq(b.toShort()) / 1000
-                    val level = eqOffset(eqMode, hz).coerceIn(min, max)
-                    e.setBandLevel(b.toShort(), level.toShort())
-                }
-                e.enabled = eqMode != EQ_NATURAL
-            }
-        } catch (_: Exception) {}
-        try {
-            bassBoost?.let { bb ->
-                if (bb.strengthSupported) {
-                    bb.setStrength((if (eqMode == EQ_BASS) 600 else 0).toShort())
-                    bb.enabled = eqMode == EQ_BASS
-                }
-            }
-        } catch (_: Exception) {}
-    }
-
-    private fun attachEffects(audioSessionId: Int) {
-        releaseEffects()
-        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET || audioSessionId == 0) return
-
-        try { equalizer = Equalizer(0, audioSessionId) } catch (_: Exception) {}
-        try { bassBoost = BassBoost(0, audioSessionId) } catch (_: Exception) {}
-        applyEq()
-
-        // Ganancia con limitador suave interno
-        try {
-            enhancer = LoudnessEnhancer(audioSessionId).apply {
-                setTargetGain(gainDb * 100)
-                enabled = true
-            }
-        } catch (_: Exception) {
-            enhancer = null
-        }
-
-        // Limitador final (API 28+): evita el recorte duro, clave para Bluetooth
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            try {
-                val config = DynamicsProcessing.Config.Builder(
-                    DynamicsProcessing.VARIANT_FAVOR_TIME_RESOLUTION,
-                    2, false, 0, false, 0, false, 0, true
-                ).build()
-                val dp = DynamicsProcessing(0, audioSessionId, config)
-                val lim = DynamicsProcessing.Limiter(
-                    true, true, 0,
-                    1f,     // ataque ms
-                    80f,    // relajación ms
-                    20f,    // ratio
-                    -1.5f,  // umbral dB
-                    0f      // ganancia posterior
-                )
-                for (ch in 0 until 2) dp.setLimiterByChannelIndex(ch, lim)
-                dp.enabled = true
-                limiter = dp
-            } catch (_: Exception) {
-                limiter = null
-            }
-        }
-    }
-
-    private fun releaseEffects() {
-        try { equalizer?.release() } catch (_: Exception) {}
-        try { bassBoost?.release() } catch (_: Exception) {}
-        try { enhancer?.release() } catch (_: Exception) {}
-        try { limiter?.release() } catch (_: Exception) {}
-        equalizer = null
-        bassBoost = null
-        enhancer = null
-        limiter = null
+        audioFx.setTarget(gainDb, eqMode)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -401,7 +316,6 @@ class RadioService : MediaSessionService() {
     override fun onDestroy() {
         soltarFoco()
         handler.removeCallbacksAndMessages(null)
-        releaseEffects()
         session?.release()
         session = null
         player.release()

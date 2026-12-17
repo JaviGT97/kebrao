@@ -67,6 +67,7 @@ kebrao/
 ├── functions/stream.js     Proxy HTTPS de la emisión
 ├── wrangler.toml           Configuración de Cloudflare Pages
 ├── android/                App Android nativa (Kotlin + Media3)
+├── tools/audiotest/        Pruebas medidas del motor de audio (Java puro)
 └── .nojekyll               Publicación directa en GitHub Pages
 ```
 
@@ -75,8 +76,8 @@ kebrao/
 En `android/` vive la app nativa de KEBRAO para Android (Kotlin + Media3), para llevar la radio en el bolsillo con controles en la notificación y la pantalla de bloqueo.
 
 - **Segundo plano de verdad:** si grabas un audio, entra una llamada o suena otra app, la radio se pausa sola y **vuelve sola** al terminar, reconectando al directo.
-- **Notificación que aguanta:** al pausar, la notificación se queda una hora para darle al play sin abrir la app; si pasa esa hora sin sonar, se quita sola.
-- **Amplificación con limitador** hasta +15 dB, igual que en la web.
+- **Cierre limpio:** al cerrar la app desde recientes, la radio se para y la notificación desaparece.
+- **Motor de audio propio** (ecualizador, ganancia, compresor suave y limitador con anticipación) dentro de la app: suena igual en todos los móviles y no depende de los efectos del fabricante. Hasta +15 dB sin pasar de -1 dBFS.
 - Suena a través del mismo proxy HTTPS, así que la dirección del servidor tampoco aparece en la app.
 
 Para compilarla hace falta Android Studio o Gradle con el SDK de Android:
@@ -87,6 +88,17 @@ gradle assembleRelease
 ```
 
 El APK sale en `android/app/build/outputs/apk/release/`.
+
+### Probar el motor de audio
+
+El motor (`android/.../audio/KebraoDsp.java`) no depende de Android, así que se mide en cualquier ordenador con Java 17+:
+
+```bash
+javac -encoding UTF-8 -d /tmp/dsp android/app/src/main/java/com/kebrao/radio/audio/KebraoDsp.java tools/audiotest/DspTest.java
+java -cp /tmp/dsp DspTest
+```
+
+Comprueba respuesta del ecualizador, exactitud de la ganancia, curva del compresor, techo del limitador con señales de peor caso, distorsión, latencia y velocidad. El workflow de GitHub lo ejecuta antes de compilar el APK.
 
 ## Probarlo en local
 
