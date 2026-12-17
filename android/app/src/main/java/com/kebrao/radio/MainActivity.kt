@@ -148,7 +148,7 @@ class MainActivity : AppCompatActivity() {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
             val c = controller ?: return@setOnClickListener
             if (c.playWhenReady && c.playbackState != Player.STATE_IDLE) {
-                c.pause() // la notificación sigue 1 h para reanudar rápido
+                c.pause()
             } else {
                 c.prepare()
                 c.play()

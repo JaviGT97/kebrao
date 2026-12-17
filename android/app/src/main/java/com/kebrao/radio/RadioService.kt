@@ -49,9 +49,6 @@ class RadioService : MediaSessionService() {
 
         const val DEFAULT_GAIN_DB = 9
         const val MAX_GAIN_DB = 15
-
-        /** Tiempo que la notificación sigue viva tras pausar (1 hora). */
-        const val IDLE_TIMEOUT_MS = 60 * 60 * 1000L
         /** Si la pausa dura más que esto, al reanudar se vuelve a conectar al directo. */
         const val STALE_AFTER_MS = 20_000L
 
@@ -75,7 +72,6 @@ class RadioService : MediaSessionService() {
     private var retryCount = 0
 
     // Pausa / foco de audio
-    private var holdNotification = false
     private var pausedAt = 0L
     private var pausedByFocus = false
     private var bajadoPorFoco = false
@@ -87,13 +83,6 @@ class RadioService : MediaSessionService() {
 
     private val retryRunnable = Runnable {
         if (player.playWhenReady) player.prepare()
-    }
-
-    /** Pasada 1 hora en pausa sin reproducir nada, se quita la notificación y se cierra el servicio. */
-    private val idleRunnable = Runnable {
-        holdNotification = false
-        player.stop()
-        stopSelf()
     }
 
     private val oyenteFoco = AudioManager.OnAudioFocusChangeListener { cambio ->
@@ -122,8 +111,6 @@ class RadioService : MediaSessionService() {
                 }
                 if (pausedByFocus) {
                     pausedByFocus = false
-                    handler.removeCallbacks(idleRunnable)
-                    holdNotification = false
                     player.prepare()
                     player.play()
                 }
@@ -217,8 +204,6 @@ class RadioService : MediaSessionService() {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) {
                     quiereSonar = true
-                    handler.removeCallbacks(idleRunnable)
-                    holdNotification = false
                     if (!pausedByFocus && !pedirFoco()) {
                         pausedByFocus = true
                         player.pause()
@@ -233,10 +218,6 @@ class RadioService : MediaSessionService() {
                         quiereSonar = false
                         soltarFoco()
                     }
-                    // La notificación se mantiene 1 hora aunque esté en pausa
-                    holdNotification = true
-                    handler.removeCallbacks(idleRunnable)
-                    handler.postDelayed(idleRunnable, IDLE_TIMEOUT_MS)
                 }
             }
 
@@ -410,15 +391,11 @@ class RadioService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
-    /** Mientras esté en pausa dentro de la hora, la notificación queda fija (no se cierra al instante). */
-    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
-        val keep = holdNotification && player.playbackState != Player.STATE_IDLE
-        super.onUpdateNotification(session, startInForegroundRequired || keep)
-    }
-
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Al cerrar la app desde recientes: seguir si suena o está en pausa dentro de la hora
-        if (player.playbackState == Player.STATE_IDLE) stopSelf()
+        quiereSonar = false
+        pausedByFocus = false
+        player.stop()
+        stopSelf()
     }
 
     override fun onDestroy() {
