@@ -187,6 +187,7 @@
     a.addEventListener("playing", () => { retry = 0; setStatus("live","EN DIRECTO"); setPlayUi(true); });
     a.addEventListener("waiting", () => { if (wantPlay) setStatus("wait","CONECTANDO"); });
     a.addEventListener("error", onError);
+    a.addEventListener("ended", () => { if (wantPlay) start(a.dataset.cors === "1"); });
     a.addEventListener("stalled", () => { if (wantPlay) setStatus("wait","RECONECTANDO"); });
     return a;
   }
@@ -339,6 +340,22 @@
         ? datos.oyentes + (datos.oyentes === 1 ? " OYENTE EN LÍNEA" : " OYENTES EN LÍNEA") : "";
     } catch { $("oyentes").textContent = ""; }
   }
+  let cargandoDesde = 0;
+  setInterval(() => {
+    if (!wantPlay || !audio) { cargandoDesde = 0; return; }
+    try {
+      if (audio.buffered.length) {
+        const porDelante = audio.buffered.end(audio.buffered.length - 1) - audio.currentTime;
+        if (porDelante > 20) { start(audio.dataset.cors === "1"); return; }
+      }
+    } catch {}
+    if (audio.readyState < 3) {
+      if (!cargandoDesde) cargandoDesde = Date.now();
+      else if (Date.now() - cargandoDesde > 30000) { cargandoDesde = 0; start(audio.dataset.cors === "1"); }
+    } else {
+      cargandoDesde = 0;
+    }
+  }, 10000);
   cargarOyentes();
   setInterval(cargarOyentes, 30000);
   const cv = $("viz"), g = cv.getContext("2d");
