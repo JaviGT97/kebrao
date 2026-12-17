@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center_horizontal"
+    android:padding="24dp"
+    android:background="#070707">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="48dp"
+        android:text="KEBRAO"
+        android:textColor="#F4F1E8"
+        android:textSize="40sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.08" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="breakbeat radio 24/7"
+        android:textColor="#C8FF2E"
+        android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Pausada"
+        android:textColor="#F4F1E8"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/nowPlaying"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:textColor="#B8B2A4"
+        android:textSize="14sp" />
+
+    <Button
+        android:id="@+id/playButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="32dp"
+        android:minWidth="220dp"
+        android:minHeight="56dp"
+        android:text="Reproducir"
+        android:textSize="17sp"
+        android:textColor="#070707"
+        android:backgroundTint="#C8FF2E" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="48dp"
+        android:text="Volumen del dispositivo"
+        android:textColor="#F4F1E8" />
+
+    <SeekBar
+        android:id="@+id/volumeBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:progressTint="#C8FF2E"
+        android:thumbTint="#C8FF2E" />
+
+    <TextView
+        android:id="@+id/gainLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:textColor="#F4F1E8" />
+
+    <SeekBar
+        android:id="@+id/gainBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="15"
+        android:progressTint="#C8FF2E"
+        android:thumbTint="#C8FF2E" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="La amplificación pasa por un limitador para evitar distorsión. Si grabas un audio o entra una llamada, la radio se pausa sola y vuelve cuando terminas."
+        android:textColor="#B8B2A4"
+        android:textSize="12sp" />
+</LinearLayout>

@@ -66,8 +66,27 @@ kebrao/
 ├── assets/icon.svg         Icono
 ├── functions/stream.js     Proxy HTTPS de la emisión
 ├── wrangler.toml           Configuración de Cloudflare Pages
+├── android/                App Android nativa (Kotlin + Media3)
 └── .nojekyll               Publicación directa en GitHub Pages
 ```
+
+## App Android
+
+En `android/` vive la app nativa de KEBRAO para Android (Kotlin + Media3), para llevar la radio en el bolsillo con controles en la notificación y la pantalla de bloqueo.
+
+- **Segundo plano de verdad:** si grabas un audio, entra una llamada o suena otra app, la radio se pausa sola y **vuelve sola** al terminar, reconectando al directo.
+- **Notificación que aguanta:** al pausar, la notificación se queda una hora para darle al play sin abrir la app; si pasa esa hora sin sonar, se quita sola.
+- **Amplificación con limitador** hasta +15 dB, igual que en la web.
+- Suena a través del mismo proxy HTTPS, así que la dirección del servidor tampoco aparece en la app.
+
+Para compilarla hace falta Android Studio o Gradle con el SDK de Android:
+
+```bash
+cd android
+gradle assembleRelease
+```
+
+El APK sale en `android/app/build/outputs/apk/release/`.
 
 ## Probarlo en local
 
