@@ -49,6 +49,10 @@ class RadioService : MediaSessionService() {
         const val PREF_SLEEP_END = "sleep_end"
         const val PREF_SLEEP_MIN = "sleep_min"
         const val PREF_AUTOMATICO = "reconocimiento_automatico"
+        const val PREF_PROXIMO_ESCANEO = "proximo_escaneo"
+        const val PREF_ESCANEANDO = "escaneando_automatico"
+        const val PREF_ULTIMO_RESULTADO = "ultimo_resultado_automatico"
+        const val INTERVALO_ESCANEO_MS = 180_000L
 
         const val DEFAULT_GAIN_DB = 9
         const val MAX_GAIN_DB = 15
@@ -199,27 +203,57 @@ class RadioService : MediaSessionService() {
     private var ultimoAutomatico = 0L
 
     private val oyentePreferencias = SharedPreferences.OnSharedPreferenceChangeListener { _, clave ->
-        if (clave == PREF_AUTOMATICO) ultimoAutomatico = 0L
+        if (clave == PREF_AUTOMATICO) {
+            ultimoAutomatico = 0L
+            handler.removeCallbacks(automatico)
+            handler.post(automatico)
+        }
+    }
+
+    private fun publicarEstadoAutomatico() {
+        val activado = prefs.getBoolean(PREF_AUTOMATICO, false)
+        val proximo = when {
+            !activado -> 0L
+            ultimoAutomatico == 0L -> System.currentTimeMillis()
+            else -> ultimoAutomatico + INTERVALO_ESCANEO_MS
+        }
+        prefs.edit()
+            .putLong(PREF_PROXIMO_ESCANEO, proximo)
+            .putBoolean(PREF_ESCANEANDO, reconociendoAutomatico)
+            .apply()
     }
 
     private val automatico = object : Runnable {
         override fun run() {
             val activado = prefs.getBoolean(PREF_AUTOMATICO, false)
-            val toca = System.currentTimeMillis() - ultimoAutomatico >= 180_000L
+            val toca = System.currentTimeMillis() - ultimoAutomatico >= INTERVALO_ESCANEO_MS
             if (activado && toca && quiereSonar && player.isPlaying && !reconociendoAutomatico) {
                 ultimoAutomatico = System.currentTimeMillis()
                 reconociendoAutomatico = true
+                publicarEstadoAutomatico()
                 Thread {
+                    var textoResultado = "error"
                     try {
                         val resultado = Reconocedor.reconocer(this@RadioService)
-                        if (resultado.estado == EstadoReconocimiento.RECONOCIDO && resultado.tema != null) {
-                            HistorialTemas.guardar(this@RadioService, resultado.tema)
+                        textoResultado = when (resultado.estado) {
+                            EstadoReconocimiento.RECONOCIDO -> {
+                                if (resultado.tema != null) {
+                                    HistorialTemas.guardar(this@RadioService, resultado.tema)
+                                }
+                                "reconocido"
+                            }
+                            EstadoReconocimiento.NO_RECONOCIDO -> "no reconocido"
+                            EstadoReconocimiento.ERROR -> "error"
                         }
                     } catch (_: Exception) {
                     } finally {
                         reconociendoAutomatico = false
+                        prefs.edit().putString(PREF_ULTIMO_RESULTADO, textoResultado).apply()
+                        handler.post { publicarEstadoAutomatico() }
                     }
                 }.start()
+            } else {
+                publicarEstadoAutomatico()
             }
             handler.postDelayed(this, 15_000L)
         }
@@ -297,7 +331,11 @@ class RadioService : MediaSessionService() {
 
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) retryCount = 0
+                if (playbackState == Player.STATE_READY) {
+                    retryCount = 0
+                    handler.removeCallbacks(automatico)
+                    handler.post(automatico)
+                }
                 if (playbackState == Player.STATE_ENDED && quiereSonar && !pausedByFocus) reconectar()
             }
 

@@ -1,7 +1,13 @@
 package com.kebrao.radio
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaCodec
+import android.os.Handler
+import android.os.Looper
+import android.util.LruCache
+import android.widget.ImageView
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.util.Base64
@@ -24,7 +30,13 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-data class TemaReconocido(val artista: String, val titulo: String, val momento: Long, val favorito: Boolean = false)
+data class TemaReconocido(
+    val artista: String,
+    val titulo: String,
+    val momento: Long,
+    val favorito: Boolean = false,
+    val caratula: String = ""
+)
 
 object HistorialTemas {
     private const val NOMBRE = "historial_temas"
@@ -37,7 +49,13 @@ object HistorialTemas {
         val existente = lista.firstOrNull { it.artista == tema.artista && it.titulo == tema.titulo }
         if (lista.firstOrNull() === existente && existente != null) return
         if (existente != null) lista.remove(existente)
-        lista.add(0, tema.copy(favorito = existente?.favorito ?: tema.favorito))
+        lista.add(
+            0,
+            tema.copy(
+                favorito = existente?.favorito ?: tema.favorito,
+                caratula = tema.caratula.ifEmpty { existente?.caratula ?: "" }
+            )
+        )
         while (lista.size > TOPE) {
             val posicion = lista.indexOfLast { !it.favorito }
             if (posicion < 0) break
@@ -55,24 +73,31 @@ object HistorialTemas {
                 objeto.optString("artista"),
                 objeto.optString("titulo"),
                 objeto.optLong("momento"),
-                objeto.optBoolean("favorito", false)
+                objeto.optBoolean("favorito", false),
+                objeto.optString("caratula", "")
             )
         }
     }
 
     @Synchronized
-    fun borrar(contexto: Context, posicion: Int) {
+    fun borrarTema(contexto: Context, tema: TemaReconocido) {
         val lista = leer(contexto).toMutableList()
-        if (posicion in lista.indices) lista.removeAt(posicion)
+        val posicion = lista.indexOfFirst {
+            it.artista == tema.artista && it.titulo == tema.titulo && it.momento == tema.momento
+        }
+        if (posicion >= 0) lista.removeAt(posicion)
         escribir(contexto, lista)
     }
 
     @Synchronized
-    fun alternarFavorito(contexto: Context, posicion: Int) {
+    fun alternarFavoritoTema(contexto: Context, tema: TemaReconocido) {
         val lista = leer(contexto).toMutableList()
-        if (posicion in lista.indices) {
-            val tema = lista[posicion]
-            lista[posicion] = tema.copy(favorito = !tema.favorito)
+        val posicion = lista.indexOfFirst {
+            it.artista == tema.artista && it.titulo == tema.titulo && it.momento == tema.momento
+        }
+        if (posicion >= 0) {
+            val guardado = lista[posicion]
+            lista[posicion] = guardado.copy(favorito = !guardado.favorito)
         }
         escribir(contexto, lista)
     }
@@ -86,6 +111,7 @@ object HistorialTemas {
             arreglo.put(
                 JSONObject().put("artista", tema.artista).put("titulo", tema.titulo)
                     .put("momento", tema.momento).put("favorito", tema.favorito)
+                    .put("caratula", tema.caratula)
             )
         }
         contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE).edit().putString(CLAVE, arreglo.toString()).apply()
@@ -121,7 +147,7 @@ object Reconocedor {
         val conexion = URL(RadioService.STREAM_URL).openConnection() as HttpURLConnection
         conexion.connectTimeout = 10000
         conexion.readTimeout = 15000
-        conexion.setRequestProperty("User-Agent", "Kebrao/1.11")
+        conexion.setRequestProperty("User-Agent", "Kebrao/1.12")
         return try {
             conexion.inputStream.use { entrada ->
                 archivo.outputStream().use { salida ->
@@ -244,12 +270,17 @@ object Reconocedor {
                 ?: return ResultadoReconocimiento(EstadoReconocimiento.NO_RECONOCIDO)
             val titulo = pista.optString("title").trim()
             val artista = pista.optString("subtitle").trim()
+            val imagenes = pista.optJSONObject("images")
+            val caratula = listOf("coverart", "coverarthq", "background")
+                .firstNotNullOfOrNull { clave ->
+                    imagenes?.optString(clave)?.trim()?.takeIf { it.startsWith("http") }
+                } ?: ""
             if (titulo.isEmpty() && artista.isEmpty()) {
                 ResultadoReconocimiento(EstadoReconocimiento.NO_RECONOCIDO)
             } else {
                 ResultadoReconocimiento(
                     EstadoReconocimiento.RECONOCIDO,
-                    TemaReconocido(artista, titulo, System.currentTimeMillis())
+                    TemaReconocido(artista, titulo, System.currentTimeMillis(), caratula = caratula)
                 )
             }
         } catch (_: Exception) {
@@ -466,6 +497,52 @@ object HuellaShazam {
                 inicio += longitud
             }
             longitud = longitud shl 1
+        }
+    }
+}
+
+object CargadorCaratulas {
+    private val memoria = LruCache<String, Bitmap>(40)
+    private val principal = Handler(Looper.getMainLooper())
+
+    fun mostrar(contexto: Context, vista: ImageView, url: String) {
+        vista.tag = url
+        if (url.isEmpty()) {
+            vista.setImageResource(R.drawable.kebrao_cover)
+            return
+        }
+        memoria.get(url)?.let {
+            vista.setImageBitmap(it)
+            return
+        }
+        vista.setImageResource(R.drawable.kebrao_cover)
+        Thread {
+            val mapa = descargar(contexto, url)
+            if (mapa != null) {
+                memoria.put(url, mapa)
+                principal.post {
+                    if (vista.tag == url) vista.setImageBitmap(mapa)
+                }
+            }
+        }.start()
+    }
+
+    private fun descargar(contexto: Context, url: String): Bitmap? {
+        val carpeta = File(contexto.cacheDir, "caratulas").apply { mkdirs() }
+        val archivo = File(carpeta, url.hashCode().toString() + ".img")
+        if (archivo.exists() && archivo.length() > 0) {
+            BitmapFactory.decodeFile(archivo.absolutePath)?.let { return it }
+        }
+        return try {
+            val conexion = URL(url).openConnection() as HttpURLConnection
+            conexion.connectTimeout = 8000
+            conexion.readTimeout = 10000
+            val bytes = conexion.inputStream.use { it.readBytes() }
+            conexion.disconnect()
+            archivo.writeBytes(bytes)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: Exception) {
+            null
         }
     }
 }

@@ -13,8 +13,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.net.Uri
 import android.view.View
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.media3.common.MediaMetadata
@@ -80,7 +82,34 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             updateSleepText()
             syncVolume()
+            actualizarContadorAutomatico()
             ui.postDelayed(this, 1000)
+        }
+    }
+
+    private fun actualizarContadorAutomatico() {
+        val contador = findViewById<TextView>(R.id.contadorAutomatico)
+        if (!prefs.getBoolean(RadioService.PREF_AUTOMATICO, false)) {
+            contador.visibility = View.GONE
+            return
+        }
+        contador.visibility = View.VISIBLE
+        val ultimoResultado = prefs.getString(RadioService.PREF_ULTIMO_RESULTADO, "") ?: ""
+        val sufijo = if (ultimoResultado.isEmpty()) "" else " · último: $ultimoResultado"
+        contador.text = when {
+            prefs.getBoolean(RadioService.PREF_ESCANEANDO, false) -> "Escaneando tema…$sufijo"
+            controller?.isPlaying != true -> "Automático: esperando a que suene$sufijo"
+            else -> {
+                val proximo = prefs.getLong(RadioService.PREF_PROXIMO_ESCANEO, 0L)
+                val restante = proximo - System.currentTimeMillis()
+                if (proximo <= 0L || restante <= 0L) {
+                    "Siguiente escaneo: ahora$sufijo"
+                } else {
+                    val minutos = restante / 60_000
+                    val segundos = (restante / 1000) % 60
+                    String.format("Siguiente escaneo en %d:%02d%s", minutos, segundos, sufijo)
+                }
+            }
         }
     }
 
@@ -163,6 +192,8 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<MaterialButton>(R.id.botonQueSuena).setOnClickListener { reconocerTema() }
         findViewById<MaterialButton>(R.id.botonHistorial).setOnClickListener { mostrarHistorial() }
+        HistorialTemas.leer(this).firstOrNull()?.let { mostrarTemaReconocido(it) }
+        actualizarContadorAutomatico()
 
         // Compartir
         findViewById<ImageButton>(R.id.shareButton).setOnClickListener {
@@ -217,6 +248,13 @@ class MainActivity : AppCompatActivity() {
 
     private var reconociendo = false
 
+    private fun mostrarTemaReconocido(tema: TemaReconocido) {
+        findViewById<TextView>(R.id.temaReconocido).text = "${tema.artista} - ${tema.titulo}"
+        val caratula = findViewById<ImageView>(R.id.caratulaTema)
+        caratula.visibility = View.VISIBLE
+        CargadorCaratulas.mostrar(this, caratula, tema.caratula)
+    }
+
     private fun reconocerTema() {
         if (reconociendo) return
         reconociendo = true
@@ -234,7 +272,7 @@ class MainActivity : AppCompatActivity() {
                     EstadoReconocimiento.RECONOCIDO -> {
                         val tema = resultado.tema!!
                         HistorialTemas.guardar(this, tema)
-                        texto.text = "${tema.artista} - ${tema.titulo}"
+                        mostrarTemaReconocido(tema)
                     }
                     EstadoReconocimiento.NO_RECONOCIDO ->
                         texto.text = "No reconocido. Prueba otra vez en unos segundos."
@@ -245,16 +283,35 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private fun abrirBusqueda(tema: TemaReconocido, base: String) {
+        val consulta = Uri.encode("${tema.artista} ${tema.titulo}")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(base + consulta)))
+        } catch (_: Exception) {
+            android.widget.Toast.makeText(this, "No se pudo abrir el enlace", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun mostrarHistorial() {
         val automatico = prefs.getBoolean(RadioService.PREF_AUTOMATICO, false)
+        var textoBusqueda = ""
+        var soloMeGusta = false
+
         val lista = android.widget.ListView(this)
         val adaptador = object : android.widget.BaseAdapter() {
-            private var temas: List<TemaReconocido> = HistorialTemas.leer(this@MainActivity)
+            private var temas: List<TemaReconocido> = emptyList()
 
             fun refrescar() {
-                temas = HistorialTemas.leer(this@MainActivity)
+                val todos = HistorialTemas.leer(this@MainActivity)
+                temas = todos.filter { tema ->
+                    (!soloMeGusta || tema.favorito) &&
+                        (textoBusqueda.isEmpty() ||
+                            "${tema.artista} ${tema.titulo}".contains(textoBusqueda, ignoreCase = true))
+                }
                 notifyDataSetChanged()
             }
+
+            fun visibles(): List<TemaReconocido> = temas
 
             override fun getCount(): Int = temas.size
             override fun getItem(posicion: Int): TemaReconocido = temas[posicion]
@@ -262,17 +319,22 @@ class MainActivity : AppCompatActivity() {
 
             override fun getView(posicion: Int, vistaReciclada: View?, padre: android.view.ViewGroup?): View {
                 val tema = temas[posicion]
-                val fila = android.widget.LinearLayout(this@MainActivity).apply {
-                    orientation = android.widget.LinearLayout.HORIZONTAL
-                    gravity = android.view.Gravity.CENTER_VERTICAL
-                    setPadding(24, 10, 8, 10)
+                val densidad = resources.displayMetrics.density
+                fun dp(valor: Int): Int = (valor * densidad).toInt()
+
+                val caratula = ImageView(this@MainActivity).apply {
+                    layoutParams = android.widget.LinearLayout.LayoutParams(dp(48), dp(48))
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    contentDescription = "Carátula"
                 }
+                CargadorCaratulas.mostrar(this@MainActivity, caratula, tema.caratula)
+
                 val textoTema = TextView(this@MainActivity).apply {
                     text = "${formatearMomento(tema.momento)}  ${tema.artista} - ${tema.titulo}"
                     textSize = 15f
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-                    )
+                    ).apply { marginStart = dp(10) }
                     setOnClickListener {
                         val portapapeles = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         portapapeles.setPrimaryClip(
@@ -288,7 +350,7 @@ class MainActivity : AppCompatActivity() {
                     setBackgroundColor(Color.TRANSPARENT)
                     contentDescription = if (tema.favorito) "Quitar me gusta" else "Me gusta"
                     setOnClickListener {
-                        HistorialTemas.alternarFavorito(this@MainActivity, posicion)
+                        HistorialTemas.alternarFavoritoTema(this@MainActivity, tema)
                         refrescar()
                     }
                 }
@@ -299,41 +361,141 @@ class MainActivity : AppCompatActivity() {
                     setBackgroundColor(Color.TRANSPARENT)
                     contentDescription = "Borrar tema"
                     setOnClickListener {
-                        HistorialTemas.borrar(this@MainActivity, posicion)
+                        HistorialTemas.borrarTema(this@MainActivity, tema)
                         refrescar()
                         android.widget.Toast.makeText(this@MainActivity, "Tema borrado", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
-                fila.addView(textoTema)
-                fila.addView(botonMeGusta)
-                fila.addView(botonBorrar)
-                return fila
+                val filaSuperior = android.widget.LinearLayout(this@MainActivity).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    addView(caratula)
+                    addView(textoTema)
+                    addView(botonMeGusta)
+                    addView(botonBorrar)
+                }
+                fun botonEnlace(etiqueta: String, base: String): android.widget.Button =
+                    android.widget.Button(this@MainActivity).apply {
+                        text = etiqueta
+                        textSize = 12f
+                        isAllCaps = false
+                        setBackgroundColor(Color.TRANSPARENT)
+                        setTextColor(Color.parseColor("#7A9A12"))
+                        layoutParams = android.widget.LinearLayout.LayoutParams(
+                            0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                        )
+                        setOnClickListener { abrirBusqueda(tema, base) }
+                    }
+                val filaEnlaces = android.widget.LinearLayout(this@MainActivity).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    addView(botonEnlace("YouTube Music", "https://music.youtube.com/search?q="))
+                    addView(botonEnlace("SoundCloud", "https://soundcloud.com/search?q="))
+                }
+                return android.widget.LinearLayout(this@MainActivity).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    setPadding(dp(16), dp(8), dp(8), dp(4))
+                    addView(filaSuperior)
+                    addView(filaEnlaces)
+                }
             }
         }
         lista.adapter = adaptador
+
+        val buscador = android.widget.EditText(this).apply {
+            hint = "Buscar por artista o título"
+            setSingleLine(true)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
+                    textoBusqueda = s?.toString()?.trim() ?: ""
+                    adaptador.refrescar()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        val filtroMeGusta = android.widget.CheckBox(this).apply {
+            text = "Solo mg \u2665"
+            setOnCheckedChangeListener { _, marcado ->
+                soloMeGusta = marcado
+                adaptador.refrescar()
+            }
+        }
+        val botonExportar = android.widget.Button(this).apply {
+            text = "Exportar"
+            isAllCaps = false
+            setOnClickListener {
+                val visibles = adaptador.visibles()
+                if (visibles.isEmpty()) {
+                    android.widget.Toast.makeText(this@MainActivity, "Nada que exportar", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    val texto = buildString {
+                        appendLine("Historial de temas KEBRAO")
+                        visibles.forEach { tema ->
+                            val marca = if (tema.favorito) "\u2665 " else ""
+                            appendLine("$marca${formatearMomento(tema.momento)}  ${tema.artista} - ${tema.titulo}")
+                        }
+                    }
+                    val enviar = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Historial de temas KEBRAO")
+                        putExtra(Intent.EXTRA_TEXT, texto)
+                    }
+                    startActivity(Intent.createChooser(enviar, "Exportar historial"))
+                }
+            }
+        }
+        val filaControles = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(filtroMeGusta)
+            addView(android.widget.Space(this@MainActivity).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                )
+            })
+            addView(botonExportar)
+        }
+
         val vacio = TextView(this).apply {
-            text = "Todavía no hay temas. Pulsa ¿QUÉ SUENA? cuando suene uno que te guste."
+            text = "Todavía no hay temas con ese filtro. Pulsa ¿QUÉ SUENA? cuando suene uno que te guste."
             setPadding(48, 32, 48, 32)
         }
-        val contenedor = android.widget.FrameLayout(this).apply {
+        val zonaLista = android.widget.FrameLayout(this).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            )
             addView(lista)
             addView(vacio)
         }
         fun actualizarVacio() {
             vacio.visibility = if (adaptador.count == 0) View.VISIBLE else View.GONE
         }
-        actualizarVacio()
-        lista.setOnItemClickListener { _, _, _, _ -> }
         val observador = object : android.database.DataSetObserver() {
             override fun onChanged() = actualizarVacio()
         }
         adaptador.registerDataSetObserver(observador)
+        adaptador.refrescar()
+        actualizarVacio()
+
+        val densidad = resources.displayMetrics.density
+        val contenedor = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding((16 * densidad).toInt(), (8 * densidad).toInt(), (16 * densidad).toInt(), 0)
+            layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, (540 * densidad).toInt()
+            )
+            addView(buscador)
+            addView(filaControles)
+            addView(zonaLista)
+        }
+
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Historial de temas")
             .setView(contenedor)
             .setPositiveButton(if (automatico) "Automático: activado" else "Automático: desactivado") { _, _ ->
                 val nuevo = !automatico
                 prefs.edit().putBoolean(RadioService.PREF_AUTOMATICO, nuevo).apply()
+                actualizarContadorAutomatico()
                 android.widget.Toast.makeText(
                     this,
                     if (nuevo) "Reconocimiento automático activado: reconoce al empezar y cada 3 minutos mientras suena, también en segundo plano"
