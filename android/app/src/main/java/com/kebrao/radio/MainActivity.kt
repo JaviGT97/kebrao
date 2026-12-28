@@ -225,14 +225,23 @@ class MainActivity : AppCompatActivity() {
         val texto = findViewById<TextView>(R.id.temaReconocido)
         texto.text = "Escuchando 12 segundos…"
         Thread {
-            val tema = try { Reconocedor.reconocer(this) } catch (_: Exception) { null }
+            val resultado = try {
+                Reconocedor.reconocer(this)
+            } catch (_: Exception) {
+                ResultadoReconocimiento(EstadoReconocimiento.ERROR)
+            }
             runOnUiThread {
                 reconociendo = false
-                if (tema == null) {
-                    texto.text = "No reconocido. Prueba otra vez en unos segundos."
-                } else {
-                    HistorialTemas.guardar(this, tema)
-                    texto.text = "${tema.artista} - ${tema.titulo}"
+                when (resultado.estado) {
+                    EstadoReconocimiento.RECONOCIDO -> {
+                        val tema = resultado.tema!!
+                        HistorialTemas.guardar(this, tema)
+                        texto.text = "${tema.artista} - ${tema.titulo}"
+                    }
+                    EstadoReconocimiento.NO_RECONOCIDO ->
+                        texto.text = "No reconocido. Prueba otra vez en unos segundos."
+                    EstadoReconocimiento.ERROR ->
+                        texto.text = "Error de red o de captura. Comprueba la conexión y prueba otra vez."
                 }
             }
         }.start()

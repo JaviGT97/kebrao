@@ -63,12 +63,23 @@ object HistorialTemas {
     }
 }
 
+enum class EstadoReconocimiento { RECONOCIDO, NO_RECONOCIDO, ERROR }
+
+data class ResultadoReconocimiento(val estado: EstadoReconocimiento, val tema: TemaReconocido? = null)
+
 object Reconocedor {
-    fun reconocer(contexto: Context): TemaReconocido? {
-        val archivo = capturar(contexto) ?: return null
+    private const val MUESTRAS_MAXIMAS = 16000 * 12
+
+    fun reconocer(contexto: Context): ResultadoReconocimiento {
+        val archivo = capturar(contexto) ?: return ResultadoReconocimiento(EstadoReconocimiento.ERROR)
         try {
-            val muestras = decodificar(archivo) ?: return null
-            val uri = HuellaShazam.generar(muestras) ?: return null
+            val decodificadas = decodificar(archivo) ?: return ResultadoReconocimiento(EstadoReconocimiento.ERROR)
+            val muestras = if (decodificadas.size > MUESTRAS_MAXIMAS) {
+                decodificadas.copyOf(MUESTRAS_MAXIMAS)
+            } else {
+                decodificadas
+            }
+            val uri = HuellaShazam.generar(muestras) ?: return ResultadoReconocimiento(EstadoReconocimiento.ERROR)
             return consultar(uri, muestras.size * 1000 / 16000)
         } finally {
             archivo.delete()
@@ -80,7 +91,7 @@ object Reconocedor {
         val conexion = URL(RadioService.STREAM_URL).openConnection() as HttpURLConnection
         conexion.connectTimeout = 10000
         conexion.readTimeout = 15000
-        conexion.setRequestProperty("User-Agent", "Kebrao/1.9")
+        conexion.setRequestProperty("User-Agent", "Kebrao/1.10")
         return try {
             conexion.inputStream.use { entrada ->
                 archivo.outputStream().use { salida ->
@@ -178,7 +189,7 @@ object Reconocedor {
         }
     }
 
-    private fun consultar(uri: String, milisegundos: Int): TemaReconocido? {
+    private fun consultar(uri: String, milisegundos: Int): ResultadoReconocimiento {
         val url = "https://amp.shazam.com/discovery/v5/es/ES/iphone/-/tag/${UUID.randomUUID()}/${UUID.randomUUID()}" +
             "?sync=true&webv3=true&sampling=true&connected=&shazamapiversion=v3&sharehub=true&hubv5minorversion=v5.1&hidelb=true&video=v3"
         val cuerpo = JSONObject()
@@ -197,15 +208,22 @@ object Reconocedor {
         conexion.setRequestProperty("Accept-Language", "es-ES")
         return try {
             conexion.outputStream.use { it.write(cuerpo.toString().toByteArray(Charsets.UTF_8)) }
-            if (conexion.responseCode !in 200..299) return null
+            if (conexion.responseCode !in 200..299) return ResultadoReconocimiento(EstadoReconocimiento.ERROR)
             val respuesta = JSONObject(conexion.inputStream.bufferedReader().readText())
-            val pista = respuesta.optJSONObject("track") ?: return null
+            val pista = respuesta.optJSONObject("track")
+                ?: return ResultadoReconocimiento(EstadoReconocimiento.NO_RECONOCIDO)
             val titulo = pista.optString("title").trim()
             val artista = pista.optString("subtitle").trim()
-            if (titulo.isEmpty() && artista.isEmpty()) null
-            else TemaReconocido(artista, titulo, System.currentTimeMillis())
+            if (titulo.isEmpty() && artista.isEmpty()) {
+                ResultadoReconocimiento(EstadoReconocimiento.NO_RECONOCIDO)
+            } else {
+                ResultadoReconocimiento(
+                    EstadoReconocimiento.RECONOCIDO,
+                    TemaReconocido(artista, titulo, System.currentTimeMillis())
+                )
+            }
         } catch (_: Exception) {
-            null
+            ResultadoReconocimiento(EstadoReconocimiento.ERROR)
         } finally {
             conexion.disconnect()
         }
