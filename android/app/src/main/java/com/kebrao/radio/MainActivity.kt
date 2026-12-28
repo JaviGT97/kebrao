@@ -161,6 +161,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        findViewById<MaterialButton>(R.id.botonQueSuena).setOnClickListener { reconocerTema() }
+        findViewById<MaterialButton>(R.id.botonHistorial).setOnClickListener { mostrarHistorial() }
+
         // Compartir
         findViewById<ImageButton>(R.id.shareButton).setOnClickListener {
             shareApp()
@@ -200,6 +203,7 @@ class MainActivity : AppCompatActivity() {
             refreshUi()
         }, MoreExecutors.directExecutor())
         ui.post(tick)
+        if (prefs.getBoolean("reconocimiento_automatico", false)) programarAutomatico()
     }
 
     override fun onStop() {
@@ -211,6 +215,69 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- Acciones ----------
+
+    private var reconociendo = false
+    private var automaticoActivo = false
+
+    private fun reconocerTema() {
+        if (reconociendo) return
+        reconociendo = true
+        val texto = findViewById<TextView>(R.id.temaReconocido)
+        texto.text = "Escuchando 12 segundos…"
+        Thread {
+            val tema = try { Reconocedor.reconocer(this) } catch (_: Exception) { null }
+            runOnUiThread {
+                reconociendo = false
+                if (tema == null) {
+                    texto.text = "No reconocido. Prueba otra vez en unos segundos."
+                } else {
+                    HistorialTemas.guardar(this, tema)
+                    texto.text = "${tema.artista} - ${tema.titulo}"
+                }
+            }
+        }.start()
+    }
+
+    private fun mostrarHistorial() {
+        val temas = HistorialTemas.leer(this)
+        val etiquetas = temas.map { "${formatearMomento(it.momento)}  ${it.artista} - ${it.titulo}" }.toTypedArray()
+        val automatico = prefs.getBoolean("reconocimiento_automatico", false)
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Historial de temas")
+            .setMessage(if (temas.isEmpty()) "Todavía no hay temas. Pulsa ¿QUÉ SUENA? cuando suene uno que te guste." else null)
+            .setItems(if (temas.isEmpty()) null else etiquetas) { _, posicion ->
+                val tema = temas[posicion]
+                val portapapeles = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                portapapeles.setPrimaryClip(android.content.ClipData.newPlainText("tema", "${tema.artista} - ${tema.titulo}"))
+                android.widget.Toast.makeText(this, "Copiado", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton(if (automatico) "Automático: activado" else "Automático: desactivado") { _, _ ->
+                val nuevo = !automatico
+                prefs.edit().putBoolean("reconocimiento_automatico", nuevo).apply()
+                if (nuevo) programarAutomatico()
+                android.widget.Toast.makeText(this, if (nuevo) "Reconocimiento automático cada 3 minutos mientras suena" else "Reconocimiento automático desactivado", android.widget.Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Cerrar", null)
+            .setNeutralButton("Vaciar") { _, _ -> HistorialTemas.vaciar(this) }
+            .show()
+    }
+
+    private fun programarAutomatico() {
+        if (automaticoActivo) return
+        automaticoActivo = true
+        ui.postDelayed(object : Runnable {
+            override fun run() {
+                if (!prefs.getBoolean("reconocimiento_automatico", false)) {
+                    automaticoActivo = false
+                    return
+                }
+                val sonando = controller?.isPlaying == true
+                if (sonando && !reconociendo) reconocerTema()
+                ui.postDelayed(this, 180000)
+            }
+        }, 180000)
+    }
+
 
     /** Comparte la propia app (el APK instalado), no la URL del servidor. */
     private fun shareApp() {

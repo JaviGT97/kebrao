@@ -1,0 +1,426 @@
+package com.kebrao.radio
+
+import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import java.util.zip.CRC32
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+data class TemaReconocido(val artista: String, val titulo: String, val momento: Long)
+
+object HistorialTemas {
+    private const val NOMBRE = "historial_temas"
+    private const val CLAVE = "temas"
+
+    fun guardar(contexto: Context, tema: TemaReconocido) {
+        val lista = leer(contexto).toMutableList()
+        if (lista.firstOrNull()?.let { it.artista == tema.artista && it.titulo == tema.titulo } == true) return
+        lista.add(0, tema)
+        escribir(contexto, lista.take(300))
+    }
+
+    fun leer(contexto: Context): List<TemaReconocido> {
+        val texto = contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE).getString(CLAVE, "[]") ?: "[]"
+        val arreglo = JSONArray(texto)
+        return List(arreglo.length()) { indice ->
+            val objeto = arreglo.getJSONObject(indice)
+            TemaReconocido(objeto.optString("artista"), objeto.optString("titulo"), objeto.optLong("momento"))
+        }
+    }
+
+    fun borrar(contexto: Context, posicion: Int) {
+        val lista = leer(contexto).toMutableList()
+        if (posicion in lista.indices) lista.removeAt(posicion)
+        escribir(contexto, lista)
+    }
+
+    fun vaciar(contexto: Context) = escribir(contexto, emptyList())
+
+    private fun escribir(contexto: Context, lista: List<TemaReconocido>) {
+        val arreglo = JSONArray()
+        lista.forEach { tema ->
+            arreglo.put(JSONObject().put("artista", tema.artista).put("titulo", tema.titulo).put("momento", tema.momento))
+        }
+        contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE).edit().putString(CLAVE, arreglo.toString()).apply()
+    }
+}
+
+object Reconocedor {
+    fun reconocer(contexto: Context): TemaReconocido? {
+        val archivo = capturar(contexto) ?: return null
+        try {
+            val muestras = decodificar(archivo) ?: return null
+            val uri = HuellaShazam.generar(muestras) ?: return null
+            return consultar(uri, muestras.size * 1000 / 16000)
+        } finally {
+            archivo.delete()
+        }
+    }
+
+    private fun capturar(contexto: Context): File? {
+        val archivo = File(contexto.cacheDir, "fragmento-reconocer.audio")
+        val conexion = URL(RadioService.STREAM_URL).openConnection() as HttpURLConnection
+        conexion.connectTimeout = 10000
+        conexion.readTimeout = 15000
+        conexion.setRequestProperty("User-Agent", "Kebrao/1.9")
+        return try {
+            conexion.inputStream.use { entrada ->
+                archivo.outputStream().use { salida ->
+                    val limite = System.currentTimeMillis() + 12000
+                    val bufer = ByteArray(16384)
+                    while (System.currentTimeMillis() < limite) {
+                        val leidos = entrada.read(bufer)
+                        if (leidos < 0) break
+                        salida.write(bufer, 0, leidos)
+                    }
+                }
+            }
+            if (archivo.length() > 20000) archivo else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            conexion.disconnect()
+        }
+    }
+
+    private fun decodificar(archivo: File): IntArray? {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(archivo.absolutePath)
+            var pista = -1
+            var formato: MediaFormat? = null
+            for (indice in 0 until extractor.trackCount) {
+                val candidato = extractor.getTrackFormat(indice)
+                if (candidato.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
+                    pista = indice
+                    formato = candidato
+                    break
+                }
+            }
+            if (pista < 0 || formato == null) return null
+            extractor.selectTrack(pista)
+            val frecuencia = formato.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            val canales = formato.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            val decodificador = MediaCodec.createDecoderByType(formato.getString(MediaFormat.KEY_MIME)!!)
+            decodificador.configure(formato, null, null, 0)
+            decodificador.start()
+            val muestras = ArrayList<Int>(16000 * 13)
+            val info = MediaCodec.BufferInfo()
+            var finEntrada = false
+            var finSalida = false
+            val limite = System.currentTimeMillis() + 30000
+            while (!finSalida && System.currentTimeMillis() < limite) {
+                if (!finEntrada) {
+                    val indiceEntrada = decodificador.dequeueInputBuffer(10000)
+                    if (indiceEntrada >= 0) {
+                        val bufer = decodificador.getInputBuffer(indiceEntrada)!!
+                        val leidos = extractor.readSampleData(bufer, 0)
+                        if (leidos < 0) {
+                            decodificador.queueInputBuffer(indiceEntrada, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            finEntrada = true
+                        } else {
+                            decodificador.queueInputBuffer(indiceEntrada, 0, leidos, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+                val indiceSalida = decodificador.dequeueOutputBuffer(info, 10000)
+                if (indiceSalida >= 0) {
+                    val bufer = decodificador.getOutputBuffer(indiceSalida)!!
+                    bufer.position(info.offset)
+                    bufer.limit(info.offset + info.size)
+                    bufer.order(ByteOrder.LITTLE_ENDIAN)
+                    while (bufer.remaining() >= 2 * canales) {
+                        var suma = 0
+                        repeat(canales) { suma += bufer.short.toInt() }
+                        muestras.add(suma / canales)
+                    }
+                    decodificador.releaseOutputBuffer(indiceSalida, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) finSalida = true
+                }
+            }
+            decodificador.stop()
+            decodificador.release()
+            if (muestras.size < frecuencia * 5) return null
+            remuestrear(muestras, frecuencia)
+        } catch (_: Exception) {
+            null
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun remuestrear(muestras: List<Int>, frecuenciaOrigen: Int): IntArray {
+        val total = (muestras.size.toLong() * 16000 / frecuenciaOrigen).toInt()
+        return IntArray(total) { indice ->
+            val posicion = indice.toDouble() * frecuenciaOrigen / 16000
+            val entero = posicion.toInt().coerceAtMost(muestras.size - 2)
+            val fraccion = posicion - entero
+            (muestras[entero] * (1 - fraccion) + muestras[entero + 1] * fraccion).roundToInt()
+        }
+    }
+
+    private fun consultar(uri: String, milisegundos: Int): TemaReconocido? {
+        val url = "https://amp.shazam.com/discovery/v5/es/ES/iphone/-/tag/${UUID.randomUUID()}/${UUID.randomUUID()}" +
+            "?sync=true&webv3=true&sampling=true&connected=&shazamapiversion=v3&sharehub=true&hubv5minorversion=v5.1&hidelb=true&video=v3"
+        val cuerpo = JSONObject()
+            .put("timezone", "Europe/Madrid")
+            .put("signature", JSONObject().put("uri", uri).put("samplems", milisegundos))
+            .put("timestamp", System.currentTimeMillis())
+            .put("context", JSONObject())
+            .put("geolocation", JSONObject())
+        val conexion = URL(url).openConnection() as HttpURLConnection
+        conexion.requestMethod = "POST"
+        conexion.connectTimeout = 15000
+        conexion.readTimeout = 20000
+        conexion.doOutput = true
+        conexion.setRequestProperty("Content-Type", "application/json")
+        conexion.setRequestProperty("User-Agent", "Shazam/14.1.0 (iPhone; iOS 17.0; Scale/3.00)")
+        conexion.setRequestProperty("Accept-Language", "es-ES")
+        return try {
+            conexion.outputStream.use { it.write(cuerpo.toString().toByteArray(Charsets.UTF_8)) }
+            if (conexion.responseCode !in 200..299) return null
+            val respuesta = JSONObject(conexion.inputStream.bufferedReader().readText())
+            val pista = respuesta.optJSONObject("track") ?: return null
+            val titulo = pista.optString("title").trim()
+            val artista = pista.optString("subtitle").trim()
+            if (titulo.isEmpty() && artista.isEmpty()) null
+            else TemaReconocido(artista, titulo, System.currentTimeMillis())
+        } catch (_: Exception) {
+            null
+        } finally {
+            conexion.disconnect()
+        }
+    }
+}
+
+object HuellaShazam {
+    private data class Pico(val paso: Int, val magnitud: Int, val frecuencia: Int)
+
+    private val ventana = DoubleArray(2048) { indice -> 0.5 - 0.5 * cos(2 * PI * (indice + 1) / 2049) }
+
+    fun generar(muestras: IntArray): String? {
+        if (muestras.size < 16000 * 5) return null
+        val anillo = IntArray(2048)
+        var posicionAnillo = 0
+        val salidas = Array(256) { DoubleArray(1025) }
+        val extendidas = Array(256) { DoubleArray(1025) }
+        var posicionSalidas = 0
+        var escritas = 0
+        val picos = Array(4) { mutableListOf<Pico>() }
+        var posicion = 0
+        while (posicion + 128 <= muestras.size) {
+            for (indice in 0 until 128) {
+                anillo[posicionAnillo] = muestras[posicion + indice]
+                posicionAnillo = (posicionAnillo + 1) % 2048
+            }
+            val real = DoubleArray(2048)
+            val imaginaria = DoubleArray(2048)
+            for (indice in 0 until 2048) {
+                real[indice] = anillo[(posicionAnillo + indice) % 2048] * ventana[indice]
+            }
+            fft(real, imaginaria)
+            val salida = DoubleArray(1025) { indice ->
+                max(0.0000000001, (real[indice] * real[indice] + imaginaria[indice] * imaginaria[indice]) / 131072.0)
+            }
+            salidas[posicionSalidas] = salida
+            val extendida = salida.copyOf()
+            for (bin in 0 until 1025) {
+                if (bin < 1023) {
+                    extendida[bin] = max(extendida[bin], max(extendida[bin + 1], extendida[bin + 2]))
+                }
+                var maximo = extendida[bin]
+                for (desplazamiento in intArrayOf(-1, -3, -6)) {
+                    val anterior = extendidas[modulo(posicionSalidas + desplazamiento, 256)]
+                    anterior[bin] = max(anterior[bin], maximo)
+                    maximo = anterior[bin]
+                }
+            }
+            extendidas[posicionSalidas] = extendida
+            posicionSalidas = (posicionSalidas + 1) % 256
+            escritas++
+            if (escritas >= 46) {
+                reconocerPicos(salidas, extendidas, posicionSalidas, escritas, picos)
+            }
+            posicion += 128
+        }
+        if (picos.all { it.isEmpty() }) return null
+        return codificar(muestras.size, picos)
+    }
+
+    private fun reconocerPicos(
+        salidas: Array<DoubleArray>,
+        extendidas: Array<DoubleArray>,
+        posicionSalidas: Int,
+        escritas: Int,
+        picos: Array<MutableList<Pico>>
+    ) {
+        val fftMenos46 = salidas[modulo(posicionSalidas - 46, 256)]
+        val fftMenos49 = extendidas[modulo(posicionSalidas - 49, 256)]
+        for (bin in 10 until 1015) {
+            if (fftMenos46[bin] < 1.0 / 64 || fftMenos46[bin] < fftMenos49[bin - 1]) continue
+            var maximoVecino = 0.0
+            for (desplazamiento in intArrayOf(-10, -7, -4, -3, 1, 2, 5, 8)) {
+                maximoVecino = max(maximoVecino, fftMenos49[bin + desplazamiento])
+            }
+            if (fftMenos46[bin] <= maximoVecino) continue
+            var maximoOtras = maximoVecino
+            val desplazamientos = mutableListOf(-53, -45)
+            var valor = 165
+            while (valor < 201) { desplazamientos.add(valor); valor += 7 }
+            valor = 214
+            while (valor < 250) { desplazamientos.add(valor); valor += 7 }
+            for (desplazamiento in desplazamientos) {
+                maximoOtras = max(maximoOtras, extendidas[modulo(posicionSalidas + desplazamiento, 256)][bin - 1])
+            }
+            if (fftMenos46[bin] <= maximoOtras) continue
+            val magnitud = ln(max(1.0 / 64, fftMenos46[bin])) * 1477.3 + 6144
+            val antes = ln(max(1.0 / 64, fftMenos46[bin - 1])) * 1477.3 + 6144
+            val despues = ln(max(1.0 / 64, fftMenos46[bin + 1])) * 1477.3 + 6144
+            val variacion1 = magnitud * 2 - antes - despues
+            if (variacion1 <= 0) continue
+            val variacion2 = (despues - antes) * 32 / variacion1
+            val frecuenciaCorregida = bin * 64 + variacion2
+            val frecuenciaHz = frecuenciaCorregida * (16000.0 / 2 / 1024 / 64)
+            val banda = when {
+                frecuenciaHz < 250 -> continue
+                frecuenciaHz <= 520 -> 0
+                frecuenciaHz <= 1450 -> 1
+                frecuenciaHz <= 3500 -> 2
+                frecuenciaHz <= 5500 -> 3
+                else -> continue
+            }
+            picos[banda].add(Pico(escritas - 46, magnitud.roundToInt(), frecuenciaCorregida.roundToInt()))
+        }
+    }
+
+    private fun codificar(numeroMuestras: Int, picos: Array<MutableList<Pico>>): String {
+        val contenido = mutableListOf<Byte>()
+        for (banda in 0..3) {
+            if (picos[banda].isEmpty()) continue
+            val buferPicos = mutableListOf<Byte>()
+            var pasoAnterior = 0
+            for (pico in picos[banda]) {
+                if (pico.paso - pasoAnterior >= 0xff) {
+                    buferPicos.add(0xff.toByte())
+                    escribirInt32(buferPicos, pico.paso)
+                    pasoAnterior = pico.paso
+                }
+                buferPicos.add((pico.paso - pasoAnterior).toByte())
+                escribirInt16(buferPicos, pico.magnitud - 1)
+                escribirInt16(buferPicos, pico.frecuencia - 1)
+                pasoAnterior = pico.paso
+            }
+            escribirInt32(contenido, 0x60030040 + banda)
+            escribirInt32(contenido, buferPicos.size)
+            contenido.addAll(buferPicos)
+            val relleno = 4 - (buferPicos.size % 4)
+            if (relleno < 4) repeat(relleno) { contenido.add(0) }
+        }
+        val total = mutableListOf<Byte>()
+        escribirCabecera(total, 0, contenido.size + 8, numeroMuestras)
+        escribirInt32(total, 0x40000000)
+        escribirInt32(total, contenido.size + 8)
+        total.addAll(contenido)
+        val crc = CRC32()
+        val bytes = total.map { it }.toByteArray()
+        crc.update(bytes, 8, bytes.size - 8)
+        val cabecera = mutableListOf<Byte>()
+        escribirCabecera(cabecera, crc.value.toInt(), contenido.size + 8, numeroMuestras)
+        for (indice in cabecera.indices) total[indice] = cabecera[indice]
+        return "data:audio/vnd.shazam.sig;base64," + Base64.encodeToString(total.toByteArray(), Base64.NO_WRAP)
+    }
+
+    private fun escribirCabecera(destino: MutableList<Byte>, crc: Int, tamano: Int, numeroMuestras: Int) {
+        escribirInt32(destino, 0xcafe2580.toInt())
+        escribirInt32(destino, crc)
+        escribirInt32(destino, tamano)
+        escribirInt32(destino, 0x94119c00.toInt())
+        escribirInt32(destino, 0)
+        escribirInt32(destino, 0)
+        escribirInt32(destino, 0)
+        escribirInt32(destino, 3 shl 27)
+        escribirInt32(destino, 0)
+        escribirInt32(destino, 0)
+        escribirInt32(destino, (numeroMuestras + 16000 * 0.24).roundToInt())
+        escribirInt32(destino, (15 shl 19) + 0x40000)
+    }
+
+    private fun escribirInt32(destino: MutableList<Byte>, valor: Int) {
+        destino.add((valor and 0xff).toByte())
+        destino.add(((valor shr 8) and 0xff).toByte())
+        destino.add(((valor shr 16) and 0xff).toByte())
+        destino.add(((valor shr 24) and 0xff).toByte())
+    }
+
+    private fun escribirInt16(destino: MutableList<Byte>, valor: Int) {
+        destino.add((valor and 0xff).toByte())
+        destino.add(((valor shr 8) and 0xff).toByte())
+    }
+
+    private fun modulo(valor: Int, divisor: Int): Int = ((valor % divisor) + divisor) % divisor
+
+    private fun fft(real: DoubleArray, imaginaria: DoubleArray) {
+        val n = real.size
+        var j = 0
+        for (i in 1 until n) {
+            var bit = n shr 1
+            while (j and bit != 0) {
+                j = j xor bit
+                bit = bit shr 1
+            }
+            j = j or bit
+            if (i < j) {
+                var temporal = real[i]; real[i] = real[j]; real[j] = temporal
+                temporal = imaginaria[i]; imaginaria[i] = imaginaria[j]; imaginaria[j] = temporal
+            }
+        }
+        var longitud = 2
+        while (longitud <= n) {
+            val angulo = -2 * PI / longitud
+            val pasoReal = cos(angulo)
+            val pasoImaginaria = sin(angulo)
+            var inicio = 0
+            while (inicio < n) {
+                var factorReal = 1.0
+                var factorImaginaria = 0.0
+                for (k in 0 until longitud / 2) {
+                    val par = inicio + k
+                    val impar = par + longitud / 2
+                    val temporalReal = real[impar] * factorReal - imaginaria[impar] * factorImaginaria
+                    val temporalImaginaria = real[impar] * factorImaginaria + imaginaria[impar] * factorReal
+                    real[impar] = real[par] - temporalReal
+                    imaginaria[impar] = imaginaria[par] - temporalImaginaria
+                    real[par] += temporalReal
+                    imaginaria[par] += temporalImaginaria
+                    val nuevoFactorReal = factorReal * pasoReal - factorImaginaria * pasoImaginaria
+                    factorImaginaria = factorReal * pasoImaginaria + factorImaginaria * pasoReal
+                    factorReal = nuevoFactorReal
+                }
+                inicio += longitud
+            }
+            longitud = longitud shl 1
+        }
+    }
+}
+
+fun formatearMomento(momento: Long): String =
+    SimpleDateFormat("dd/MM HH:mm", Locale("es", "ES")).format(Date(momento))
