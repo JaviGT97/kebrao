@@ -322,19 +322,32 @@ class MainActivity : AppCompatActivity() {
                 val densidad = resources.displayMetrics.density
                 fun dp(valor: Int): Int = (valor * densidad).toInt()
 
-                val caratula = ImageView(this@MainActivity).apply {
-                    layoutParams = android.widget.LinearLayout.LayoutParams(dp(48), dp(48))
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    contentDescription = "Carátula"
-                }
-                CargadorCaratulas.mostrar(this@MainActivity, caratula, tema.caratula)
-
                 val textoTema = TextView(this@MainActivity).apply {
-                    text = "${formatearMomento(tema.momento)}  ${tema.artista} - ${tema.titulo}"
+                    text = "${tema.artista} - ${tema.titulo}"
                     textSize = 15f
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                val textoFecha = TextView(this@MainActivity).apply {
+                    text = formatearMomento(tema.momento)
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#8C8B84"))
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                val columnaTexto = android.widget.LinearLayout(this@MainActivity).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-                    ).apply { marginStart = dp(10) }
+                    )
+                    addView(textoTema)
+                    addView(textoFecha)
                     setOnClickListener {
                         val portapapeles = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         portapapeles.setPrimaryClip(
@@ -343,57 +356,52 @@ class MainActivity : AppCompatActivity() {
                         android.widget.Toast.makeText(this@MainActivity, "Copiado", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
-                val botonMeGusta = android.widget.Button(this@MainActivity).apply {
-                    text = if (tema.favorito) "\u2665" else "\u2661"
-                    textSize = 20f
-                    setTextColor(if (tema.favorito) Color.parseColor("#E0245E") else Color.parseColor("#8C8B84"))
-                    setBackgroundColor(Color.TRANSPARENT)
-                    contentDescription = if (tema.favorito) "Quitar me gusta" else "Me gusta"
-                    setOnClickListener {
-                        HistorialTemas.alternarFavoritoTema(this@MainActivity, tema)
-                        refrescar()
+                fun botonIcono(simbolo: String, tamano: Float, color: String, descripcion: String, accion: () -> Unit): TextView =
+                    TextView(this@MainActivity).apply {
+                        text = simbolo
+                        textSize = tamano
+                        gravity = android.view.Gravity.CENTER
+                        setTextColor(Color.parseColor(color))
+                        contentDescription = descripcion
+                        layoutParams = android.widget.LinearLayout.LayoutParams(dp(44), dp(44))
+                        setOnClickListener { accion() }
                     }
+                val botonMeGusta = botonIcono(
+                    if (tema.favorito) "\u2665" else "\u2661", 22f,
+                    if (tema.favorito) "#E0245E" else "#8C8B84",
+                    if (tema.favorito) "Quitar me gusta" else "Me gusta"
+                ) {
+                    HistorialTemas.alternarFavoritoTema(this@MainActivity, tema)
+                    refrescar()
                 }
-                val botonBorrar = android.widget.Button(this@MainActivity).apply {
-                    text = "\u2715"
-                    textSize = 17f
-                    setTextColor(Color.parseColor("#8C8B84"))
-                    setBackgroundColor(Color.TRANSPARENT)
-                    contentDescription = "Borrar tema"
-                    setOnClickListener {
-                        HistorialTemas.borrarTema(this@MainActivity, tema)
-                        refrescar()
-                        android.widget.Toast.makeText(this@MainActivity, "Tema borrado", android.widget.Toast.LENGTH_SHORT).show()
-                    }
+                val botonBorrar = botonIcono("\u2715", 17f, "#8C8B84", "Borrar tema") {
+                    HistorialTemas.borrarTema(this@MainActivity, tema)
+                    refrescar()
+                    android.widget.Toast.makeText(this@MainActivity, "Tema borrado", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 val filaSuperior = android.widget.LinearLayout(this@MainActivity).apply {
                     orientation = android.widget.LinearLayout.HORIZONTAL
                     gravity = android.view.Gravity.CENTER_VERTICAL
-                    addView(caratula)
-                    addView(textoTema)
+                    addView(columnaTexto)
                     addView(botonMeGusta)
                     addView(botonBorrar)
                 }
-                fun botonEnlace(etiqueta: String, base: String): android.widget.Button =
-                    android.widget.Button(this@MainActivity).apply {
+                fun enlace(etiqueta: String, base: String): TextView =
+                    TextView(this@MainActivity).apply {
                         text = etiqueta
-                        textSize = 12f
-                        isAllCaps = false
-                        setBackgroundColor(Color.TRANSPARENT)
+                        textSize = 13f
                         setTextColor(Color.parseColor("#7A9A12"))
-                        layoutParams = android.widget.LinearLayout.LayoutParams(
-                            0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-                        )
+                        setPadding(0, dp(6), dp(20), dp(8))
                         setOnClickListener { abrirBusqueda(tema, base) }
                     }
                 val filaEnlaces = android.widget.LinearLayout(this@MainActivity).apply {
                     orientation = android.widget.LinearLayout.HORIZONTAL
-                    addView(botonEnlace("YouTube Music", "https://music.youtube.com/search?q="))
-                    addView(botonEnlace("SoundCloud", "https://soundcloud.com/search?q="))
+                    addView(enlace("YouTube Music", "https://music.youtube.com/search?q="))
+                    addView(enlace("SoundCloud", "https://soundcloud.com/search?q="))
                 }
                 return android.widget.LinearLayout(this@MainActivity).apply {
                     orientation = android.widget.LinearLayout.VERTICAL
-                    setPadding(dp(16), dp(8), dp(8), dp(4))
+                    setPadding(dp(16), dp(10), dp(8), dp(2))
                     addView(filaSuperior)
                     addView(filaEnlaces)
                 }
@@ -477,6 +485,20 @@ class MainActivity : AppCompatActivity() {
         adaptador.refrescar()
         actualizarVacio()
 
+        val interruptorAutomatico = android.widget.Switch(this).apply {
+            text = "Reconocimiento automático"
+            isChecked = automatico
+            setOnCheckedChangeListener { _, marcado ->
+                prefs.edit().putBoolean(RadioService.PREF_AUTOMATICO, marcado).apply()
+                actualizarContadorAutomatico()
+                android.widget.Toast.makeText(
+                    this@MainActivity,
+                    if (marcado) "Reconocimiento automático activado: reconoce al empezar y cada 3 minutos mientras suena, también en segundo plano"
+                    else "Reconocimiento automático desactivado",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
         val densidad = resources.displayMetrics.density
         val contenedor = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -485,6 +507,7 @@ class MainActivity : AppCompatActivity() {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, (540 * densidad).toInt()
             )
             addView(buscador)
+            addView(interruptorAutomatico)
             addView(filaControles)
             addView(zonaLista)
         }
@@ -492,17 +515,6 @@ class MainActivity : AppCompatActivity() {
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Historial de temas")
             .setView(contenedor)
-            .setPositiveButton(if (automatico) "Automático: activado" else "Automático: desactivado") { _, _ ->
-                val nuevo = !automatico
-                prefs.edit().putBoolean(RadioService.PREF_AUTOMATICO, nuevo).apply()
-                actualizarContadorAutomatico()
-                android.widget.Toast.makeText(
-                    this,
-                    if (nuevo) "Reconocimiento automático activado: reconoce al empezar y cada 3 minutos mientras suena, también en segundo plano"
-                    else "Reconocimiento automático desactivado",
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
-            }
             .setNegativeButton("Cerrar", null)
             .setNeutralButton("Vaciar") { _, _ ->
                 androidx.appcompat.app.AlertDialog.Builder(this)
