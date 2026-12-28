@@ -203,7 +203,6 @@ class MainActivity : AppCompatActivity() {
             refreshUi()
         }, MoreExecutors.directExecutor())
         ui.post(tick)
-        if (prefs.getBoolean("reconocimiento_automatico", false)) programarAutomatico()
     }
 
     override fun onStop() {
@@ -217,7 +216,6 @@ class MainActivity : AppCompatActivity() {
     // ---------- Acciones ----------
 
     private var reconociendo = false
-    private var automaticoActivo = false
 
     private fun reconocerTema() {
         if (reconociendo) return
@@ -248,45 +246,112 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mostrarHistorial() {
-        val temas = HistorialTemas.leer(this)
-        val etiquetas = temas.map { "${formatearMomento(it.momento)}  ${it.artista} - ${it.titulo}" }.toTypedArray()
-        val automatico = prefs.getBoolean("reconocimiento_automatico", false)
+        val automatico = prefs.getBoolean(RadioService.PREF_AUTOMATICO, false)
+        val lista = android.widget.ListView(this)
+        val adaptador = object : android.widget.BaseAdapter() {
+            private var temas: List<TemaReconocido> = HistorialTemas.leer(this@MainActivity)
+
+            fun refrescar() {
+                temas = HistorialTemas.leer(this@MainActivity)
+                notifyDataSetChanged()
+            }
+
+            override fun getCount(): Int = temas.size
+            override fun getItem(posicion: Int): TemaReconocido = temas[posicion]
+            override fun getItemId(posicion: Int): Long = posicion.toLong()
+
+            override fun getView(posicion: Int, vistaReciclada: View?, padre: android.view.ViewGroup?): View {
+                val tema = temas[posicion]
+                val fila = android.widget.LinearLayout(this@MainActivity).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(24, 10, 8, 10)
+                }
+                val textoTema = TextView(this@MainActivity).apply {
+                    text = "${formatearMomento(tema.momento)}  ${tema.artista} - ${tema.titulo}"
+                    textSize = 15f
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                    )
+                    setOnClickListener {
+                        val portapapeles = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        portapapeles.setPrimaryClip(
+                            android.content.ClipData.newPlainText("tema", "${tema.artista} - ${tema.titulo}")
+                        )
+                        android.widget.Toast.makeText(this@MainActivity, "Copiado", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+                val botonMeGusta = android.widget.Button(this@MainActivity).apply {
+                    text = if (tema.favorito) "\u2665" else "\u2661"
+                    textSize = 20f
+                    setTextColor(if (tema.favorito) Color.parseColor("#E0245E") else Color.parseColor("#8C8B84"))
+                    setBackgroundColor(Color.TRANSPARENT)
+                    contentDescription = if (tema.favorito) "Quitar me gusta" else "Me gusta"
+                    setOnClickListener {
+                        HistorialTemas.alternarFavorito(this@MainActivity, posicion)
+                        refrescar()
+                    }
+                }
+                val botonBorrar = android.widget.Button(this@MainActivity).apply {
+                    text = "\u2715"
+                    textSize = 17f
+                    setTextColor(Color.parseColor("#8C8B84"))
+                    setBackgroundColor(Color.TRANSPARENT)
+                    contentDescription = "Borrar tema"
+                    setOnClickListener {
+                        HistorialTemas.borrar(this@MainActivity, posicion)
+                        refrescar()
+                        android.widget.Toast.makeText(this@MainActivity, "Tema borrado", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+                fila.addView(textoTema)
+                fila.addView(botonMeGusta)
+                fila.addView(botonBorrar)
+                return fila
+            }
+        }
+        lista.adapter = adaptador
+        val vacio = TextView(this).apply {
+            text = "Todavía no hay temas. Pulsa ¿QUÉ SUENA? cuando suene uno que te guste."
+            setPadding(48, 32, 48, 32)
+        }
+        val contenedor = android.widget.FrameLayout(this).apply {
+            addView(lista)
+            addView(vacio)
+        }
+        fun actualizarVacio() {
+            vacio.visibility = if (adaptador.count == 0) View.VISIBLE else View.GONE
+        }
+        actualizarVacio()
+        lista.setOnItemClickListener { _, _, _, _ -> }
+        val observador = object : android.database.DataSetObserver() {
+            override fun onChanged() = actualizarVacio()
+        }
+        adaptador.registerDataSetObserver(observador)
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Historial de temas")
-            .setMessage(if (temas.isEmpty()) "Todavía no hay temas. Pulsa ¿QUÉ SUENA? cuando suene uno que te guste." else null)
-            .setItems(if (temas.isEmpty()) null else etiquetas) { _, posicion ->
-                val tema = temas[posicion]
-                val portapapeles = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                portapapeles.setPrimaryClip(android.content.ClipData.newPlainText("tema", "${tema.artista} - ${tema.titulo}"))
-                android.widget.Toast.makeText(this, "Copiado", android.widget.Toast.LENGTH_SHORT).show()
-            }
+            .setView(contenedor)
             .setPositiveButton(if (automatico) "Automático: activado" else "Automático: desactivado") { _, _ ->
                 val nuevo = !automatico
-                prefs.edit().putBoolean("reconocimiento_automatico", nuevo).apply()
-                if (nuevo) programarAutomatico()
-                android.widget.Toast.makeText(this, if (nuevo) "Reconocimiento automático cada 3 minutos mientras suena" else "Reconocimiento automático desactivado", android.widget.Toast.LENGTH_LONG).show()
+                prefs.edit().putBoolean(RadioService.PREF_AUTOMATICO, nuevo).apply()
+                android.widget.Toast.makeText(
+                    this,
+                    if (nuevo) "Reconocimiento automático activado: reconoce al empezar y cada 3 minutos mientras suena, también en segundo plano"
+                    else "Reconocimiento automático desactivado",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
             }
             .setNegativeButton("Cerrar", null)
-            .setNeutralButton("Vaciar") { _, _ -> HistorialTemas.vaciar(this) }
+            .setNeutralButton("Vaciar") { _, _ ->
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("Vaciar historial")
+                    .setMessage("Se borran todos los temas, también los que tienen me gusta. ¿Seguro?")
+                    .setPositiveButton("Vaciar todo") { _, _ -> HistorialTemas.vaciar(this) }
+                    .setNegativeButton("Cancelar", null)
+                    .show()
+            }
             .show()
     }
-
-    private fun programarAutomatico() {
-        if (automaticoActivo) return
-        automaticoActivo = true
-        ui.postDelayed(object : Runnable {
-            override fun run() {
-                if (!prefs.getBoolean("reconocimiento_automatico", false)) {
-                    automaticoActivo = false
-                    return
-                }
-                val sonando = controller?.isPlaying == true
-                if (sonando && !reconociendo) reconocerTema()
-                ui.postDelayed(this, 180000)
-            }
-        }, 180000)
-    }
-
 
     /** Comparte la propia app (el APK instalado), no la URL del servidor. */
     private fun shareApp() {

@@ -24,17 +24,26 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-data class TemaReconocido(val artista: String, val titulo: String, val momento: Long)
+data class TemaReconocido(val artista: String, val titulo: String, val momento: Long, val favorito: Boolean = false)
 
 object HistorialTemas {
     private const val NOMBRE = "historial_temas"
     private const val CLAVE = "temas"
+    private const val TOPE = 300
 
+    @Synchronized
     fun guardar(contexto: Context, tema: TemaReconocido) {
         val lista = leer(contexto).toMutableList()
-        if (lista.firstOrNull()?.let { it.artista == tema.artista && it.titulo == tema.titulo } == true) return
-        lista.add(0, tema)
-        escribir(contexto, lista.take(300))
+        val existente = lista.firstOrNull { it.artista == tema.artista && it.titulo == tema.titulo }
+        if (lista.firstOrNull() === existente && existente != null) return
+        if (existente != null) lista.remove(existente)
+        lista.add(0, tema.copy(favorito = existente?.favorito ?: tema.favorito))
+        while (lista.size > TOPE) {
+            val posicion = lista.indexOfLast { !it.favorito }
+            if (posicion < 0) break
+            lista.removeAt(posicion)
+        }
+        escribir(contexto, lista)
     }
 
     fun leer(contexto: Context): List<TemaReconocido> {
@@ -42,22 +51,42 @@ object HistorialTemas {
         val arreglo = JSONArray(texto)
         return List(arreglo.length()) { indice ->
             val objeto = arreglo.getJSONObject(indice)
-            TemaReconocido(objeto.optString("artista"), objeto.optString("titulo"), objeto.optLong("momento"))
+            TemaReconocido(
+                objeto.optString("artista"),
+                objeto.optString("titulo"),
+                objeto.optLong("momento"),
+                objeto.optBoolean("favorito", false)
+            )
         }
     }
 
+    @Synchronized
     fun borrar(contexto: Context, posicion: Int) {
         val lista = leer(contexto).toMutableList()
         if (posicion in lista.indices) lista.removeAt(posicion)
         escribir(contexto, lista)
     }
 
+    @Synchronized
+    fun alternarFavorito(contexto: Context, posicion: Int) {
+        val lista = leer(contexto).toMutableList()
+        if (posicion in lista.indices) {
+            val tema = lista[posicion]
+            lista[posicion] = tema.copy(favorito = !tema.favorito)
+        }
+        escribir(contexto, lista)
+    }
+
+    @Synchronized
     fun vaciar(contexto: Context) = escribir(contexto, emptyList())
 
     private fun escribir(contexto: Context, lista: List<TemaReconocido>) {
         val arreglo = JSONArray()
         lista.forEach { tema ->
-            arreglo.put(JSONObject().put("artista", tema.artista).put("titulo", tema.titulo).put("momento", tema.momento))
+            arreglo.put(
+                JSONObject().put("artista", tema.artista).put("titulo", tema.titulo)
+                    .put("momento", tema.momento).put("favorito", tema.favorito)
+            )
         }
         contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE).edit().putString(CLAVE, arreglo.toString()).apply()
     }
@@ -70,6 +99,7 @@ data class ResultadoReconocimiento(val estado: EstadoReconocimiento, val tema: T
 object Reconocedor {
     private const val MUESTRAS_MAXIMAS = 16000 * 12
 
+    @Synchronized
     fun reconocer(contexto: Context): ResultadoReconocimiento {
         val archivo = capturar(contexto) ?: return ResultadoReconocimiento(EstadoReconocimiento.ERROR)
         try {
@@ -91,7 +121,7 @@ object Reconocedor {
         val conexion = URL(RadioService.STREAM_URL).openConnection() as HttpURLConnection
         conexion.connectTimeout = 10000
         conexion.readTimeout = 15000
-        conexion.setRequestProperty("User-Agent", "Kebrao/1.10")
+        conexion.setRequestProperty("User-Agent", "Kebrao/1.11")
         return try {
             conexion.inputStream.use { entrada ->
                 archivo.outputStream().use { salida ->

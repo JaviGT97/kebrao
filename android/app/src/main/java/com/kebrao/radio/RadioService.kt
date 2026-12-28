@@ -2,6 +2,7 @@ package com.kebrao.radio
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.media.AudioAttributes as AtributosAudioSistema
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -47,6 +48,7 @@ class RadioService : MediaSessionService() {
         const val PREFS = "radio_prefs"
         const val PREF_SLEEP_END = "sleep_end"
         const val PREF_SLEEP_MIN = "sleep_min"
+        const val PREF_AUTOMATICO = "reconocimiento_automatico"
 
         const val DEFAULT_GAIN_DB = 9
         const val MAX_GAIN_DB = 15
@@ -192,6 +194,37 @@ class RadioService : MediaSessionService() {
         solicitudFoco = null
     }
 
+    @Volatile
+    private var reconociendoAutomatico = false
+    private var ultimoAutomatico = 0L
+
+    private val oyentePreferencias = SharedPreferences.OnSharedPreferenceChangeListener { _, clave ->
+        if (clave == PREF_AUTOMATICO) ultimoAutomatico = 0L
+    }
+
+    private val automatico = object : Runnable {
+        override fun run() {
+            val activado = prefs.getBoolean(PREF_AUTOMATICO, false)
+            val toca = System.currentTimeMillis() - ultimoAutomatico >= 180_000L
+            if (activado && toca && quiereSonar && player.isPlaying && !reconociendoAutomatico) {
+                ultimoAutomatico = System.currentTimeMillis()
+                reconociendoAutomatico = true
+                Thread {
+                    try {
+                        val resultado = Reconocedor.reconocer(this@RadioService)
+                        if (resultado.estado == EstadoReconocimiento.RECONOCIDO && resultado.tema != null) {
+                            HistorialTemas.guardar(this@RadioService, resultado.tema)
+                        }
+                    } catch (_: Exception) {
+                    } finally {
+                        reconociendoAutomatico = false
+                    }
+                }.start()
+            }
+            handler.postDelayed(this, 15_000L)
+        }
+    }
+
     private val sleepRunnable = Runnable {
         player.pause()
         player.stop()
@@ -299,6 +332,8 @@ class RadioService : MediaSessionService() {
         val setFx = SessionCommand(CMD_SET_FX, Bundle.EMPTY)
         val sleep = SessionCommand(CMD_SLEEP, Bundle.EMPTY)
         handler.postDelayed(vigilante, 10_000L)
+        prefs.registerOnSharedPreferenceChangeListener(oyentePreferencias)
+        handler.postDelayed(automatico, 5_000L)
         session = MediaSession.Builder(this, player)
             .setCallback(object : MediaSession.Callback {
                 override fun onConnect(
@@ -365,6 +400,7 @@ class RadioService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        prefs.unregisterOnSharedPreferenceChangeListener(oyentePreferencias)
         soltarFoco()
         handler.removeCallbacksAndMessages(null)
         session?.release()
