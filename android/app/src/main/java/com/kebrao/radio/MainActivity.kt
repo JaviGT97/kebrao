@@ -192,6 +192,9 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<MaterialButton>(R.id.botonQueSuena).setOnClickListener { reconocerTema() }
         findViewById<MaterialButton>(R.id.botonHistorial).setOnClickListener { mostrarHistorial() }
+        findViewById<ImageButton>(R.id.botonCompartirTema).setOnClickListener {
+            temaActual?.let { compartirTarjeta(it) }
+        }
         HistorialTemas.leer(this).firstOrNull()?.let { mostrarTemaReconocido(it) }
         actualizarContadorAutomatico()
 
@@ -247,12 +250,41 @@ class MainActivity : AppCompatActivity() {
     // ---------- Acciones ----------
 
     private var reconociendo = false
+    private var temaActual: TemaReconocido? = null
 
     private fun mostrarTemaReconocido(tema: TemaReconocido) {
-        findViewById<TextView>(R.id.temaReconocido).text = "${tema.artista} - ${tema.titulo}"
+        temaActual = tema
+        findViewById<TextView>(R.id.temaReconocido).text = "${tema.artista} - ${tema.titulo}" +
+            if (tema.veces > 1) "  \u00d7${tema.veces}" else ""
         val caratula = findViewById<ImageView>(R.id.caratulaTema)
         caratula.visibility = View.VISIBLE
         CargadorCaratulas.mostrar(this, caratula, tema.caratula)
+        findViewById<ImageButton>(R.id.botonCompartirTema).visibility = View.VISIBLE
+    }
+
+    private fun compartirTarjeta(tema: TemaReconocido) {
+        android.widget.Toast.makeText(this, "Creando tarjeta…", android.widget.Toast.LENGTH_SHORT).show()
+        Thread {
+            val archivo = TarjetaTema.crear(this, tema)
+            runOnUiThread {
+                if (archivo == null) {
+                    android.widget.Toast.makeText(this, "No se pudo crear la tarjeta", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    try {
+                        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", archivo)
+                        val enviar = Intent(Intent.ACTION_SEND).apply {
+                            type = "image/png"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_TEXT, "${tema.artista} - ${tema.titulo} · KEBRAO Radio")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(enviar, "Compartir tema"))
+                    } catch (_: Exception) {
+                        android.widget.Toast.makeText(this, "No se pudo compartir la tarjeta", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }.start()
     }
 
     private fun reconocerTema() {
@@ -272,7 +304,10 @@ class MainActivity : AppCompatActivity() {
                     EstadoReconocimiento.RECONOCIDO -> {
                         val tema = resultado.tema!!
                         HistorialTemas.guardar(this, tema)
-                        mostrarTemaReconocido(tema)
+                        val guardado = HistorialTemas.leer(this).firstOrNull {
+                            it.artista == tema.artista && it.titulo == tema.titulo
+                        } ?: tema
+                        mostrarTemaReconocido(guardado)
                     }
                     EstadoReconocimiento.NO_RECONOCIDO ->
                         texto.text = "No reconocido. Prueba otra vez en unos segundos."
@@ -333,7 +368,8 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
                 val textoFecha = TextView(this@MainActivity).apply {
-                    text = formatearMomento(tema.momento)
+                    text = formatearMomento(tema.momento) +
+                        if (tema.veces > 1) "  ·  \u00d7${tema.veces}" else ""
                     textSize = 12f
                     setTextColor(Color.parseColor("#8C8B84"))
                     layoutParams = android.widget.LinearLayout.LayoutParams(
@@ -398,6 +434,13 @@ class MainActivity : AppCompatActivity() {
                     orientation = android.widget.LinearLayout.HORIZONTAL
                     addView(enlace("YouTube Music", "https://music.youtube.com/search?q="))
                     addView(enlace("SoundCloud", "https://soundcloud.com/search?q="))
+                    addView(TextView(this@MainActivity).apply {
+                        text = "Compartir"
+                        textSize = 13f
+                        setTextColor(Color.parseColor("#7A9A12"))
+                        setPadding(0, dp(6), dp(20), dp(8))
+                        setOnClickListener { compartirTarjeta(tema) }
+                    })
                 }
                 return android.widget.LinearLayout(this@MainActivity).apply {
                     orientation = android.widget.LinearLayout.VERTICAL
@@ -440,7 +483,8 @@ class MainActivity : AppCompatActivity() {
                         appendLine("Historial de temas KEBRAO")
                         visibles.forEach { tema ->
                             val marca = if (tema.favorito) "\u2665 " else ""
-                            appendLine("$marca${formatearMomento(tema.momento)}  ${tema.artista} - ${tema.titulo}")
+                            val contador = if (tema.veces > 1) "  \u00d7${tema.veces}" else ""
+                            appendLine("$marca${formatearMomento(tema.momento)}  ${tema.artista} - ${tema.titulo}$contador")
                         }
                     }
                     val enviar = Intent(Intent.ACTION_SEND).apply {
@@ -493,11 +537,46 @@ class MainActivity : AppCompatActivity() {
                 actualizarContadorAutomatico()
                 android.widget.Toast.makeText(
                     this@MainActivity,
-                    if (marcado) "Reconocimiento automático activado: reconoce al empezar y cada 3 minutos mientras suena, también en segundo plano"
+                    if (marcado) "Reconocimiento automático activado: reconoce al empezar y en el intervalo elegido mientras suena, también en segundo plano"
                     else "Reconocimiento automático desactivado",
                     android.widget.Toast.LENGTH_LONG
                 ).show()
             }
+        }
+        val etiquetaIntervalo = TextView(this).apply {
+            text = "Escanear cada"
+            textSize = 13f
+            setTextColor(Color.parseColor("#8C8B84"))
+        }
+        val grupoIntervalo = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.HORIZONTAL
+        }
+        val intervaloGuardado = prefs.getInt(RadioService.PREF_INTERVALO, RadioService.INTERVALO_POR_DEFECTO_MIN)
+        listOf(1, 2, 3, 5).forEach { minutos ->
+            val opcion = android.widget.RadioButton(this).apply {
+                id = View.generateViewId()
+                text = "$minutos min"
+                tag = minutos
+                isChecked = minutos == intervaloGuardado
+            }
+            grupoIntervalo.addView(opcion)
+        }
+        grupoIntervalo.setOnCheckedChangeListener { grupo, idMarcado ->
+            val minutos = grupo.findViewById<android.widget.RadioButton>(idMarcado)?.tag as? Int
+                ?: RadioService.INTERVALO_POR_DEFECTO_MIN
+            prefs.edit().putInt(RadioService.PREF_INTERVALO, minutos).apply()
+            actualizarContadorAutomatico()
+            android.widget.Toast.makeText(
+                this@MainActivity,
+                "Escaneo automático cada $minutos min",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+        val filaIntervalo = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(etiquetaIntervalo)
+            addView(grupoIntervalo)
         }
         val densidad = resources.displayMetrics.density
         val contenedor = android.widget.LinearLayout(this).apply {
@@ -508,6 +587,7 @@ class MainActivity : AppCompatActivity() {
             )
             addView(buscador)
             addView(interruptorAutomatico)
+            addView(filaIntervalo)
             addView(filaControles)
             addView(zonaLista)
         }

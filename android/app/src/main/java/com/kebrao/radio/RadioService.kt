@@ -52,7 +52,8 @@ class RadioService : MediaSessionService() {
         const val PREF_PROXIMO_ESCANEO = "proximo_escaneo"
         const val PREF_ESCANEANDO = "escaneando_automatico"
         const val PREF_ULTIMO_RESULTADO = "ultimo_resultado_automatico"
-        const val INTERVALO_ESCANEO_MS = 180_000L
+        const val PREF_INTERVALO = "intervalo_escaneo_min"
+        const val INTERVALO_POR_DEFECTO_MIN = 3
 
         const val DEFAULT_GAIN_DB = 9
         const val MAX_GAIN_DB = 15
@@ -202,9 +203,18 @@ class RadioService : MediaSessionService() {
     private var reconociendoAutomatico = false
     private var ultimoAutomatico = 0L
 
+    private fun intervaloEscaneoMs(): Long {
+        val minutos = prefs.getInt(PREF_INTERVALO, INTERVALO_POR_DEFECTO_MIN)
+        return (if (minutos in listOf(1, 2, 3, 5)) minutos else INTERVALO_POR_DEFECTO_MIN) * 60_000L
+    }
+
     private val oyentePreferencias = SharedPreferences.OnSharedPreferenceChangeListener { _, clave ->
         if (clave == PREF_AUTOMATICO) {
             ultimoAutomatico = 0L
+            handler.removeCallbacks(automatico)
+            handler.post(automatico)
+        }
+        if (clave == PREF_INTERVALO) {
             handler.removeCallbacks(automatico)
             handler.post(automatico)
         }
@@ -215,7 +225,7 @@ class RadioService : MediaSessionService() {
         val proximo = when {
             !activado -> 0L
             ultimoAutomatico == 0L -> System.currentTimeMillis()
-            else -> ultimoAutomatico + INTERVALO_ESCANEO_MS
+            else -> ultimoAutomatico + intervaloEscaneoMs()
         }
         prefs.edit()
             .putLong(PREF_PROXIMO_ESCANEO, proximo)
@@ -226,7 +236,7 @@ class RadioService : MediaSessionService() {
     private val automatico = object : Runnable {
         override fun run() {
             val activado = prefs.getBoolean(PREF_AUTOMATICO, false)
-            val toca = System.currentTimeMillis() - ultimoAutomatico >= INTERVALO_ESCANEO_MS
+            val toca = System.currentTimeMillis() - ultimoAutomatico >= intervaloEscaneoMs()
             if (activado && toca && quiereSonar && player.isPlaying && !reconociendoAutomatico) {
                 ultimoAutomatico = System.currentTimeMillis()
                 reconociendoAutomatico = true

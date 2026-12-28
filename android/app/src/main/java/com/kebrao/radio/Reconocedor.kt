@@ -35,7 +35,8 @@ data class TemaReconocido(
     val titulo: String,
     val momento: Long,
     val favorito: Boolean = false,
-    val caratula: String = ""
+    val caratula: String = "",
+    val veces: Int = 1
 )
 
 object HistorialTemas {
@@ -47,13 +48,13 @@ object HistorialTemas {
     fun guardar(contexto: Context, tema: TemaReconocido) {
         val lista = leer(contexto).toMutableList()
         val existente = lista.firstOrNull { it.artista == tema.artista && it.titulo == tema.titulo }
-        if (lista.firstOrNull() === existente && existente != null) return
         if (existente != null) lista.remove(existente)
         lista.add(
             0,
             tema.copy(
                 favorito = existente?.favorito ?: tema.favorito,
-                caratula = tema.caratula.ifEmpty { existente?.caratula ?: "" }
+                caratula = tema.caratula.ifEmpty { existente?.caratula ?: "" },
+                veces = (existente?.veces ?: 0) + 1
             )
         )
         while (lista.size > TOPE) {
@@ -67,16 +68,33 @@ object HistorialTemas {
     fun leer(contexto: Context): List<TemaReconocido> {
         val texto = contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE).getString(CLAVE, "[]") ?: "[]"
         val arreglo = JSONArray(texto)
-        return List(arreglo.length()) { indice ->
+        val leidos = List(arreglo.length()) { indice ->
             val objeto = arreglo.getJSONObject(indice)
             TemaReconocido(
                 objeto.optString("artista"),
                 objeto.optString("titulo"),
                 objeto.optLong("momento"),
                 objeto.optBoolean("favorito", false),
-                objeto.optString("caratula", "")
+                objeto.optString("caratula", ""),
+                objeto.optInt("veces", 1).coerceAtLeast(1)
             )
         }
+        val fusionados = LinkedHashMap<String, TemaReconocido>()
+        leidos.forEach { tema ->
+            val clave = tema.artista + "\u0000" + tema.titulo
+            val previo = fusionados[clave]
+            fusionados[clave] = if (previo == null) {
+                tema
+            } else {
+                previo.copy(
+                    momento = maxOf(previo.momento, tema.momento),
+                    favorito = previo.favorito || tema.favorito,
+                    caratula = previo.caratula.ifEmpty { tema.caratula },
+                    veces = previo.veces + tema.veces
+                )
+            }
+        }
+        return fusionados.values.sortedByDescending { it.momento }
     }
 
     @Synchronized
@@ -111,7 +129,7 @@ object HistorialTemas {
             arreglo.put(
                 JSONObject().put("artista", tema.artista).put("titulo", tema.titulo)
                     .put("momento", tema.momento).put("favorito", tema.favorito)
-                    .put("caratula", tema.caratula)
+                    .put("caratula", tema.caratula).put("veces", tema.veces)
             )
         }
         contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE).edit().putString(CLAVE, arreglo.toString()).apply()
@@ -527,7 +545,7 @@ object CargadorCaratulas {
         }.start()
     }
 
-    private fun descargar(contexto: Context, url: String): Bitmap? {
+    fun descargar(contexto: Context, url: String): Bitmap? {
         val carpeta = File(contexto.cacheDir, "caratulas").apply { mkdirs() }
         val archivo = File(carpeta, url.hashCode().toString() + ".img")
         if (archivo.exists() && archivo.length() > 0) {
