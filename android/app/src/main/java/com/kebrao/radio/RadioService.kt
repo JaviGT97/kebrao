@@ -74,6 +74,7 @@ class RadioService : MediaSessionService() {
     private var pausedAt = 0L
     private var pausedByFocus = false
     private var bajadoPorFoco = false
+    private var enSilencioPorFoco = false
     private var quiereSonar = false
     private var solicitudFoco: AudioFocusRequest? = null
     private val gestorAudio get() = getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -127,34 +128,43 @@ class RadioService : MediaSessionService() {
         handler.postDelayed(retryRunnable, espera)
     }
 
+    private val caducidadSilencio = Runnable {
+        if (enSilencioPorFoco && quiereSonar) {
+            enSilencioPorFoco = false
+            pausedByFocus = true
+            player.pause()
+        }
+    }
+
+    private fun entrarEnSilencioPorFoco() {
+        if (!quiereSonar || enSilencioPorFoco) return
+        enSilencioPorFoco = true
+        bajadoPorFoco = false
+        player.volume = 0f
+        handler.removeCallbacks(caducidadSilencio)
+        handler.postDelayed(caducidadSilencio, 120_000L)
+    }
+
+    private fun salirDelSilencioPorFoco() {
+        handler.removeCallbacks(caducidadSilencio)
+        enSilencioPorFoco = false
+        bajadoPorFoco = false
+        player.volume = 1f
+    }
+
     private val oyenteFoco = AudioManager.OnAudioFocusChangeListener { cambio ->
         when (cambio) {
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                if (player.playWhenReady) {
-                    pausedByFocus = true
-                    player.pause()
-                }
-            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS -> entrarEnSilencioPorFoco()
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                if (player.playWhenReady) {
+                if (quiereSonar && !enSilencioPorFoco) {
                     bajadoPorFoco = true
-                    player.volume = 0.15f
+                    player.volume = 0.2f
                 }
-            }
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                pausedByFocus = false
-                quiereSonar = false
-                // Si estaba atenuada, que no se quede a 0,15 al volver a darle al play
-                bajadoPorFoco = false
-                player.volume = 1f
-                player.pause()
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
-                if (bajadoPorFoco) {
-                    bajadoPorFoco = false
-                    player.volume = 1f
-                }
-                if (pausedByFocus) {
+                salirDelSilencioPorFoco()
+                if (pausedByFocus && quiereSonar) {
                     pausedByFocus = false
                     player.prepare()
                     player.play()
@@ -262,11 +272,9 @@ class RadioService : MediaSessionService() {
                 if (playWhenReady) {
                     quiereSonar = true
                     if (!pausedByFocus && !pedirFoco()) {
-                        pausedByFocus = true
-                        player.pause()
-                    } else if (bajadoPorFoco) {
-                        bajadoPorFoco = false
-                        player.volume = 1f
+                        entrarEnSilencioPorFoco()
+                    } else if (!pausedByFocus) {
+                        salirDelSilencioPorFoco()
                     }
                     val stale = pausedAt > 0 && System.currentTimeMillis() - pausedAt > STALE_AFTER_MS
                     pausedAt = 0L
@@ -276,6 +284,7 @@ class RadioService : MediaSessionService() {
                     pausedAt = System.currentTimeMillis()
                     if (!pausedByFocus) {
                         quiereSonar = false
+                        salirDelSilencioPorFoco()
                         soltarFoco()
                     }
                 }

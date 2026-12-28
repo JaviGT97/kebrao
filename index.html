@@ -343,6 +343,7 @@
   let cargandoDesde = 0;
   setInterval(() => {
     if (!wantPlay || !audio) { cargandoDesde = 0; return; }
+    if (audio.paused) { const p = audio.play(); if (p && p.catch) p.catch(() => {}); return; }
     try {
       if (audio.buffered.length) {
         const porDelante = audio.buffered.end(audio.buffered.length - 1) - audio.currentTime;
