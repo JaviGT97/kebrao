@@ -105,7 +105,6 @@ object HistorialTemas {
         }
         if (posicion >= 0) lista.removeAt(posicion)
         escribir(contexto, lista)
-        ClipsTemas.borrar(contexto, tema)
     }
 
     @Synchronized
@@ -124,7 +123,6 @@ object HistorialTemas {
     @Synchronized
     fun vaciar(contexto: Context) {
         escribir(contexto, emptyList())
-        ClipsTemas.vaciar(contexto)
     }
 
     private fun escribir(contexto: Context, lista: List<TemaReconocido>) {
@@ -137,68 +135,6 @@ object HistorialTemas {
             )
         }
         contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE).edit().putString(CLAVE, arreglo.toString()).apply()
-    }
-}
-
-object ClipsTemas {
-    private const val TOPE_CLIPS = 80
-
-    fun guardar(contexto: Context, tema: TemaReconocido, origen: File) {
-        try {
-            val destino = archivoDe(contexto, tema)
-            val bytes = origen.readBytes()
-            val recorte = if (bytes.size > 240000) bytes.copyOfRange(bytes.size - 240000, bytes.size) else bytes
-            destino.writeBytes(recorte)
-            limpiar(contexto, tema)
-        } catch (_: Exception) {
-        }
-    }
-
-    fun obtener(contexto: Context, tema: TemaReconocido): File? {
-        val archivo = archivoDe(contexto, tema)
-        return if (archivo.exists() && archivo.length() > 20000) archivo else null
-    }
-
-    fun borrar(contexto: Context, tema: TemaReconocido) {
-        try {
-            archivoDe(contexto, tema).delete()
-        } catch (_: Exception) {
-        }
-    }
-
-    fun vaciar(contexto: Context) {
-        try {
-            carpeta(contexto).listFiles()?.forEach { it.delete() }
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun carpeta(contexto: Context): File =
-        File(contexto.filesDir, "clips").apply { mkdirs() }
-
-    private fun archivoDe(contexto: Context, tema: TemaReconocido): File =
-        File(carpeta(contexto), claveDe(tema) + ".mp3")
-
-    private fun claveDe(tema: TemaReconocido): String {
-        val resumen = java.security.MessageDigest.getInstance("SHA-256")
-            .digest((tema.artista + "\u0000" + tema.titulo).toByteArray(Charsets.UTF_8))
-        return resumen.joinToString("") { "%02x".format(it) }.take(24)
-    }
-
-    private fun limpiar(contexto: Context, recienGuardado: TemaReconocido) {
-        val archivos = carpeta(contexto).listFiles()?.toMutableList() ?: return
-        if (archivos.size <= TOPE_CLIPS) return
-        val protegidas = HistorialTemas.leer(contexto)
-            .filter { it.favorito }
-            .map { claveDe(it) + ".mp3" }
-            .toMutableSet()
-        protegidas.add(claveDe(recienGuardado) + ".mp3")
-        archivos.sortBy { it.lastModified() }
-        var restantes = archivos.size
-        for (archivo in archivos) {
-            if (restantes <= TOPE_CLIPS) break
-            if (archivo.name !in protegidas && archivo.delete()) restantes--
-        }
     }
 }
 
@@ -221,9 +157,6 @@ object Reconocedor {
             }
             val uri = HuellaShazam.generar(muestras) ?: return ResultadoReconocimiento(EstadoReconocimiento.ERROR)
             val resultado = consultar(uri, muestras.size * 1000 / 16000)
-            if (resultado.estado == EstadoReconocimiento.RECONOCIDO && resultado.tema != null) {
-                ClipsTemas.guardar(contexto, resultado.tema, archivo)
-            }
             return resultado
         } finally {
             archivo.delete()
