@@ -124,8 +124,12 @@ class RadioService : MediaSessionService() {
                     else -> bufferizandoDesde = 0L
                 }
             }
-            handler.postDelayed(this, 10_000L)
+            if (quiereSonar) handler.postDelayed(this, 10_000L)
         }
+    }
+
+    private fun arrancarVigilante() {
+        handler.removeCallbacks(vigilante)
     }
 
     private fun reconectar() {
@@ -227,10 +231,14 @@ class RadioService : MediaSessionService() {
             ultimoAutomatico == 0L -> System.currentTimeMillis()
             else -> ultimoAutomatico + intervaloEscaneoMs()
         }
-        prefs.edit()
-            .putLong(PREF_PROXIMO_ESCANEO, proximo)
-            .putBoolean(PREF_ESCANEANDO, reconociendoAutomatico)
-            .apply()
+        if (prefs.getLong(PREF_PROXIMO_ESCANEO, -1L) != proximo ||
+            prefs.getBoolean(PREF_ESCANEANDO, false) != reconociendoAutomatico
+        ) {
+            prefs.edit()
+                .putLong(PREF_PROXIMO_ESCANEO, proximo)
+                .putBoolean(PREF_ESCANEANDO, reconociendoAutomatico)
+                .apply()
+        }
     }
 
     private val automatico = object : Runnable {
@@ -265,7 +273,7 @@ class RadioService : MediaSessionService() {
             } else {
                 publicarEstadoAutomatico()
             }
-            handler.postDelayed(this, 15_000L)
+            if (activado && quiereSonar) handler.postDelayed(this, 15_000L)
         }
     }
 
@@ -352,6 +360,9 @@ class RadioService : MediaSessionService() {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) {
                     quiereSonar = true
+                    arrancarVigilante()
+                    handler.removeCallbacks(automatico)
+                    handler.post(automatico)
                     if (!pausedByFocus && !pedirFoco()) {
                         entrarEnSilencioPorFoco()
                     } else if (!pausedByFocus) {
@@ -365,6 +376,8 @@ class RadioService : MediaSessionService() {
                     pausedAt = System.currentTimeMillis()
                     if (!pausedByFocus) {
                         quiereSonar = false
+                        handler.removeCallbacks(vigilante)
+                        handler.removeCallbacks(automatico)
                         salirDelSilencioPorFoco()
                         soltarFoco()
                     }
@@ -381,7 +394,6 @@ class RadioService : MediaSessionService() {
         val sleep = SessionCommand(CMD_SLEEP, Bundle.EMPTY)
         handler.postDelayed(vigilante, 10_000L)
         prefs.registerOnSharedPreferenceChangeListener(oyentePreferencias)
-        handler.postDelayed(automatico, 5_000L)
         session = MediaSession.Builder(this, player)
             .setCallback(object : MediaSession.Callback {
                 override fun onConnect(

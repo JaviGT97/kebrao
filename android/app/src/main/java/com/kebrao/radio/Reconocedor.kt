@@ -43,6 +43,7 @@ object HistorialTemas {
     private const val NOMBRE = "historial_temas"
     private const val CLAVE = "temas"
     private const val TOPE = 300
+    private var cache: List<TemaReconocido>? = null
 
     @Synchronized
     fun guardar(contexto: Context, tema: TemaReconocido) {
@@ -65,7 +66,9 @@ object HistorialTemas {
         escribir(contexto, lista)
     }
 
+    @Synchronized
     fun leer(contexto: Context): List<TemaReconocido> {
+        cache?.let { return it }
         val texto = contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE).getString(CLAVE, "[]") ?: "[]"
         val arreglo = JSONArray(texto)
         val leidos = List(arreglo.length()) { indice ->
@@ -94,7 +97,9 @@ object HistorialTemas {
                 )
             }
         }
-        return fusionados.values.sortedByDescending { it.momento }
+        val resultado = fusionados.values.sortedByDescending { it.momento }
+        cache = resultado
+        return resultado
     }
 
     @Synchronized
@@ -121,11 +126,17 @@ object HistorialTemas {
     }
 
     @Synchronized
-    fun vaciar(contexto: Context) {
-        escribir(contexto, emptyList())
+    fun vaciarSinFavoritos(contexto: Context) {
+        escribir(contexto, leer(contexto).filter { it.favorito })
+    }
+
+    @Synchronized
+    fun vaciarFavoritos(contexto: Context) {
+        escribir(contexto, leer(contexto).filter { !it.favorito })
     }
 
     private fun escribir(contexto: Context, lista: List<TemaReconocido>) {
+        cache = lista.sortedByDescending { it.momento }
         val arreglo = JSONArray()
         lista.forEach { tema ->
             arreglo.put(
@@ -172,7 +183,7 @@ object Reconocedor {
         return try {
             conexion.inputStream.use { entrada ->
                 archivo.outputStream().use { salida ->
-                    val limite = System.currentTimeMillis() + 15000
+                    val limite = System.currentTimeMillis() + 12000
                     val bufer = ByteArray(16384)
                     while (System.currentTimeMillis() < limite) {
                         val leidos = entrada.read(bufer)
@@ -210,7 +221,9 @@ object Reconocedor {
             val decodificador = MediaCodec.createDecoderByType(formato.getString(MediaFormat.KEY_MIME)!!)
             decodificador.configure(formato, null, null, 0)
             decodificador.start()
-            val muestras = ArrayList<Int>(16000 * 13)
+            var muestras = IntArray(frecuencia * 13)
+            var totalMuestras = 0
+            val muestrasNecesarias = frecuencia * 12
             val info = MediaCodec.BufferInfo()
             var finEntrada = false
             var finSalida = false
@@ -236,10 +249,11 @@ object Reconocedor {
                     bufer.position(info.offset)
                     bufer.limit(info.offset + info.size)
                     bufer.order(ByteOrder.LITTLE_ENDIAN)
-                    while (bufer.remaining() >= 2 * canales) {
+                    while (bufer.remaining() >= 2 * canales && totalMuestras < muestrasNecesarias) {
                         var suma = 0
                         repeat(canales) { suma += bufer.short.toInt() }
-                        muestras.add(suma / canales)
+                        if (totalMuestras == muestras.size) muestras = muestras.copyOf(muestras.size * 2)
+                        muestras[totalMuestras++] = suma / canales
                     }
                     decodificador.releaseOutputBuffer(indiceSalida, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) finSalida = true
@@ -247,8 +261,8 @@ object Reconocedor {
             }
             decodificador.stop()
             decodificador.release()
-            if (muestras.size < frecuencia * 5) return null
-            remuestrear(muestras, frecuencia)
+            if (totalMuestras < frecuencia * 5) return null
+            remuestrear(muestras.copyOf(totalMuestras), frecuencia)
         } catch (_: Exception) {
             null
         } finally {
@@ -256,7 +270,7 @@ object Reconocedor {
         }
     }
 
-    private fun remuestrear(muestras: List<Int>, frecuenciaOrigen: Int): IntArray {
+    private fun remuestrear(muestras: IntArray, frecuenciaOrigen: Int): IntArray {
         val total = (muestras.size.toLong() * 16000 / frecuenciaOrigen).toInt()
         return IntArray(total) { indice ->
             val posicion = indice.toDouble() * frecuenciaOrigen / 16000
@@ -326,23 +340,24 @@ object HuellaShazam {
         var posicionSalidas = 0
         var escritas = 0
         val picos = Array(4) { mutableListOf<Pico>() }
+        val real = DoubleArray(2048)
+        val imaginaria = DoubleArray(2048)
         var posicion = 0
         while (posicion + 128 <= muestras.size) {
             for (indice in 0 until 128) {
                 anillo[posicionAnillo] = muestras[posicion + indice]
                 posicionAnillo = (posicionAnillo + 1) % 2048
             }
-            val real = DoubleArray(2048)
-            val imaginaria = DoubleArray(2048)
             for (indice in 0 until 2048) {
                 real[indice] = anillo[(posicionAnillo + indice) % 2048] * ventana[indice]
             }
             fft(real, imaginaria)
-            val salida = DoubleArray(1025) { indice ->
-                max(0.0000000001, (real[indice] * real[indice] + imaginaria[indice] * imaginaria[indice]) / 131072.0)
+            val salida = salidas[posicionSalidas]
+            for (indice in 0 until 1025) {
+                salida[indice] = max(0.0000000001, (real[indice] * real[indice] + imaginaria[indice] * imaginaria[indice]) / 131072.0)
             }
-            salidas[posicionSalidas] = salida
-            val extendida = salida.copyOf()
+            val extendida = extendidas[posicionSalidas]
+            salida.copyInto(extendida)
             for (bin in 0 until 1025) {
                 if (bin < 1023) {
                     extendida[bin] = max(extendida[bin], max(extendida[bin + 1], extendida[bin + 2]))
@@ -354,7 +369,6 @@ object HuellaShazam {
                     maximo = anterior[bin]
                 }
             }
-            extendidas[posicionSalidas] = extendida
             posicionSalidas = (posicionSalidas + 1) % 256
             escritas++
             if (escritas >= 46) {
@@ -523,7 +537,9 @@ object HuellaShazam {
 }
 
 object CargadorCaratulas {
-    private val memoria = LruCache<String, Bitmap>(40)
+    private val memoria = object : LruCache<String, Bitmap>(4 * 1024) {
+        override fun sizeOf(clave: String, mapa: Bitmap): Int = mapa.byteCount / 1024
+    }
     private val principal = Handler(Looper.getMainLooper())
 
     fun mostrar(contexto: Context, vista: ImageView, url: String) {
@@ -552,7 +568,7 @@ object CargadorCaratulas {
         val carpeta = File(contexto.cacheDir, "caratulas").apply { mkdirs() }
         val archivo = File(carpeta, url.hashCode().toString() + ".img")
         if (archivo.exists() && archivo.length() > 0) {
-            BitmapFactory.decodeFile(archivo.absolutePath)?.let { return it }
+            decodificarReducido(archivo.readBytes())?.let { return it }
         }
         return try {
             val conexion = URL(url).openConnection() as HttpURLConnection
@@ -561,12 +577,26 @@ object CargadorCaratulas {
             val bytes = conexion.inputStream.use { it.readBytes() }
             conexion.disconnect()
             archivo.writeBytes(bytes)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            decodificarReducido(bytes)
         } catch (_: Exception) {
             null
         }
     }
+
+    private fun decodificarReducido(bytes: ByteArray): Bitmap? {
+        val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, limites)
+        var reduccion = 1
+        while (limites.outWidth / (reduccion * 2) >= 256 && limites.outHeight / (reduccion * 2) >= 256) {
+            reduccion *= 2
+        }
+        return BitmapFactory.decodeByteArray(
+            bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = reduccion }
+        )
+    }
 }
 
+private val formatoMomento = SimpleDateFormat("dd/MM HH:mm", Locale("es", "ES"))
+
 fun formatearMomento(momento: Long): String =
-    SimpleDateFormat("dd/MM HH:mm", Locale("es", "ES")).format(Date(momento))
+    synchronized(formatoMomento) { formatoMomento.format(Date(momento)) }

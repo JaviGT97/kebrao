@@ -30,9 +30,20 @@ class EqualizerView @JvmOverloads constructor(
 
     var active: Boolean = false
         set(value) {
+            if (field == value) return
             field = value
-            postInvalidateOnAnimation()
+            if (isShown) postInvalidateOnAnimation()
         }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility == VISIBLE && active) postInvalidateOnAnimation()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE && active) postInvalidateOnAnimation()
+    }
 
     override fun onDraw(canvas: Canvas) {
         val t = System.nanoTime() / 1_000_000_000f
@@ -72,6 +83,6 @@ class EqualizerView @JvmOverloads constructor(
             canvas.drawRect(rect, peakPaint)
         }
 
-        if (active || !settled) postInvalidateOnAnimation()
+        if ((active || !settled) && isShown && windowVisibility == VISIBLE) postInvalidateOnAnimation()
     }
 }
