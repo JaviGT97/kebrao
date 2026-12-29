@@ -51,7 +51,7 @@
                 android:layout_height="48dp"
                 android:layout_alignParentEnd="true"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Compartir la app"
+                android:contentDescription="Compartir aplicación"
                 android:src="@drawable/ic_share"
                 app:tint="@color/accent" />
         </RelativeLayout>
@@ -103,7 +103,7 @@
                     android:layout_marginStart="8dp"
                     android:fontFamily="monospace"
                     android:letterSpacing="0.15"
-                    android:text="DETENIDA"
+                    android:text="EN ESPERA"
                     android:textColor="@color/text"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -139,7 +139,7 @@
                 android:layout_marginTop="14dp"
                 android:fontFamily="monospace"
                 android:letterSpacing="0.15"
-                android:text="SUENA AHORA"
+                android:text="EN REPRODUCCIÓN"
                 android:textColor="@color/muted"
                 android:textSize="10sp" />
 
@@ -168,7 +168,7 @@
                 android:layout_height="60dp"
                 android:layout_marginTop="18dp"
                 android:letterSpacing="0.2"
-                android:text="ESCUCHAR"
+                android:text="Reproducir"
                 android:textColor="@color/bg"
                 android:textSize="15sp"
                 android:textStyle="bold"
@@ -191,7 +191,7 @@
                     android:layout_width="0dp"
                     android:layout_height="52dp"
                     android:layout_weight="1"
-                    android:text="¿QUÉ SUENA?"
+                    android:text="Identificar"
                     android:textColor="@color/bg"
                     android:textSize="13sp"
                     android:textStyle="bold"
@@ -204,7 +204,7 @@
                     android:layout_height="52dp"
                     android:layout_marginStart="10dp"
                     android:layout_weight="1"
-                    android:text="HISTORIAL"
+                    android:text="Biblioteca"
                     android:textColor="@color/text"
                     android:textSize="13sp"
                     android:textStyle="bold"
@@ -225,7 +225,7 @@
                     android:id="@+id/caratulaTema"
                     android:layout_width="56dp"
                     android:layout_height="56dp"
-                    android:contentDescription="Carátula del tema reconocido"
+                    android:contentDescription="Portada de la canción"
                     android:scaleType="centerCrop"
                     android:visibility="gone" />
 
@@ -238,7 +238,7 @@
                     android:ellipsize="end"
                     android:gravity="start|center_vertical"
                     android:maxLines="2"
-                    android:text="Pulsa ¿QUÉ SUENA? para reconocer el tema"
+                    android:text="Identifica la canción que está sonando"
                     android:textColor="@color/muted"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -326,7 +326,7 @@
                     android:layout_marginStart="8dp"
                     android:fontFamily="monospace"
                     android:letterSpacing="0.18"
-                    android:text="SONIDO"
+                    android:text="ECUALIZADOR"
                     android:textColor="@color/muted"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -405,7 +405,7 @@
                     android:layout_marginStart="8dp"
                     android:fontFamily="monospace"
                     android:letterSpacing="0.18"
-                    android:text="POTENCIA"
+                    android:text="AUDIO"
                     android:textColor="@color/muted"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -421,7 +421,7 @@
                     android:layout_height="wrap_content"
                     android:layout_alignParentStart="true"
                     android:layout_alignBaseline="@id/gainValue"
-                    android:text="Amplificación"
+                    android:text="Ganancia"
                     android:textColor="@color/text"
                     android:textSize="15sp" />
 
@@ -458,14 +458,14 @@
                     style="@style/Widget.Kebrao.Chip.Action"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Normal" />
+                    android:text="Estándar" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/presetLoud"
                     style="@style/Widget.Kebrao.Chip.Action"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Fuerte" />
+                    android:text="Alta" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/presetBluetooth"
@@ -479,7 +479,7 @@
                     style="@style/Widget.Kebrao.Chip.Action"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Máximo" />
+                    android:text="Máxima" />
             </com.google.android.material.chip.ChipGroup>
 
             <View
@@ -564,7 +564,7 @@
                         android:layout_marginStart="8dp"
                         android:fontFamily="monospace"
                         android:letterSpacing="0.18"
-                        android:text="TEMPORIZADOR"
+                        android:text="APAGADO AUTOMÁTICO"
                         android:textColor="@color/muted"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -595,7 +595,7 @@
                     style="@style/Widget.Kebrao.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Off" />
+                    android:text="Desactivado" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/sleep15"
@@ -634,7 +634,7 @@
             android:layout_marginTop="18dp"
             android:fontFamily="monospace"
             android:gravity="center"
-            android:text="BLUETOOTH: VOLUMEN DEL MÓVIL AL MÁXIMO Y AJUSTA LA POTENCIA. SI SATURA, BAJA UNOS dB."
+            android:text="Consejo Bluetooth: sube el volumen del móvil al máximo y ajusta la ganancia. Si se distorsiona, baja unos dB."
             android:textColor="@color/muted"
             android:textSize="10sp" />
 

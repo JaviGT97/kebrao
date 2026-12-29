@@ -41,6 +41,10 @@ class RadioService : MediaSessionService() {
 
         const val CMD_SET_FX = "com.kebrao.radio.SET_FX"
         const val CMD_SLEEP = "com.kebrao.radio.SLEEP"
+        const val CMD_TEMA_RECONOCIDO = "com.kebrao.radio.TEMA_RECONOCIDO"
+        const val KEY_ARTISTA = "artista"
+        const val KEY_TITULO = "titulo"
+        const val KEY_CARATULA = "caratula"
         const val KEY_GAIN_DB = "gain_db"
         const val KEY_EQ = "eq_mode"
         const val KEY_MINUTES = "minutes"
@@ -257,6 +261,10 @@ class RadioService : MediaSessionService() {
                             EstadoReconocimiento.RECONOCIDO -> {
                                 if (resultado.tema != null) {
                                     HistorialTemas.guardar(this@RadioService, resultado.tema)
+                                    val tema = resultado.tema
+                                    handler.post {
+                                        actualizarTemaReconocido(tema.artista, tema.titulo, tema.caratula)
+                                    }
                                 }
                                 "reconocido"
                             }
@@ -277,9 +285,30 @@ class RadioService : MediaSessionService() {
         }
     }
 
+    private var bajandoVolumen = false
+
+    private val bajadaSuave = object : Runnable {
+        override fun run() {
+            if (!quiereSonar || enSilencioPorFoco || bajadoPorFoco) return
+            bajandoVolumen = true
+            player.volume = (player.volume * 0.82f).coerceAtLeast(0f)
+            if (player.volume > 0.01f) handler.postDelayed(this, 500L)
+        }
+    }
+
+    private fun cancelarBajadaSuave(restaurarVolumen: Boolean) {
+        handler.removeCallbacks(bajadaSuave)
+        if (bajandoVolumen && restaurarVolumen && !enSilencioPorFoco && !bajadoPorFoco) {
+            player.volume = 1f
+        }
+        bajandoVolumen = false
+    }
+
     private val sleepRunnable = Runnable {
+        cancelarBajadaSuave(false)
         player.pause()
         player.stop()
+        if (!enSilencioPorFoco && !bajadoPorFoco) player.volume = 1f
         prefs.edit().putLong(PREF_SLEEP_END, 0L).putInt(PREF_SLEEP_MIN, 0).apply()
     }
 
@@ -331,10 +360,11 @@ class RadioService : MediaSessionService() {
 
         player.setMediaItem(
             MediaItem.Builder()
+                .setMediaId("kebrao-directo")
                 .setUri(STREAM_URL)
                 .setMediaMetadata(
                     MediaMetadata.Builder()
-                        .setTitle("Kebrao")
+                        .setTitle("KEBRAO")
                         .setArtist("Breakbeat 24/7")
                         .apply {
                             try {
@@ -360,6 +390,9 @@ class RadioService : MediaSessionService() {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) {
                     quiereSonar = true
+                    if (bajandoVolumen && prefs.getLong(PREF_SLEEP_END, 0L) <= System.currentTimeMillis()) {
+                        cancelarBajadaSuave(true)
+                    }
                     arrancarVigilante()
                     handler.removeCallbacks(automatico)
                     handler.post(automatico)
@@ -392,6 +425,7 @@ class RadioService : MediaSessionService() {
 
         val setFx = SessionCommand(CMD_SET_FX, Bundle.EMPTY)
         val sleep = SessionCommand(CMD_SLEEP, Bundle.EMPTY)
+        val temaReconocido = SessionCommand(CMD_TEMA_RECONOCIDO, Bundle.EMPTY)
         handler.postDelayed(vigilante, 10_000L)
         prefs.registerOnSharedPreferenceChangeListener(oyentePreferencias)
         session = MediaSession.Builder(this, player)
@@ -401,7 +435,7 @@ class RadioService : MediaSessionService() {
                     controller: MediaSession.ControllerInfo
                 ): MediaSession.ConnectionResult {
                     val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
-                        .buildUpon().add(setFx).add(sleep).build()
+                        .buildUpon().add(setFx).add(sleep).add(temaReconocido).build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                         .setAvailableSessionCommands(commands)
                         .build()
@@ -419,6 +453,11 @@ class RadioService : MediaSessionService() {
                             args.getInt(KEY_EQ, eqMode)
                         )
                         CMD_SLEEP -> setSleep(args.getInt(KEY_MINUTES, 0))
+                        CMD_TEMA_RECONOCIDO -> actualizarTemaReconocido(
+                            args.getString(KEY_ARTISTA, "") ?: "",
+                            args.getString(KEY_TITULO, "") ?: "",
+                            args.getString(KEY_CARATULA, "") ?: ""
+                        )
                     }
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
@@ -426,11 +465,36 @@ class RadioService : MediaSessionService() {
             .build()
     }
 
+    private fun actualizarTemaReconocido(artista: String, titulo: String, caratula: String) {
+        if (titulo.isBlank() && artista.isBlank()) return
+        val metadatos = MediaMetadata.Builder()
+            .setTitle(titulo.ifBlank { artista })
+            .setArtist(artista)
+            .setAlbumTitle("KEBRAO · Breakbeat 24/7")
+        if (caratula.startsWith("https://") || caratula.startsWith("http://")) {
+            metadatos.setArtworkUri(android.net.Uri.parse(caratula))
+        } else {
+            try {
+                val bytes = resources.openRawResource(R.drawable.kebrao_cover).use { it.readBytes() }
+                metadatos.setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            } catch (_: Exception) {
+            }
+        }
+        val elemento = MediaItem.Builder()
+            .setMediaId("kebrao-directo")
+            .setUri(STREAM_URL)
+            .setMediaMetadata(metadatos.build())
+            .build()
+        if (player.mediaItemCount > 0) player.replaceMediaItem(0, elemento)
+    }
+
     // ---------- Temporizador ----------
 
     private fun setSleep(minutes: Int) {
         handler.removeCallbacks(sleepRunnable)
+        cancelarBajadaSuave(true)
         if (minutes > 0) {
+            handler.postDelayed(bajadaSuave, (minutes * 60_000L - 20_000L).coerceAtLeast(0L))
             handler.postDelayed(sleepRunnable, minutes * 60_000L)
             prefs.edit()
                 .putLong(PREF_SLEEP_END, System.currentTimeMillis() + minutes * 60_000L)

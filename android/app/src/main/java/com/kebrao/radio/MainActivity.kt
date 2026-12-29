@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var oyentes: TextView
     private lateinit var contadorAutomatico: TextView
     private var actividadVisible = false
+    private var reproducirPendiente = false
     private var claveSoundCloud: String? = null
     private var claveSoundCloudEn = 0L
 
@@ -103,19 +104,19 @@ class MainActivity : AppCompatActivity() {
         }
         contador.visibility = View.VISIBLE
         val ultimoResultado = prefs.getString(RadioService.PREF_ULTIMO_RESULTADO, "") ?: ""
-        val sufijo = if (ultimoResultado.isEmpty()) "" else " · último: $ultimoResultado"
+        val sufijo = if (ultimoResultado.isEmpty()) "" else " · Última identificación: $ultimoResultado"
         val nuevoTexto = when {
-            prefs.getBoolean(RadioService.PREF_ESCANEANDO, false) -> "Escaneando tema…$sufijo"
-            controller?.isPlaying != true -> "Automático: esperando a que suene$sufijo"
+            prefs.getBoolean(RadioService.PREF_ESCANEANDO, false) -> "Identificando canción…$sufijo"
+            controller?.isPlaying != true -> "Identificación automática en espera$sufijo"
             else -> {
                 val proximo = prefs.getLong(RadioService.PREF_PROXIMO_ESCANEO, 0L)
                 val restante = proximo - System.currentTimeMillis()
                 if (proximo <= 0L || restante <= 0L) {
-                    "Siguiente escaneo: ahora$sufijo"
+                    "Próxima identificación: ahora$sufijo"
                 } else {
                     val minutos = restante / 60_000
                     val segundos = (restante / 1000) % 60
-                    String.format("Siguiente escaneo en %d:%02d%s", minutos, segundos, sufijo)
+                    String.format("Próxima identificación en %d:%02d%s", minutos, segundos, sufijo)
                 }
             }
         }
@@ -217,6 +218,29 @@ class MainActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.shareButton).setOnClickListener {
             shareApp()
         }
+        procesarAtajo(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        procesarAtajo(intent)
+    }
+
+    private fun procesarAtajo(intent: Intent?) {
+        when (intent?.getStringExtra("accion_atajo")) {
+            "reproducir" -> {
+                val c = controller
+                if (c != null) {
+                    c.prepare()
+                    c.play()
+                } else {
+                    reproducirPendiente = true
+                }
+            }
+            "biblioteca" -> ui.post { mostrarHistorial() }
+        }
+        intent?.removeExtra("accion_atajo")
     }
 
     private val sondeoOyentes = object : Runnable {
@@ -239,7 +263,7 @@ class MainActivity : AppCompatActivity() {
                 conexion.disconnect()
                 val numero = Regex("\"oyentes\"\\s*:\\s*(\\d+)").find(cuerpo)?.groupValues?.get(1)?.toIntOrNull()
                 if (numero != null) {
-                    texto = if (numero == 1) "1 OYENTE EN LÍNEA" else "$numero OYENTES EN LÍNEA"
+                    texto = if (numero == 1) "1 oyente" else "$numero oyentes"
                 }
             } catch (_: Exception) {
             }
@@ -259,6 +283,11 @@ class MainActivity : AppCompatActivity() {
             controller = future.get().also {
                 it.addListener(playerListener)
                 sendFx() // sincroniza ajustes guardados con el servicio
+                if (reproducirPendiente) {
+                    reproducirPendiente = false
+                    it.prepare()
+                    it.play()
+                }
             }
             refreshUi()
         }, MoreExecutors.directExecutor())
@@ -295,7 +324,7 @@ class MainActivity : AppCompatActivity() {
     private fun limpiarTemaReconocido() {
         temaActual = null
         val texto = findViewById<TextView>(R.id.temaReconocido)
-        texto.text = "Pulsa ¿QUÉ SUENA? para reconocer el tema"
+        texto.text = "Identifica la canción que está sonando"
         texto.setTextColor(Color.parseColor("#8C8B84"))
         findViewById<ImageView>(R.id.caratulaTema).visibility = View.GONE
         findViewById<View>(R.id.enlacesTema).visibility = View.GONE
@@ -324,7 +353,7 @@ class MainActivity : AppCompatActivity() {
         if (reconociendo) return
         reconociendo = true
         val texto = findViewById<TextView>(R.id.temaReconocido)
-        texto.text = "Escuchando 12 segundos…"
+        texto.text = "Escuchando la canción…"
         texto.setTextColor(Color.parseColor("#F4F1E8"))
         findViewById<View>(R.id.enlacesTema).visibility = View.GONE
         Thread {
@@ -343,13 +372,21 @@ class MainActivity : AppCompatActivity() {
                             it.artista == tema.artista && it.titulo == tema.titulo
                         } ?: tema
                         mostrarTemaReconocido(guardado)
+                        val argumentos = Bundle().apply {
+                            putString(RadioService.KEY_ARTISTA, guardado.artista)
+                            putString(RadioService.KEY_TITULO, guardado.titulo)
+                            putString(RadioService.KEY_CARATULA, guardado.caratula)
+                        }
+                        controller?.sendCustomCommand(
+                            SessionCommand(RadioService.CMD_TEMA_RECONOCIDO, Bundle.EMPTY), argumentos
+                        )
                     }
                     EstadoReconocimiento.NO_RECONOCIDO -> {
-                        texto.text = "No reconocido. Prueba otra vez en unos segundos."
+                        texto.text = "No se ha podido identificar la canción. Inténtalo de nuevo en unos segundos."
                         temaActual?.let { findViewById<View>(R.id.enlacesTema).visibility = View.VISIBLE }
                     }
                     EstadoReconocimiento.ERROR -> {
-                        texto.text = "Error de red o de captura. Comprueba la conexión y prueba otra vez."
+                        texto.text = "No se ha podido identificar. Comprueba tu conexión e inténtalo de nuevo."
                         temaActual?.let { findViewById<View>(R.id.enlacesTema).visibility = View.VISIBLE }
                     }
                 }
@@ -402,7 +439,7 @@ class MainActivity : AppCompatActivity() {
                     claveSoundCloudEn = System.currentTimeMillis()
                 }
             }
-            if (clavePublica == null) return Pair(null, "Error de red buscando en SoundCloud")
+            if (clavePublica == null) return Pair(null, "No se ha podido buscar en SoundCloud")
             val consulta = Uri.encode("${tema.artista} ${tema.titulo}")
             val respuesta = descargarTexto(
                 "https://api-v2.soundcloud.com/search/tracks?q=$consulta&client_id=$clavePublica&limit=1"
@@ -414,10 +451,10 @@ class MainActivity : AppCompatActivity() {
             if (enlace != null) Pair(Uri.parse(enlace), null)
             else {
                 claveSoundCloud = null
-                Pair(null, "No se encontró en SoundCloud")
+                Pair(null, "Canción no encontrada en SoundCloud")
             }
         } catch (_: Exception) {
-            Pair(null, "Error de red buscando en SoundCloud")
+            Pair(null, "No se ha podido buscar en SoundCloud")
         }
     }
 
@@ -428,7 +465,7 @@ class MainActivity : AppCompatActivity() {
         val direccion = Uri.parse(enlaceBusqueda(tema, base))
         when {
             base.contains("soundcloud.com") -> {
-                android.widget.Toast.makeText(this, "Buscando en SoundCloud...", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, "Buscando en SoundCloud…", android.widget.Toast.LENGTH_SHORT).show()
                 Thread {
                     val (destino, aviso) = resolverTemaSoundCloud(tema)
                     ui.post {
@@ -473,7 +510,7 @@ class MainActivity : AppCompatActivity() {
         val colorSuperficie = Color.parseColor("#161616")
         val colorBorde = Color.parseColor("#2B2B2B")
         var textoBusqueda = ""
-        var soloMeGusta = false
+        var vistaMeGusta = false
         var actualizarCabecera: () -> Unit = {}
 
         fun estadosColor(activo: Int, inactivo: Int) = android.content.res.ColorStateList(
@@ -552,17 +589,17 @@ class MainActivity : AppCompatActivity() {
         }
         val adaptador = object : android.widget.BaseAdapter() {
             private var temas: List<TemaReconocido> = emptyList()
-            private var totalTemas = 0
+            private var totalHistorial = 0
             private var totalMeGusta = 0
-            private var totalEscuchas = 0
+            private var totalReproducciones = 0
 
             fun refrescar() {
                 val todos = HistorialTemas.leer(this@MainActivity)
-                totalTemas = todos.size
+                totalHistorial = todos.count { !it.favorito }
                 totalMeGusta = todos.count { it.favorito }
-                totalEscuchas = todos.sumOf { it.veces }
+                totalReproducciones = todos.filter { it.favorito == vistaMeGusta }.sumOf { it.veces }
                 val filtrados = todos.filter { tema ->
-                    (!soloMeGusta || tema.favorito) &&
+                    tema.favorito == vistaMeGusta &&
                         (textoBusqueda.isEmpty() ||
                             "${tema.artista} ${tema.titulo}".contains(textoBusqueda, ignoreCase = true))
                 }
@@ -572,7 +609,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             fun visibles(): List<TemaReconocido> = temas
-            fun totales(): Triple<Int, Int, Int> = Triple(totalTemas, totalMeGusta, totalEscuchas)
+            fun totales(): Triple<Int, Int, Int> = Triple(totalHistorial, totalMeGusta, totalReproducciones)
             override fun getCount(): Int = temas.size
             override fun getItem(posicion: Int): TemaReconocido = temas[posicion]
             override fun getItemId(posicion: Int): Long = posicion.toLong()
@@ -582,9 +619,9 @@ class MainActivity : AppCompatActivity() {
                 fun copiar() {
                     val portapapeles = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     portapapeles.setPrimaryClip(
-                        android.content.ClipData.newPlainText("tema", "${tema.artista} - ${tema.titulo}")
+                        android.content.ClipData.newPlainText("canción", "${tema.artista} - ${tema.titulo}")
                     )
-                    android.widget.Toast.makeText(this@MainActivity, "Copiado", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(this@MainActivity, "Canción copiada", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 val textoTitulo = TextView(this@MainActivity).apply {
                     text = tema.titulo.ifEmpty { tema.artista }
@@ -603,7 +640,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val textoMeta = TextView(this@MainActivity).apply {
                     text = formatearMomento(tema.momento) +
-                        if (tema.veces > 1) "  ·  \u00d7${tema.veces} escuchas" else ""
+                        if (tema.veces > 1) "  ·  \u00d7${tema.veces} reproducciones" else ""
                     textSize = 12f
                     setTextColor(colorApagado)
                     maxLines = 1
@@ -631,15 +668,20 @@ class MainActivity : AppCompatActivity() {
                 val botonMeGusta = botonIcono(
                     if (tema.favorito) "\u2665" else "\u2661", 23f,
                     if (tema.favorito) Color.parseColor("#E0245E") else colorApagado,
-                    if (tema.favorito) "Quitar me gusta" else "Me gusta"
+                    if (tema.favorito) "Eliminar de Me gusta" else "Añadir a Me gusta"
                 ) {
                     HistorialTemas.alternarFavoritoTema(this@MainActivity, tema)
                     refrescar()
+                    android.widget.Toast.makeText(
+                        this@MainActivity,
+                        if (tema.favorito) "Eliminada de Me gusta" else "Añadida a Me gusta",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
                 }
-                val botonBorrar = botonIcono("\u2715", 16f, colorApagado, "Borrar tema") {
+                val botonBorrar = botonIcono("\u2715", 16f, colorApagado, "Eliminar canción") {
                     HistorialTemas.borrarTema(this@MainActivity, tema)
                     refrescar()
-                    android.widget.Toast.makeText(this@MainActivity, "Tema borrado", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(this@MainActivity, "Canción eliminada", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 val filaSuperior = android.widget.LinearLayout(this@MainActivity).apply {
                     orientation = android.widget.LinearLayout.HORIZONTAL
@@ -687,7 +729,7 @@ class MainActivity : AppCompatActivity() {
         lista.adapter = adaptador
 
         val tituloHistorial = TextView(this).apply {
-            text = "Historial"
+            text = "Biblioteca"
             textSize = 22f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(colorTexto)
@@ -707,7 +749,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val buscador = android.widget.EditText(this).apply {
-            hint = "Buscar por artista o título"
+            hint = "Buscar canciones"
             setHintTextColor(colorApagado)
             setTextColor(colorTexto)
             textSize = 15f
@@ -715,9 +757,8 @@ class MainActivity : AppCompatActivity() {
             background = fondoRedondeado("#181818", 28, "#2B2B2B")
             setPadding(dp(18), dp(12), dp(18), dp(12))
             layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
+                0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginEnd = dp(8) }
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
@@ -728,49 +769,54 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
-        val filtroMeGusta = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
-            text = "Solo mg \u2665"
-            textSize = 14f
-            setTextColor(colorTexto)
-            buttonTintList = android.content.res.ColorStateList.valueOf(colorAcento)
-            minHeight = dp(48)
-            setOnCheckedChangeListener { _, marcado ->
-                soloMeGusta = marcado
+        val grupoVistas = grupoSegmentado().apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        }
+        val botonVistaHistorial = botonSegmentado("Historial").apply { id = View.generateViewId() }
+        val botonVistaMeGusta = botonSegmentado("Me gusta").apply { id = View.generateViewId() }
+        grupoVistas.addView(botonVistaHistorial)
+        grupoVistas.addView(botonVistaMeGusta)
+        grupoVistas.check(botonVistaHistorial.id)
+        grupoVistas.addOnButtonCheckedListener { _, idMarcado, marcado ->
+            if (marcado) {
+                vistaMeGusta = idMarcado == botonVistaMeGusta.id
                 adaptador.refrescar()
             }
         }
-        val botonExportar = botonContorno("Exportar", colorAcento, "#33450F", 40).apply {
+        val botonExportar = botonContorno("Exportar lista", colorAcento, "#33450F", 44).apply {
             setOnClickListener {
                 val visibles = adaptador.visibles()
                 if (visibles.isEmpty()) {
-                    android.widget.Toast.makeText(this@MainActivity, "Nada que exportar", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(this@MainActivity, "No hay canciones para exportar", android.widget.Toast.LENGTH_SHORT).show()
                 } else {
+                    val nombreLista = if (vistaMeGusta) "Me gusta" else "Historial"
                     val texto = buildString {
-                        appendLine("Historial de temas KEBRAO")
+                        appendLine("$nombreLista · KEBRAO")
                         visibles.forEach { tema ->
-                            val marca = if (tema.favorito) "\u2665 " else ""
                             val contador = if (tema.veces > 1) "  \u00d7${tema.veces}" else ""
-                            appendLine("$marca${formatearMomento(tema.momento)}  ${tema.artista} - ${tema.titulo}$contador")
+                            appendLine("${formatearMomento(tema.momento)}  ${tema.artista} - ${tema.titulo}$contador")
                         }
                     }
                     val enviar = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "Historial de temas KEBRAO")
+                        putExtra(Intent.EXTRA_SUBJECT, "$nombreLista · KEBRAO")
                         putExtra(Intent.EXTRA_TEXT, texto)
                     }
-                    startActivity(Intent.createChooser(enviar, "Exportar historial"))
+                    startActivity(Intent.createChooser(enviar, "Exportar lista"))
                 }
             }
         }
-        val filaControles = android.widget.LinearLayout(this).apply {
+        val filaBuscador = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            addView(filtroMeGusta)
-            addView(android.widget.Space(this@MainActivity).apply {
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-                )
-            })
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+            addView(buscador)
             addView(botonExportar)
         }
 
@@ -790,7 +836,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val etiquetaAutomatico = TextView(this).apply {
-            text = "Escaneo automático"
+            text = "Identificación automática"
             textSize = 15f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(colorTexto)
@@ -807,8 +853,8 @@ class MainActivity : AppCompatActivity() {
                 actualizarContadorAutomatico()
                 android.widget.Toast.makeText(
                     this@MainActivity,
-                    if (marcado) "Reconocimiento automático activado mientras suena, también en segundo plano"
-                    else "Reconocimiento automático desactivado",
+                    if (marcado) "Identificación automática activada"
+                    else "Identificación automática desactivada",
                     android.widget.Toast.LENGTH_LONG
                 ).show()
             }
@@ -820,7 +866,7 @@ class MainActivity : AppCompatActivity() {
             addView(interruptorAutomatico)
         }
         val etiquetaIntervalo = TextView(this).apply {
-            text = "Escanear cada"
+            text = "Identificar cada"
             textSize = 13f
             setTextColor(colorApagado)
             layoutParams = android.widget.LinearLayout.LayoutParams(
@@ -850,7 +896,7 @@ class MainActivity : AppCompatActivity() {
                     actualizarContadorAutomatico()
                     android.widget.Toast.makeText(
                         this@MainActivity,
-                        "Escaneo automático cada $minutos min",
+                        "Identificación automática cada $minutos min",
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -871,37 +917,35 @@ class MainActivity : AppCompatActivity() {
             addView(contenidoAutomatico)
         }
 
-        val botonVaciar = botonContorno("Vaciar", Color.parseColor("#FF5C8A"), "#4A1F2C", 44).apply {
+        val botonBorrarLista = botonContorno("Borrar historial", Color.parseColor("#FF5C8A"), "#4A1F2C", 44).apply {
             layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(44), 1f)
                 .apply { marginEnd = dp(10) }
             setOnClickListener {
-                val (total, meGusta, _) = adaptador.totales()
+                val (totalHistorial, totalMeGusta, _) = adaptador.totales()
                 when {
-                    soloMeGusta && meGusta == 0 -> android.widget.Toast.makeText(
-                        this@MainActivity, "No tienes temas con mg", android.widget.Toast.LENGTH_SHORT
+                    vistaMeGusta && totalMeGusta == 0 -> android.widget.Toast.makeText(
+                        this@MainActivity, "Me gusta está vacío", android.widget.Toast.LENGTH_SHORT
                     ).show()
-                    soloMeGusta -> androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Vaciar los mg")
-                        .setMessage("Se borran solo los $meGusta temas con me gusta. El resto del historial se queda. ¿Seguro?")
-                        .setPositiveButton("Vaciar los mg") { _, _ ->
+                    vistaMeGusta -> androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("¿Borrar Me gusta?")
+                        .setMessage("Se eliminarán las $totalMeGusta canciones de Me gusta. El historial no se modificará.")
+                        .setPositiveButton("Borrar") { _, _ ->
                             HistorialTemas.vaciarFavoritos(this@MainActivity)
                             adaptador.refrescar()
-                            android.widget.Toast.makeText(this@MainActivity, "Mg vaciados", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(this@MainActivity, "Me gusta borrado", android.widget.Toast.LENGTH_SHORT).show()
                         }
                         .setNegativeButton("Cancelar", null)
                         .show()
-                    total - meGusta == 0 -> android.widget.Toast.makeText(
-                        this@MainActivity,
-                        if (total == 0) "El historial ya está vacío" else "Solo quedan tus mg, y esos no se tocan",
-                        android.widget.Toast.LENGTH_SHORT
+                    totalHistorial == 0 -> android.widget.Toast.makeText(
+                        this@MainActivity, "El historial está vacío", android.widget.Toast.LENGTH_SHORT
                     ).show()
                     else -> androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Vaciar historial")
-                        .setMessage("Se borran todos los temas menos los que tienen me gusta. Tus $meGusta mg se quedan intactos. ¿Seguro?")
-                        .setPositiveButton("Vaciar") { _, _ ->
+                        .setTitle("¿Borrar el historial?")
+                        .setMessage("Se eliminarán las $totalHistorial canciones del historial. Las canciones de Me gusta se conservarán.")
+                        .setPositiveButton("Borrar") { _, _ ->
                             HistorialTemas.vaciarSinFavoritos(this@MainActivity)
                             adaptador.refrescar()
-                            android.widget.Toast.makeText(this@MainActivity, "Historial vaciado, mg conservados", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(this@MainActivity, "Historial borrado", android.widget.Toast.LENGTH_SHORT).show()
                         }
                         .setNegativeButton("Cancelar", null)
                         .show()
@@ -931,24 +975,28 @@ class MainActivity : AppCompatActivity() {
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(12) }
-            addView(botonVaciar)
+            addView(botonBorrarLista)
             addView(botonCerrar)
         }
 
         actualizarCabecera = {
-            val (total, meGusta, escuchas) = adaptador.totales()
+            val (totalHistorial, totalMeGusta, reproducciones) = adaptador.totales()
+            val totalVista = if (vistaMeGusta) totalMeGusta else totalHistorial
             val visibles = adaptador.count
+            val nombreCanciones = if (totalVista == 1) "canción" else "canciones"
+            val nombreReproducciones = if (reproducciones == 1) "reproducción" else "reproducciones"
             estadisticas.text = when {
-                total == 0 -> "Sin temas todavía"
-                visibles != total -> "$visibles de $total temas"
-                else -> "$total temas · $meGusta mg · $escuchas escuchas"
+                totalVista == 0 && vistaMeGusta -> "Sin canciones favoritas todavía"
+                totalVista == 0 -> "Sin canciones todavía"
+                visibles != totalVista -> "$visibles de $totalVista $nombreCanciones"
+                else -> "$totalVista $nombreCanciones · $reproducciones $nombreReproducciones"
             }
             vacio.text = when {
-                total == 0 -> "Todavía no hay temas. Pulsa ¿QUÉ SUENA? cuando suena uno que te guste."
-                soloMeGusta && textoBusqueda.isEmpty() -> "No tienes temas con mg todavía. Toca el corazón de un tema para guardarlo aquí."
-                else -> "Ningún tema coincide con ese filtro."
+                totalVista == 0 && vistaMeGusta -> "Todavía no tienes canciones en Me gusta. Toca el corazón de una canción del historial para guardarla aquí."
+                totalVista == 0 -> "Todavía no hay canciones en el historial. Identifica la canción que está sonando para añadirla."
+                else -> "No se han encontrado canciones con esa búsqueda."
             }
-            botonVaciar.text = if (soloMeGusta) "Vaciar los mg" else "Vaciar"
+            botonBorrarLista.text = if (vistaMeGusta) "Borrar Me gusta" else "Borrar historial"
             vacio.visibility = if (visibles == 0) View.VISIBLE else View.GONE
             lista.visibility = if (visibles == 0) View.GONE else View.VISIBLE
         }
@@ -957,8 +1005,8 @@ class MainActivity : AppCompatActivity() {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(12))
             addView(cabecera)
-            addView(buscador)
-            addView(filaControles)
+            addView(grupoVistas)
+            addView(filaBuscador)
             addView(zonaLista)
             addView(tarjetaAutomatico)
             addView(filaPie)
@@ -995,14 +1043,14 @@ class MainActivity : AppCompatActivity() {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "application/vnd.android.package-archive"
                         putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_TEXT, "Kebrao · Breakbeat 24/7. Instala la app de la radio.")
+                        putExtra(Intent.EXTRA_TEXT, "KEBRAO · Breakbeat 24/7. Descarga la aplicación de la radio.")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    startActivity(Intent.createChooser(send, "Compartir Kebrao"))
+                    startActivity(Intent.createChooser(send, "Compartir KEBRAO"))
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    android.widget.Toast.makeText(this, "No se pudo compartir la app", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(this, "No se ha podido compartir la aplicación", android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }.start()
@@ -1050,7 +1098,7 @@ class MainActivity : AppCompatActivity() {
         if (end > 0 && left > 0) {
             val m = left / 60_000
             val s = (left / 1000) % 60
-            sleepRemaining.text = String.format("Se apaga en %d:%02d", m, s)
+            sleepRemaining.text = String.format("Apagado en %d:%02d", m, s)
         } else {
             sleepRemaining.text = ""
             // El temporizador terminó (el servicio pone el fin a 0): desmarcar el chip.
@@ -1070,15 +1118,15 @@ class MainActivity : AppCompatActivity() {
             wants && c.playbackState == Player.STATE_BUFFERING -> { label = "CONECTANDO"; dotColor = Color.parseColor("#FBBF24") }
             !c.playWhenReady && c.playbackState != Player.STATE_IDLE -> { label = "EN PAUSA"; dotColor = Color.parseColor("#8C8B84") }
             c.isPlaying -> { label = "EN DIRECTO"; dotColor = Color.parseColor("#C8FF2E") }
-            else -> { label = "DETENIDA"; dotColor = Color.parseColor("#8C8B84") }
+            else -> { label = "EN ESPERA"; dotColor = Color.parseColor("#8C8B84") }
         }
         status.text = label
         liveDot.background.mutate().setTint(dotColor)
-        playButton.text = if (wants) "DETENER" else "ESCUCHAR"
+        playButton.text = if (wants) "Detener" else "Reproducir"
         playButton.setIconResource(if (wants) R.drawable.ic_pause else R.drawable.ic_play)
         equalizerView.active = c.isPlaying
 
         val title = c.mediaMetadata.title?.toString().orEmpty()
-        nowPlaying.text = if (title.isBlank() || title == "Kebrao") "Breakbeat 24/7" else title
+        nowPlaying.text = if (title.isBlank() || title == "KEBRAO") "Breakbeat 24/7" else title
     }
 }

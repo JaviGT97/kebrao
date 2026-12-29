@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="reproducir"
+        android:enabled="true"
+        android:icon="@drawable/ic_play"
+        android:shortcutShortLabel="@string/atajo_reproducir"
+        android:shortcutLongLabel="@string/atajo_reproducir_largo">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.kebrao.radio"
+            android:targetClass="com.kebrao.radio.MainActivity">
+            <extra
+                android:name="accion_atajo"
+                android:value="reproducir" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="biblioteca"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_kebrao"
+        android:shortcutShortLabel="@string/atajo_biblioteca"
+        android:shortcutLongLabel="@string/atajo_biblioteca_largo">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.kebrao.radio"
+            android:targetClass="com.kebrao.radio.MainActivity">
+            <extra
+                android:name="accion_atajo"
+                android:value="biblioteca" />
+        </intent>
+    </shortcut>
+</shortcuts>

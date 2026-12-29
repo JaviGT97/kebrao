@@ -1,3 +1,7 @@
 <resources>
-    <string name="notif_channel">Reproducción de Kebrao</string>
+    <string name="notif_channel">Reproducción de KEBRAO</string>
+    <string name="atajo_reproducir">Reproducir</string>
+    <string name="atajo_reproducir_largo">Reproducir KEBRAO</string>
+    <string name="atajo_biblioteca">Biblioteca</string>
+    <string name="atajo_biblioteca_largo">Abrir la biblioteca</string>
 </resources>
