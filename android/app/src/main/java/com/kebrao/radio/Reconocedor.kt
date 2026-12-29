@@ -361,6 +361,7 @@ object HuellaShazam {
             for (indice in 0 until 2048) {
                 real[indice] = anillo[(posicionAnillo + indice) % 2048] * ventana[indice]
             }
+            imaginaria.fill(0.0)
             fft(real, imaginaria)
             val salida = salidas[posicionSalidas]
             for (indice in 0 until 1025) {
