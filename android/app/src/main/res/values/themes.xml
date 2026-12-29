@@ -5,6 +5,10 @@
         <item name="colorOnPrimary">@color/bg</item>
         <item name="colorSecondary">@color/accent</item>
         <item name="colorSurface">@color/surface</item>
+        <item name="colorSurfaceVariant">#1E1E1E</item>
+        <item name="colorOnSurfaceVariant">@color/muted</item>
+        <item name="colorOutline">#2B2B2B</item>
+        <item name="colorOutlineVariant">#262626</item>
         <item name="colorOnSurface">@color/text</item>
         <item name="android:windowBackground">@drawable/bg_main</item>
         <item name="android:statusBarColor">@color/bg</item>
@@ -15,7 +19,7 @@
 
     <style name="ShapeAppearance.Kebrao.Chip" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">6dp</item>
+        <item name="cornerSize">999dp</item>
     </style>
 
     <style name="ShapeAppearance.Kebrao.Play" parent="">
@@ -28,7 +32,7 @@
         <item name="chipBackgroundColor">@color/chip_bg</item>
         <item name="chipStrokeColor">@color/chip_stroke</item>
         <item name="chipStrokeWidth">1dp</item>
-        <item name="chipMinHeight">42dp</item>
+        <item name="chipMinHeight">40dp</item>
         <item name="checkedIconVisible">false</item>
         <item name="android:textColor">@color/chip_text</item>
         <item name="android:textSize">14sp</item>

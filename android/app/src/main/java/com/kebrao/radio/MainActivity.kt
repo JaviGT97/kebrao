@@ -438,20 +438,89 @@ class MainActivity : AppCompatActivity() {
         val densidad = resources.displayMetrics.density
         fun dp(valor: Int): Int = (valor * densidad).toInt()
         val colorTexto = Color.parseColor("#F4F1E8")
-        val colorApagado = Color.parseColor("#8C8B84")
+        val colorApagado = Color.parseColor("#9A998F")
         val colorAcento = Color.parseColor("#C8FF2E")
         val colorFondo = Color.parseColor("#070707")
-
+        val colorSuperficie = Color.parseColor("#161616")
+        val colorBorde = Color.parseColor("#2B2B2B")
         var textoBusqueda = ""
         var soloMeGusta = false
         var orden = 0
         var actualizarCabecera: () -> Unit = {}
 
+        fun estadosColor(activo: Int, inactivo: Int) = android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(activo, inactivo)
+        )
+
+        fun botonSegmentado(etiqueta: String): MaterialButton = MaterialButton(
+            this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+        ).apply {
+            text = etiqueta
+            isCheckable = true
+            isSingleLine = true
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = dp(40)
+            minimumHeight = dp(40)
+            insetTop = 0
+            insetBottom = 0
+            setPadding(dp(2), 0, dp(2), 0)
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            backgroundTintList = estadosColor(colorAcento, Color.TRANSPARENT)
+            setTextColor(estadosColor(colorFondo, colorApagado))
+            strokeColor = estadosColor(colorAcento, colorBorde)
+            strokeWidth = dp(1).coerceAtLeast(1)
+            cornerRadius = dp(12)
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(40), 1f)
+        }
+
+        fun grupoSegmentado() = com.google.android.material.button.MaterialButtonToggleGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        fun botonContorno(etiqueta: String, colorTextoBoton: Int, colorBordeBoton: String, alto: Int): MaterialButton =
+            MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = etiqueta
+                isSingleLine = true
+                minWidth = 0
+                minimumWidth = 0
+                minHeight = dp(alto)
+                minimumHeight = dp(alto)
+                insetTop = 0
+                insetBottom = 0
+                setPadding(dp(6), 0, dp(6), 0)
+                textSize = 13f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(colorTextoBoton)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)
+                strokeColor = android.content.res.ColorStateList.valueOf(Color.parseColor(colorBordeBoton))
+                strokeWidth = dp(1).coerceAtLeast(1)
+                cornerRadius = dp(12)
+            }
+
+        fun tarjeta(radio: Int, colorFondoTarjeta: Int): com.google.android.material.card.MaterialCardView =
+            com.google.android.material.card.MaterialCardView(this).apply {
+                radius = dp(radio).toFloat()
+                cardElevation = 0f
+                setCardBackgroundColor(colorFondoTarjeta)
+                strokeColor = colorBorde
+                strokeWidth = dp(1).coerceAtLeast(1)
+            }
+
         val lista = android.widget.ListView(this).apply {
-            divider = android.graphics.drawable.ColorDrawable(Color.parseColor("#262626"))
-            dividerHeight = dp(1).coerceAtLeast(1)
+            divider = null
+            dividerHeight = 0
             selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(0, dp(4), 0, dp(4))
         }
         val adaptador = object : android.widget.BaseAdapter() {
             private var temas: List<TemaReconocido> = emptyList()
@@ -480,7 +549,6 @@ class MainActivity : AppCompatActivity() {
 
             fun visibles(): List<TemaReconocido> = temas
             fun totales(): Triple<Int, Int, Int> = Triple(totalTemas, totalMeGusta, totalEscuchas)
-
             override fun getCount(): Int = temas.size
             override fun getItem(posicion: Int): TemaReconocido = temas[posicion]
             override fun getItemId(posicion: Int): Long = posicion.toLong()
@@ -533,18 +601,18 @@ class MainActivity : AppCompatActivity() {
                         gravity = android.view.Gravity.CENTER
                         setTextColor(color)
                         contentDescription = descripcion
-                        layoutParams = android.widget.LinearLayout.LayoutParams(dp(48), dp(48))
+                        layoutParams = android.widget.LinearLayout.LayoutParams(dp(44), dp(44))
                         setOnClickListener { accion() }
                     }
                 val botonMeGusta = botonIcono(
-                    if (tema.favorito) "\u2665" else "\u2661", 24f,
+                    if (tema.favorito) "\u2665" else "\u2661", 23f,
                     if (tema.favorito) Color.parseColor("#E0245E") else colorApagado,
                     if (tema.favorito) "Quitar me gusta" else "Me gusta"
                 ) {
                     HistorialTemas.alternarFavoritoTema(this@MainActivity, tema)
                     refrescar()
                 }
-                val botonBorrar = botonIcono("\u2715", 17f, colorApagado, "Borrar tema") {
+                val botonBorrar = botonIcono("\u2715", 16f, colorApagado, "Borrar tema") {
                     HistorialTemas.borrarTema(this@MainActivity, tema)
                     refrescar()
                     android.widget.Toast.makeText(this@MainActivity, "Tema borrado", android.widget.Toast.LENGTH_SHORT).show()
@@ -556,17 +624,12 @@ class MainActivity : AppCompatActivity() {
                     addView(botonMeGusta)
                     addView(botonBorrar)
                 }
-                fun enlace(etiqueta: String, base: String, ultimo: Boolean): TextView =
-                    TextView(this@MainActivity).apply {
-                        text = etiqueta
-                        textSize = 13f
-                        setTypeface(typeface, android.graphics.Typeface.BOLD)
-                        setTextColor(colorAcento)
-                        gravity = android.view.Gravity.CENTER
-                        background = fondoRedondeado("#141414", 8, "#2E3D0E")
-                        layoutParams = android.widget.LinearLayout.LayoutParams(
-                            0, dp(40), 1f
-                        ).apply { if (!ultimo) marginEnd = dp(8) }
+                fun enlace(etiqueta: String, base: String, ultimo: Boolean): MaterialButton =
+                    botonContorno(etiqueta, colorAcento, "#33450F", 38).apply {
+                        textSize = 12f
+                        backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#101408"))
+                        layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(38), 1f)
+                            .apply { if (!ultimo) marginEnd = dp(8) }
                         setOnClickListener { abrirBusqueda(tema, base) }
                     }
                 val filaEnlaces = android.widget.LinearLayout(this@MainActivity).apply {
@@ -574,38 +637,47 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = dp(8) }
+                    ).apply { topMargin = dp(10) }
                     addView(enlace("YouTube Music", baseBusquedaYoutubeMusic, false))
                     addView(enlace("SoundCloud", baseBusquedaSoundCloud, true))
                 }
-                return android.widget.LinearLayout(this@MainActivity).apply {
+                val contenidoFila = android.widget.LinearLayout(this@MainActivity).apply {
                     orientation = android.widget.LinearLayout.VERTICAL
-                    setPadding(dp(4), dp(12), dp(0), dp(12))
+                    setPadding(dp(14), dp(12), dp(6), dp(12))
                     addView(filaSuperior)
                     addView(filaEnlaces)
+                }
+                val tarjetaFila = tarjeta(16, colorSuperficie).apply {
+                    layoutParams = android.widget.FrameLayout.LayoutParams(
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    addView(contenidoFila)
+                }
+                return android.widget.FrameLayout(this@MainActivity).apply {
+                    setPadding(0, 0, 0, dp(10))
+                    addView(tarjetaFila)
                 }
             }
         }
         lista.adapter = adaptador
 
         val tituloHistorial = TextView(this).apply {
-            text = "HISTORIAL"
-            textSize = 17f
-            letterSpacing = 0.18f
-            setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            text = "Historial"
+            textSize = 22f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(colorTexto)
         }
         val estadisticas = TextView(this).apply {
-            textSize = 12f
+            textSize = 13f
             setTextColor(colorApagado)
-            gravity = android.view.Gravity.END
             layoutParams = android.widget.LinearLayout.LayoutParams(
-                0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-            )
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2) }
         }
         val cabecera = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
+            orientation = android.widget.LinearLayout.VERTICAL
             addView(tituloHistorial)
             addView(estadisticas)
         }
@@ -616,12 +688,12 @@ class MainActivity : AppCompatActivity() {
             setTextColor(colorTexto)
             textSize = 15f
             setSingleLine(true)
-            background = fondoRedondeado("#141414", 10, "#262626")
-            setPadding(dp(14), dp(11), dp(14), dp(11))
+            background = fondoRedondeado("#181818", 28, "#2B2B2B")
+            setPadding(dp(18), dp(12), dp(18), dp(12))
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(12) }
+            ).apply { topMargin = dp(14) }
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
@@ -632,7 +704,7 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
-        val filtroMeGusta = android.widget.CheckBox(this).apply {
+        val filtroMeGusta = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
             text = "Solo mg \u2665"
             textSize = 14f
             setTextColor(colorTexto)
@@ -643,14 +715,7 @@ class MainActivity : AppCompatActivity() {
                 adaptador.refrescar()
             }
         }
-        val botonExportar = TextView(this).apply {
-            text = "EXPORTAR"
-            textSize = 13f
-            letterSpacing = 0.1f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(colorAcento)
-            gravity = android.view.Gravity.CENTER
-            setPadding(dp(14), dp(14), dp(4), dp(14))
+        val botonExportar = botonContorno("Exportar", colorAcento, "#33450F", 40).apply {
             setOnClickListener {
                 val visibles = adaptador.visibles()
                 if (visibles.isEmpty()) {
@@ -685,41 +750,21 @@ class MainActivity : AppCompatActivity() {
             addView(botonExportar)
         }
 
-        val etiquetasOrden = listOf("Recientes", "Más oídos", "A-Z")
-        val botonesOrden = mutableListOf<TextView>()
-        fun pintarOrden() {
-            botonesOrden.forEachIndexed { indice, boton ->
-                if (indice == orden) {
-                    boton.background = fondoRedondeado("#C8FF2E", 8)
-                    boton.setTextColor(colorFondo)
-                } else {
-                    boton.background = fondoRedondeado("#141414", 8, "#262626")
-                    boton.setTextColor(colorApagado)
-                }
+        val grupoOrden = grupoSegmentado()
+        listOf("Recientes", "Más oídos", "A-Z").forEachIndexed { indice, etiqueta ->
+            val boton = botonSegmentado(etiqueta).apply {
+                id = View.generateViewId()
+                tag = indice
+            }
+            grupoOrden.addView(boton)
+            if (indice == 0) grupoOrden.check(boton.id)
+        }
+        grupoOrden.addOnButtonCheckedListener { grupo, idMarcado, marcado ->
+            if (marcado) {
+                orden = grupo.findViewById<MaterialButton>(idMarcado)?.tag as? Int ?: 0
+                adaptador.refrescar()
             }
         }
-        val filaOrden = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
-            etiquetasOrden.forEachIndexed { indice, etiqueta ->
-                val boton = TextView(this@MainActivity).apply {
-                    text = etiqueta
-                    textSize = 13f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    gravity = android.view.Gravity.CENTER
-                    layoutParams = android.widget.LinearLayout.LayoutParams(
-                        0, dp(38), if (indice == 1) 1.35f else 1f
-                    ).apply { if (indice < 2) marginEnd = dp(8) }
-                    setOnClickListener {
-                        orden = indice
-                        pintarOrden()
-                        adaptador.refrescar()
-                    }
-                }
-                botonesOrden.add(boton)
-                addView(boton)
-            }
-        }
-        pintarOrden()
 
         val vacio = TextView(this).apply {
             textSize = 15f
@@ -731,16 +776,23 @@ class MainActivity : AppCompatActivity() {
         val zonaLista = android.widget.FrameLayout(this).apply {
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-            ).apply { topMargin = dp(6) }
+            ).apply { topMargin = dp(10) }
             addView(lista)
             addView(vacio)
         }
 
-        val interruptorAutomatico = android.widget.Switch(this).apply {
+        val etiquetaAutomatico = TextView(this).apply {
             text = "Reconocimiento automático"
             textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(colorTexto)
-            minHeight = dp(44)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            )
+        }
+        val interruptorAutomatico = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
             isChecked = prefs.getBoolean(RadioService.PREF_AUTOMATICO, false)
             setOnCheckedChangeListener { _, marcado ->
                 prefs.edit().putBoolean(RadioService.PREF_AUTOMATICO, marcado).apply()
@@ -753,61 +805,67 @@ class MainActivity : AppCompatActivity() {
                 ).show()
             }
         }
+        val filaAutomatico = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(etiquetaAutomatico)
+            addView(interruptorAutomatico)
+        }
         val etiquetaIntervalo = TextView(this).apply {
             text = "Escanear cada"
             textSize = 13f
             setTextColor(colorApagado)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8); bottomMargin = dp(8) }
         }
-        val grupoIntervalo = android.widget.RadioGroup(this).apply {
-            orientation = android.widget.RadioGroup.HORIZONTAL
-        }
+        val grupoIntervalo = grupoSegmentado()
         val intervaloGuardado = prefs.getInt(RadioService.PREF_INTERVALO, RadioService.INTERVALO_POR_DEFECTO_MIN)
         listOf(1, 2, 3, 5).forEach { minutos ->
-            val opcion = android.widget.RadioButton(this).apply {
+            val boton = botonSegmentado("$minutos min").apply {
                 id = View.generateViewId()
-                text = "$minutos min"
                 tag = minutos
-                textSize = 14f
-                setTextColor(colorTexto)
-                buttonTintList = android.content.res.ColorStateList.valueOf(colorAcento)
-                minHeight = dp(40)
-                setPadding(dp(2), 0, dp(8), 0)
-                isChecked = minutos == intervaloGuardado
             }
-            grupoIntervalo.addView(opcion)
+            grupoIntervalo.addView(boton)
+            if (minutos == intervaloGuardado) grupoIntervalo.check(boton.id)
         }
-        grupoIntervalo.setOnCheckedChangeListener { grupo, idMarcado ->
-            val minutos = grupo.findViewById<android.widget.RadioButton>(idMarcado)?.tag as? Int
-                ?: RadioService.INTERVALO_POR_DEFECTO_MIN
-            prefs.edit().putInt(RadioService.PREF_INTERVALO, minutos).apply()
-            actualizarContadorAutomatico()
-            android.widget.Toast.makeText(
-                this@MainActivity,
-                "Escaneo automático cada $minutos min",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+        if (grupoIntervalo.checkedButtonId == View.NO_ID) {
+            grupoIntervalo.check(grupoIntervalo.getChildAt(2).id)
         }
-        val tarjetaAutomatico = android.widget.LinearLayout(this).apply {
+        grupoIntervalo.addOnButtonCheckedListener { grupo, idMarcado, marcado ->
+            if (marcado) {
+                val minutos = grupo.findViewById<MaterialButton>(idMarcado)?.tag as? Int
+                    ?: RadioService.INTERVALO_POR_DEFECTO_MIN
+                if (minutos != prefs.getInt(RadioService.PREF_INTERVALO, RadioService.INTERVALO_POR_DEFECTO_MIN)) {
+                    prefs.edit().putInt(RadioService.PREF_INTERVALO, minutos).apply()
+                    actualizarContadorAutomatico()
+                    android.widget.Toast.makeText(
+                        this@MainActivity,
+                        "Escaneo automático cada $minutos min",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+        val contenidoAutomatico = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            background = fondoRedondeado("#101010", 10, "#262626")
-            setPadding(dp(14), dp(6), dp(14), dp(8))
+            setPadding(dp(16), dp(12), dp(16), dp(14))
+            addView(filaAutomatico)
+            addView(etiquetaIntervalo)
+            addView(grupoIntervalo)
+        }
+        val tarjetaAutomatico = tarjeta(16, colorSuperficie).apply {
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }
-            addView(interruptorAutomatico)
-            addView(etiquetaIntervalo)
-            addView(grupoIntervalo)
+            addView(contenidoAutomatico)
         }
 
-        val botonVaciar = TextView(this).apply {
-            text = "VACIAR"
-            textSize = 13f
-            letterSpacing = 0.1f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(Color.parseColor("#E0245E"))
-            gravity = android.view.Gravity.CENTER
-            setPadding(dp(4), dp(15), dp(14), dp(15))
+        val botonVaciar = botonContorno("Vaciar", Color.parseColor("#FF5C8A"), "#4A1F2C", 44).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(44), 1f)
+                .apply { marginEnd = dp(10) }
             setOnClickListener {
                 if (adaptador.totales().first == 0) {
                     android.widget.Toast.makeText(this@MainActivity, "El historial ya está vacío", android.widget.Toast.LENGTH_SHORT).show()
@@ -825,24 +883,30 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        val botonCerrar = TextView(this).apply {
-            text = "CERRAR"
+        val botonCerrar = MaterialButton(this).apply {
+            text = "Cerrar"
+            isSingleLine = true
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = dp(44)
+            minimumHeight = dp(44)
+            insetTop = 0
+            insetBottom = 0
             textSize = 13f
-            letterSpacing = 0.1f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(colorAcento)
-            gravity = android.view.Gravity.CENTER
-            setPadding(dp(14), dp(15), dp(4), dp(15))
+            setTextColor(colorFondo)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(colorAcento)
+            cornerRadius = dp(12)
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(44), 1f)
         }
         val filaPie = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
             addView(botonVaciar)
-            addView(android.widget.Space(this@MainActivity).apply {
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-                )
-            })
             addView(botonCerrar)
         }
 
@@ -855,7 +919,7 @@ class MainActivity : AppCompatActivity() {
                 else -> "$total temas · $meGusta mg · $escuchas escuchas"
             }
             vacio.text = when {
-                total == 0 -> "Todavía no hay temas. Pulsa ¿QUÉ SUENA? cuando suene uno que te guste."
+                total == 0 -> "Todavía no hay temas. Pulsa ¿QUÉ SUENA? cuando suena uno que te guste."
                 soloMeGusta && textoBusqueda.isEmpty() -> "No tienes temas con mg todavía. Toca el corazón de un tema para guardarlo aquí."
                 else -> "Ningún tema coincide con ese filtro."
             }
@@ -863,17 +927,19 @@ class MainActivity : AppCompatActivity() {
             lista.visibility = if (visibles == 0) View.GONE else View.VISIBLE
         }
 
-        val contenedor = android.widget.LinearLayout(this).apply {
+        val contenido = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            background = fondoRedondeado("#0B0B0B", 16, "#262626")
-            setPadding(dp(18), dp(18), dp(18), dp(8))
+            setPadding(dp(20), dp(20), dp(20), dp(16))
             addView(cabecera)
             addView(buscador)
             addView(filaControles)
-            addView(filaOrden)
+            addView(grupoOrden)
             addView(zonaLista)
             addView(tarjetaAutomatico)
             addView(filaPie)
+        }
+        val contenedor = tarjeta(24, Color.parseColor("#0E0E0E")).apply {
+            addView(contenido)
         }
 
         val dialogo = android.app.Dialog(this)

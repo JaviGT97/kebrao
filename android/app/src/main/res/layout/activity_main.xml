@@ -31,7 +31,7 @@
                 <View
                     android:layout_width="10dp"
                     android:layout_height="10dp"
-                    android:background="@color/accent" />
+                    android:background="@drawable/dot" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -57,13 +57,21 @@
         </RelativeLayout>
 
         <!-- Tarjeta principal -->
-        <LinearLayout
+        <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:background="@drawable/hero_bg"
-            android:orientation="vertical"
-            android:padding="20dp">
+            app:cardBackgroundColor="#0E0E0E"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/stroke"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="20dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -157,7 +165,7 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/playButton"
                 android:layout_width="match_parent"
-                android:layout_height="64dp"
+                android:layout_height="60dp"
                 android:layout_marginTop="18dp"
                 android:letterSpacing="0.2"
                 android:text="ESCUCHAR"
@@ -165,7 +173,7 @@
                 android:textSize="15sp"
                 android:textStyle="bold"
                 app:backgroundTint="@color/accent"
-                app:cornerRadius="10dp"
+                app:cornerRadius="16dp"
                 app:icon="@drawable/ic_play"
                 app:iconGravity="textStart"
                 app:iconPadding="12dp"
@@ -181,19 +189,19 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/botonQueSuena"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
+                    android:layout_height="52dp"
                     android:layout_weight="1"
                     android:text="¿QUÉ SUENA?"
                     android:textColor="@color/bg"
                     android:textSize="13sp"
                     android:textStyle="bold"
                     app:backgroundTint="@color/accent"
-                    app:cornerRadius="10dp" />
+                    app:cornerRadius="16dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/botonHistorial"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
+                    android:layout_height="52dp"
                     android:layout_marginStart="10dp"
                     android:layout_weight="1"
                     android:text="HISTORIAL"
@@ -201,7 +209,7 @@
                     android:textSize="13sp"
                     android:textStyle="bold"
                     app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="10dp"
+                    app:cornerRadius="16dp"
                     app:strokeColor="@color/accent"
                     app:strokeWidth="1dp" />
             </LinearLayout>
@@ -247,7 +255,7 @@
                 <TextView
                     android:id="@+id/enlaceYoutubeTema"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
+                    android:layout_height="40dp"
                     android:layout_marginEnd="8dp"
                     android:layout_weight="1"
                     android:background="@drawable/enlace_bg"
@@ -260,7 +268,7 @@
                 <TextView
                     android:id="@+id/enlaceSoundcloudTema"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
+                    android:layout_height="40dp"
                     android:layout_weight="1"
                     android:background="@drawable/enlace_bg"
                     android:gravity="center"
@@ -281,16 +289,25 @@
                 android:textColor="@color/muted"
                 android:textSize="11sp"
                 android:visibility="gone" />
-        </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
         <!-- Modo de sonido -->
-        <LinearLayout
+        <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:background="@drawable/card_bg"
-            android:orientation="vertical"
-            android:padding="18dp">
+            app:cardBackgroundColor="@color/surface"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/stroke"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -351,16 +368,25 @@
                     android:layout_height="wrap_content"
                     android:text="Voz" />
             </com.google.android.material.chip.ChipGroup>
-        </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
         <!-- Potencia -->
-        <LinearLayout
+        <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:background="@drawable/card_bg"
-            android:orientation="vertical"
-            android:padding="18dp">
+            app:cardBackgroundColor="@color/surface"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/stroke"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -496,16 +522,25 @@
                 app:thumbRadius="11dp"
                 app:tickVisible="false"
                 app:trackHeight="6dp" />
-        </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
         <!-- Temporizador -->
-        <LinearLayout
+        <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:background="@drawable/card_bg"
-            android:orientation="vertical"
-            android:padding="18dp">
+            app:cardBackgroundColor="@color/surface"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/stroke"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
 
             <RelativeLayout
                 android:layout_width="match_parent"
@@ -590,7 +625,8 @@
                     android:layout_height="wrap_content"
                     android:text="90 min" />
             </com.google.android.material.chip.ChipGroup>
-        </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
         <TextView
             android:layout_width="match_parent"
