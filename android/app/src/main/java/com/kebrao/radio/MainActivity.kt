@@ -1,6 +1,7 @@
 package com.kebrao.radio
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -32,6 +33,9 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 
 class MainActivity : AppCompatActivity() {
+
+    private val baseBusquedaYoutubeMusic = "https://music.youtube.com/search?q="
+    private val baseBusquedaSoundCloud = "https://soundcloud.com/search?q="
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
@@ -283,9 +287,9 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     try {
                         val uriTarjeta = FileProvider.getUriForFile(this, "$packageName.fileprovider", archivo)
-                        val consulta = Uri.encode("${tema.artista} ${tema.titulo}")
                         val textoCompartir = "${tema.artista} - ${tema.titulo} · KEBRAO Radio\n" +
-                            "Escúchalo en SoundCloud: https://soundcloud.com/search?q=$consulta"
+                            "YouTube Music: ${enlaceBusqueda(tema, baseBusquedaYoutubeMusic)}\n" +
+                            "SoundCloud: ${enlaceBusqueda(tema, baseBusquedaSoundCloud)}"
                         val enviar = if (clip != null) {
                             val uriClip = FileProvider.getUriForFile(this, "$packageName.fileprovider", clip)
                             Intent(Intent.ACTION_SEND_MULTIPLE).apply {
@@ -353,12 +357,88 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun abrirBusqueda(tema: TemaReconocido, base: String) {
-        val consulta = Uri.encode("${tema.artista} ${tema.titulo}")
+    private fun abrirEnPaquete(direccion: Uri, paquete: String): Boolean {
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, direccion).setPackage(paquete))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
+    }
+
+    private fun abrirEnNavegador(direccion: Uri) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(base + consulta)))
+            startActivity(Intent(Intent.ACTION_VIEW, direccion))
         } catch (_: Exception) {
             android.widget.Toast.makeText(this, "No se pudo abrir el enlace", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun descargarTexto(direccion: String): String {
+        val conexion = java.net.URL(direccion).openConnection() as java.net.HttpURLConnection
+        conexion.connectTimeout = 6000
+        conexion.readTimeout = 6000
+        conexion.setRequestProperty("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+        return conexion.inputStream.bufferedReader().readText()
+    }
+
+    private fun resolverTemaSoundCloud(tema: TemaReconocido): Pair<Uri?, String?> {
+        return try {
+            val portada = descargarTexto("https://soundcloud.com/")
+            val guiones = Regex("https://a-v2\\.sndcdn\\.com/assets/[^\"]+\\.js")
+                .findAll(portada).map { it.value }.toList()
+            var clavePublica: String? = null
+            for (guion in guiones) {
+                val contenido = try { descargarTexto(guion) } catch (_: Exception) { continue }
+                clavePublica = Regex("""client_id:"([A-Za-z0-9]{20,})"""").find(contenido)?.groupValues?.get(1)
+                    ?: Regex("client_id=([A-Za-z0-9]{20,})").find(contenido)?.groupValues?.get(1)
+                if (clavePublica != null) break
+            }
+            if (clavePublica == null) return Pair(null, "Error de red buscando en SoundCloud")
+            val consulta = Uri.encode("${tema.artista} ${tema.titulo}")
+            val respuesta = descargarTexto(
+                "https://api-v2.soundcloud.com/search/tracks?q=$consulta&client_id=$clavePublica&limit=1"
+            )
+            val enlace = Regex("""["]permalink_url["]\s*:\s*["](https:\\/\\/soundcloud\.com\/[^"]+)["]""")
+                .find(respuesta)?.groupValues?.get(1)?.replace("\\/", "/")
+                ?: Regex("""["]permalink_url["]\s*:\s*["](https://soundcloud\.com/[^"]+)["]""")
+                    .find(respuesta)?.groupValues?.get(1)
+            if (enlace != null) Pair(Uri.parse(enlace), null)
+            else Pair(null, "No se encontró en SoundCloud")
+        } catch (_: Exception) {
+            Pair(null, "Error de red buscando en SoundCloud")
+        }
+    }
+
+    private fun enlaceBusqueda(tema: TemaReconocido, base: String): String =
+        base + Uri.encode("${tema.artista} ${tema.titulo}")
+
+    private fun abrirBusqueda(tema: TemaReconocido, base: String) {
+        val direccion = Uri.parse(enlaceBusqueda(tema, base))
+        when {
+            base.contains("soundcloud.com") -> {
+                android.widget.Toast.makeText(this, "Buscando en SoundCloud...", android.widget.Toast.LENGTH_SHORT).show()
+                Thread {
+                    val (destino, aviso) = resolverTemaSoundCloud(tema)
+                    ui.post {
+                        val abierto = destino != null && abrirEnPaquete(destino, "com.soundcloud.android")
+                        if (!abierto) {
+                            if (aviso != null) {
+                                android.widget.Toast.makeText(this, aviso, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                            abrirEnNavegador(destino ?: direccion)
+                        }
+                    }
+                }.start()
+            }
+            base.contains("music.youtube.com") -> {
+                if (!abrirEnPaquete(direccion, "anddea.youtube.music") &&
+                    !abrirEnPaquete(direccion, "com.google.android.apps.youtube.music")
+                ) {
+                    abrirEnNavegador(direccion)
+                }
+            }
+            else -> abrirEnNavegador(direccion)
         }
     }
 
@@ -467,8 +547,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 val filaEnlaces = android.widget.LinearLayout(this@MainActivity).apply {
                     orientation = android.widget.LinearLayout.HORIZONTAL
-                    addView(enlace("YouTube Music", "https://music.youtube.com/search?q="))
-                    addView(enlace("SoundCloud", "https://soundcloud.com/search?q="))
+                    addView(enlace("YouTube Music", baseBusquedaYoutubeMusic))
+                    addView(enlace("SoundCloud", baseBusquedaSoundCloud))
                     addView(TextView(this@MainActivity).apply {
                         text = "Compartir"
                         textSize = 13f
