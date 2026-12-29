@@ -125,6 +125,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Estadisticas.asegurarInicio(this)
         setContentView(R.layout.activity_main)
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -742,9 +743,22 @@ class MainActivity : AppCompatActivity() {
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(2) }
         }
+        val botonEstadisticas = botonContorno("Estadísticas", colorAcento, "#33450F", 40).apply {
+            textSize = 12f
+            setOnClickListener { mostrarEstadisticas() }
+        }
+        val filaTitulo = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            tituloHistorial.layoutParams = android.widget.LinearLayout.LayoutParams(
+                0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            )
+            addView(tituloHistorial)
+            addView(botonEstadisticas)
+        }
         val cabecera = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            addView(tituloHistorial)
+            addView(filaTitulo)
             addView(estadisticas)
         }
 
@@ -1028,6 +1042,316 @@ class MainActivity : AppCompatActivity() {
             if (ultimo != null) mostrarTemaReconocido(ultimo) else limpiarTemaReconocido()
         }
         adaptador.refrescar()
+        dialogo.show()
+    }
+
+    private fun mostrarEstadisticas() {
+        val densidad = resources.displayMetrics.density
+        fun dp(valor: Int): Int = (valor * densidad).toInt()
+        val colorTexto = Color.parseColor("#F4F1E8")
+        val colorApagado = Color.parseColor("#9A998F")
+        val colorAcento = Color.parseColor("#C8FF2E")
+        val colorFondo = Color.parseColor("#070707")
+        val colorSuperficie = Color.parseColor("#161616")
+        val colorBorde = Color.parseColor("#2B2B2B")
+        val temas = HistorialTemas.leer(this)
+        val datos = Estadisticas.leer(this)
+
+        fun formatearDuracion(milisegundos: Long): String {
+            val segundosTotales = milisegundos / 1000
+            if (segundosTotales < 60) return "$segundosTotales s"
+            val minutosTotales = segundosTotales / 60
+            if (minutosTotales < 60) return "$minutosTotales min"
+            val horas = minutosTotales / 60
+            val minutos = minutosTotales % 60
+            return if (minutos == 0L) "$horas h" else "$horas h $minutos min"
+        }
+
+        fun texto(valor: String, tamano: Float, color: Int, negrita: Boolean = false): TextView =
+            TextView(this).apply {
+                text = valor
+                textSize = tamano
+                setTextColor(color)
+                if (negrita) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+
+        fun filaDato(etiqueta: String, valor: String): View =
+            android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, dp(5), 0, dp(5))
+                addView(texto(etiqueta, 14f, colorApagado).apply {
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                    )
+                })
+                addView(texto(valor, 15f, colorTexto, true).apply {
+                    gravity = android.view.Gravity.END
+                    maxLines = 1
+                })
+            }
+
+        fun seccion(titulo: String, contenido: View): View {
+            val interior = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(12))
+                addView(texto(titulo, 16f, colorTexto, true).apply {
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(6) }
+                })
+                addView(contenido)
+            }
+            return com.google.android.material.card.MaterialCardView(this).apply {
+                radius = dp(18).toFloat()
+                cardElevation = 0f
+                setCardBackgroundColor(colorSuperficie)
+                strokeColor = colorBorde
+                strokeWidth = dp(1).coerceAtLeast(1)
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
+                addView(interior)
+            }
+        }
+
+        fun columna(vararg vistas: View): View = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            vistas.forEach { addView(it) }
+        }
+
+        fun listaClasificacion(entradas: List<Pair<String, String>>, vacio: String): View {
+            if (entradas.isEmpty()) return texto(vacio, 14f, colorApagado)
+            val lista = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+            }
+            entradas.forEachIndexed { indice, entrada ->
+                lista.addView(android.widget.LinearLayout(this).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(5), 0, dp(5))
+                    addView(texto("${indice + 1}", 14f, colorAcento, true).apply {
+                        gravity = android.view.Gravity.CENTER
+                        layoutParams = android.widget.LinearLayout.LayoutParams(dp(28), dp(28))
+                    })
+                    addView(texto(entrada.first, 14f, colorTexto).apply {
+                        maxLines = 2
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        layoutParams = android.widget.LinearLayout.LayoutParams(
+                            0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                        )
+                    })
+                    addView(texto(entrada.second, 13f, colorApagado, true).apply {
+                        gravity = android.view.Gravity.END
+                        maxLines = 1
+                        setPadding(dp(8), 0, 0, 0)
+                    })
+                })
+            }
+            return lista
+        }
+
+        val calendarioInicio = java.util.Calendar.getInstance().apply {
+            timeInMillis = datos.inicio
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val calendarioHoy = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val diasContando = (((calendarioHoy.timeInMillis - calendarioInicio.timeInMillis) / 86_400_000L) + 1)
+            .coerceAtLeast(1)
+        val fechaInicio = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale("es", "ES"))
+            .format(java.util.Date(datos.inicio))
+        val resumen = if (datos.escuchaTotalMs == 0L) {
+            columna(
+                texto(
+                    "El tiempo de escucha empieza a contarse desde la 1.25 ($fechaInicio). Reproduce la radio y vuelve aquí para verlo.",
+                    14f, colorApagado
+                )
+            )
+        } else {
+            columna(
+                filaDato("Tiempo total", formatearDuracion(datos.escuchaTotalMs)),
+                filaDato("Media por día", formatearDuracion(datos.escuchaTotalMs / diasContando)),
+                filaDato("Contando desde", fechaInicio)
+            )
+        }
+
+        val diasSemana = Estadisticas.ultimosDias(7)
+        val identificadasSemana = diasSemana.sumOf { datos.identificacionesPorDia[it] ?: 0 }
+        val meGustaSemana = diasSemana.sumOf { datos.meGustaPorDia[it] ?: 0 }
+        val diasEscuchaSemana = diasSemana.count { (datos.escuchaPorDia[it] ?: 0L) > 0L }
+        var racha = 0
+        val calendarioRacha = java.util.Calendar.getInstance()
+        if ((datos.escuchaPorDia[Estadisticas.claveDia(calendarioRacha.timeInMillis)] ?: 0L) == 0L) {
+            calendarioRacha.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        while ((datos.escuchaPorDia[Estadisticas.claveDia(calendarioRacha.timeInMillis)] ?: 0L) > 0L) {
+            racha++
+            calendarioRacha.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        val semana = columna(
+            filaDato("Identificadas", identificadasSemana.toString()),
+            filaDato("Me gusta nuevos", meGustaSemana.toString()),
+            filaDato("Días con escucha", "$diasEscuchaSemana de 7"),
+            filaDato("Racha actual", if (racha == 1) "1 día" else "$racha días"),
+            texto(
+                "Últimos 7 días. Estos datos se cuentan desde la 1.25.",
+                12f, colorApagado
+            ).apply { setPadding(0, dp(6), 0, 0) }
+        )
+
+        val identificacion = if (datos.intentosIdentificacion == 0) {
+            columna(
+                texto(
+                    "Todavía no hay intentos registrados. El acierto empieza a contarse desde la 1.25.",
+                    14f, colorApagado
+                )
+            )
+        } else {
+            val porcentaje = datos.identificacionesCorrectas * 100 / datos.intentosIdentificacion
+            columna(
+                filaDato("Acierto", "$porcentaje %"),
+                filaDato("Identificadas", datos.identificacionesCorrectas.toString()),
+                filaDato("Intentos", datos.intentosIdentificacion.toString())
+            )
+        }
+
+        val artistas = temas.groupBy { it.artista.ifBlank { "Artista desconocido" } }
+            .map { (artista, canciones) -> artista to canciones.sumOf { it.veces } }
+            .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first.lowercase() })
+            .take(5)
+            .map { it.first to "\u00d7${it.second}" }
+        val canciones = temas.sortedWith(
+            compareByDescending<TemaReconocido> { it.veces }.thenByDescending { it.momento }
+        ).take(5).map {
+            val nombre = if (it.titulo.isBlank()) it.artista else "${it.artista} - ${it.titulo}"
+            nombre to "\u00d7${it.veces}"
+        }
+
+        val franjas = (0 until 8).map { indice ->
+            val desde = indice * 3
+            val total = (desde until desde + 3).sumOf { datos.escuchaPorHora[it] }
+            String.format("%02d–%02d", desde, desde + 3) to total
+        }
+        val maximoFranja = franjas.maxOfOrNull { it.second } ?: 0L
+        val grafica = if (maximoFranja == 0L) {
+            columna(
+                texto(
+                    "Cuando escuches la radio, aquí verás en qué franjas del día suena más KEBRAO.",
+                    14f, colorApagado
+                )
+            )
+        } else {
+            val filas = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+            }
+            franjas.forEach { (etiqueta, total) ->
+                val proporcion = if (maximoFranja > 0L) total.toFloat() / maximoFranja else 0f
+                val pista = android.widget.FrameLayout(this).apply {
+                    background = fondoRedondeado("#242424", 7)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        0, dp(14), 1f
+                    ).apply { marginStart = dp(8); marginEnd = dp(8) }
+                    addView(View(this@MainActivity).apply {
+                        background = fondoRedondeado("#C8FF2E", 7)
+                        layoutParams = android.widget.FrameLayout.LayoutParams(
+                            0, android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                        )
+                        post {
+                            layoutParams = android.widget.FrameLayout.LayoutParams(
+                                (width * proporcion).toInt().coerceAtLeast(if (total > 0L) dp(4) else 0),
+                                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                            )
+                        }
+                    })
+                }
+                filas.addView(android.widget.LinearLayout(this).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(4), 0, dp(4))
+                    addView(texto(etiqueta, 12f, colorApagado).apply {
+                        layoutParams = android.widget.LinearLayout.LayoutParams(dp(52), dp(20))
+                    })
+                    addView(pista)
+                    addView(texto(formatearDuracion(total), 12f, colorTexto).apply {
+                        gravity = android.view.Gravity.END
+                        maxLines = 1
+                        layoutParams = android.widget.LinearLayout.LayoutParams(dp(72), dp(20))
+                    })
+                })
+            }
+            filas
+        }
+
+        val botonCerrar = MaterialButton(this).apply {
+            text = "Cerrar"
+            isSingleLine = true
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = dp(44)
+            minimumHeight = dp(44)
+            insetTop = 0
+            insetBottom = 0
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(colorFondo)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(colorAcento)
+            cornerRadius = dp(12)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(44)
+            ).apply { topMargin = dp(16) }
+        }
+        val contenido = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            addView(texto("Estadísticas", 22f, colorTexto, true))
+            addView(texto("Tu escucha en KEBRAO, guardada solo en este móvil.", 13f, colorApagado).apply {
+                setPadding(0, dp(2), 0, 0)
+            })
+            addView(seccion("Resumen de escucha", resumen))
+            addView(seccion("Esta semana", semana))
+            addView(seccion("Identificación de canciones", identificacion))
+            addView(seccion("Artistas más oídos", listaClasificacion(
+                artistas,
+                "Identifica canciones para descubrir tus artistas más oídos."
+            )))
+            addView(seccion("Canciones más repetidas", listaClasificacion(
+                canciones,
+                "Identifica canciones para ver cuáles se repiten más."
+            )))
+            addView(seccion("Horas de escucha", grafica))
+            addView(botonCerrar)
+        }
+        val desplazamiento = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(contenido)
+        }
+        val contenedor = com.google.android.material.card.MaterialCardView(this).apply {
+            radius = dp(24).toFloat()
+            cardElevation = 0f
+            setCardBackgroundColor(Color.parseColor("#0E0E0E"))
+            strokeColor = colorBorde
+            strokeWidth = dp(1).coerceAtLeast(1)
+            addView(desplazamiento)
+        }
+        val dialogo = android.app.Dialog(this)
+        dialogo.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        dialogo.setContentView(contenedor)
+        dialogo.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        dialogo.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.97).toInt(),
+            (resources.displayMetrics.heightPixels * 0.96).toInt()
+        )
+        botonCerrar.setOnClickListener { dialogo.dismiss() }
         dialogo.show()
     }
 

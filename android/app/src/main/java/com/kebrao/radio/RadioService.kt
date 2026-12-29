@@ -87,6 +87,7 @@ class RadioService : MediaSessionService() {
     private var bajadoPorFoco = false
     private var enSilencioPorFoco = false
     private var quiereSonar = false
+    private var inicioEscuchaMs = 0L
     private var solicitudFoco: AudioFocusRequest? = null
     private val gestorAudio get() = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -151,8 +152,37 @@ class RadioService : MediaSessionService() {
         }
     }
 
+    private val puntoControlEscucha = object : Runnable {
+        override fun run() {
+            if (inicioEscuchaMs > 0L) {
+                cerrarTramoEscucha()
+                if (::player.isInitialized && player.isPlaying && !enSilencioPorFoco) {
+                    inicioEscuchaMs = System.currentTimeMillis()
+                    handler.postDelayed(this, 60_000L)
+                }
+            }
+        }
+    }
+
+    private fun abrirTramoEscucha() {
+        if (inicioEscuchaMs == 0L && ::player.isInitialized && player.isPlaying && !enSilencioPorFoco) {
+            inicioEscuchaMs = System.currentTimeMillis()
+            handler.removeCallbacks(puntoControlEscucha)
+            handler.postDelayed(puntoControlEscucha, 60_000L)
+        }
+    }
+
+    private fun cerrarTramoEscucha() {
+        handler.removeCallbacks(puntoControlEscucha)
+        if (inicioEscuchaMs > 0L) {
+            Estadisticas.registrarEscucha(this, inicioEscuchaMs, System.currentTimeMillis())
+            inicioEscuchaMs = 0L
+        }
+    }
+
     private fun entrarEnSilencioPorFoco() {
         if (!quiereSonar || enSilencioPorFoco) return
+        cerrarTramoEscucha()
         enSilencioPorFoco = true
         bajadoPorFoco = false
         player.volume = 0f
@@ -165,6 +195,7 @@ class RadioService : MediaSessionService() {
         enSilencioPorFoco = false
         bajadoPorFoco = false
         player.volume = 1f
+        abrirTramoEscucha()
     }
 
     private val oyenteFoco = AudioManager.OnAudioFocusChangeListener { cambio ->
@@ -314,6 +345,7 @@ class RadioService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        Estadisticas.asegurarInicio(this)
         // Icono propio (monocromo) y canal con nombre en la notificación
         val provider = DefaultMediaNotificationProvider.Builder(this)
             .setChannelName(R.string.notif_channel)
@@ -378,6 +410,10 @@ class RadioService : MediaSessionService() {
         )
 
         player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) abrirTramoEscucha() else cerrarTramoEscucha()
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     retryCount = 0
@@ -517,6 +553,7 @@ class RadioService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        cerrarTramoEscucha()
         quiereSonar = false
         pausedByFocus = false
         player.stop()
@@ -524,6 +561,7 @@ class RadioService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        cerrarTramoEscucha()
         prefs.unregisterOnSharedPreferenceChangeListener(oyentePreferencias)
         soltarFoco()
         handler.removeCallbacksAndMessages(null)

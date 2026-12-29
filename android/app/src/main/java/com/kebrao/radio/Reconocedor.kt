@@ -121,6 +121,7 @@ object HistorialTemas {
         if (posicion >= 0) {
             val guardado = lista[posicion]
             lista[posicion] = guardado.copy(favorito = !guardado.favorito)
+            if (!guardado.favorito) Estadisticas.registrarMeGusta(contexto)
         }
         escribir(contexto, lista)
     }
@@ -158,6 +159,15 @@ object Reconocedor {
 
     @Synchronized
     fun reconocer(contexto: Context): ResultadoReconocimiento {
+        val resultado = reconocerInterno(contexto)
+        Estadisticas.registrarIdentificacion(
+            contexto,
+            resultado.estado == EstadoReconocimiento.RECONOCIDO
+        )
+        return resultado
+    }
+
+    private fun reconocerInterno(contexto: Context): ResultadoReconocimiento {
         val archivo = capturar(contexto) ?: return ResultadoReconocimiento(EstadoReconocimiento.ERROR)
         try {
             val decodificadas = decodificar(archivo) ?: return ResultadoReconocimiento(EstadoReconocimiento.ERROR)
