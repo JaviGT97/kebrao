@@ -782,7 +782,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val etiquetaAutomatico = TextView(this).apply {
-            text = "Reconocimiento automático"
+            text = "Escaneo automático"
             textSize = 15f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(colorTexto)
