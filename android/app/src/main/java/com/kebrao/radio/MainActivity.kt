@@ -263,20 +263,55 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun compartirTarjeta(tema: TemaReconocido) {
-        android.widget.Toast.makeText(this, "Creando tarjeta…", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(this, "Preparando tarjeta…", android.widget.Toast.LENGTH_SHORT).show()
         Thread {
             val archivo = TarjetaTema.crear(this, tema)
+            val clipGuardado = ClipsTemas.obtener(this, tema)
+            val clip = try {
+                clipGuardado?.let { origen ->
+                    val carpeta = File(cacheDir, "clips-compartir").apply { mkdirs() }
+                    val destino = File(carpeta, "clip-tema.mp3")
+                    origen.copyTo(destino, overwrite = true)
+                    destino
+                }
+            } catch (_: Exception) {
+                null
+            }
             runOnUiThread {
                 if (archivo == null) {
                     android.widget.Toast.makeText(this, "No se pudo crear la tarjeta", android.widget.Toast.LENGTH_SHORT).show()
                 } else {
                     try {
-                        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", archivo)
-                        val enviar = Intent(Intent.ACTION_SEND).apply {
-                            type = "image/png"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            putExtra(Intent.EXTRA_TEXT, "${tema.artista} - ${tema.titulo} · KEBRAO Radio")
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        val uriTarjeta = FileProvider.getUriForFile(this, "$packageName.fileprovider", archivo)
+                        val consulta = Uri.encode("${tema.artista} ${tema.titulo}")
+                        val textoCompartir = "${tema.artista} - ${tema.titulo} · KEBRAO Radio\n" +
+                            "Escúchalo en SoundCloud: https://soundcloud.com/search?q=$consulta"
+                        val enviar = if (clip != null) {
+                            val uriClip = FileProvider.getUriForFile(this, "$packageName.fileprovider", clip)
+                            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                                type = "*/*"
+                                putParcelableArrayListExtra(
+                                    Intent.EXTRA_STREAM,
+                                    arrayListOf(uriTarjeta, uriClip)
+                                )
+                                clipData = android.content.ClipData.newUri(contentResolver, "tema", uriTarjeta).apply {
+                                    addItem(android.content.ClipData.Item(uriClip))
+                                }
+                            }
+                        } else {
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "image/png"
+                                putExtra(Intent.EXTRA_STREAM, uriTarjeta)
+                            }
+                        }
+                        enviar.putExtra(Intent.EXTRA_TEXT, textoCompartir)
+                        enviar.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        if (clip == null) {
+                            android.widget.Toast.makeText(
+                                this,
+                                "Sin clip guardado de este tema: se comparte tarjeta y enlace",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
                         }
                         startActivity(Intent.createChooser(enviar, "Compartir tema"))
                     } catch (_: Exception) {
@@ -291,7 +326,7 @@ class MainActivity : AppCompatActivity() {
         if (reconociendo) return
         reconociendo = true
         val texto = findViewById<TextView>(R.id.temaReconocido)
-        texto.text = "Escuchando 12 segundos…"
+        texto.text = "Escuchando 15 segundos…"
         Thread {
             val resultado = try {
                 Reconocedor.reconocer(this)

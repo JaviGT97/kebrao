@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="apks" path="apks/" />
     <cache-path name="tarjetas" path="tarjetas/" />
+    <cache-path name="clips" path="clips-compartir/" />
 </paths>
