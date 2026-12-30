@@ -197,8 +197,8 @@ const respuestaPrueba = logica.fusionarEstados(enviadoPrueba, cambiosPrueba);
 assert.equal(respuestaPrueba.canciones[0].favorito, true);
 assert.equal(respuestaPrueba.ajustes.ganancia_db.valor, "12");
 
-assert.match(pagina, /assets\/cuenta-web\.css\?v=20261230-200/);
-assert.match(pagina, /assets\/cuenta-web\.js\?v=20261230-200/);
+assert.match(pagina, /assets\/cuenta-web\.css\?v=20261230-201/);
+assert.match(pagina, /assets\/cuenta-web\.js\?v=20261230-201/);
 assert.ok(guion.includes("accediendo"));
 assert.ok(pagina.includes("Number.isInteger(oyentes)"));
 assert.ok(pagina.includes("enteroSaneado"));
@@ -303,5 +303,112 @@ assert.ok(estilosCuenta.includes("@media(max-width:380px)"));
 assert.ok(estilosCuenta.includes(":focus-visible"));
 assert.ok(estilosCuenta.includes("prefers-reduced-motion"));
 assert.ok(estilosCuenta.includes("overflow-wrap:anywhere"));
+
+
+assert.equal(logica.inicialPerfil("Javier Garrido", "javier@ejemplo.es"), "J");
+assert.equal(logica.inicialPerfil("", "lucia@ejemplo.es"), "L");
+assert.equal(logica.inicialPerfil("  ñandú", ""), "Ñ");
+assert.equal(logica.inicialPerfil("", ""), "K");
+const estadoRacha = {
+  canciones: [], borradas: [], ajustes: {},
+  estadisticas: [
+    { dia: "2026-12-27", segundosEscucha: 60, identificaciones: 0, aciertos: 0 },
+    { dia: "2026-12-28", segundosEscucha: 60, identificaciones: 0, aciertos: 0 },
+    { dia: "2026-12-29", segundosEscucha: 0, identificaciones: 0, aciertos: 0 },
+    { dia: "2026-12-30", segundosEscucha: 60, identificaciones: 0, aciertos: 0 }
+  ]
+};
+assert.equal(logica.rachaEscucha(estadoRacha, "2026-12-30"), 1);
+assert.equal(logica.rachaEscucha(estadoRacha, "2026-12-31"), 1);
+assert.equal(logica.rachaEscucha(estadoRacha, "2027-01-02"), 0);
+assert.equal(logica.rachaEscucha({
+  estadisticas: [
+    { dia: "2026-12-29", segundosEscucha: 10 },
+    { dia: "2026-12-30", segundosEscucha: 10 }
+  ]
+}, "2026-12-30"), 2);
+assert.equal(logica.rachaEscucha(null, "2026-12-30"), 0);
+
+const cancionesBusqueda = [
+  { artista: "Ed Solo", titulo: "When I Was a Yout", momento: 1000, actualizadoEn: 1000, favorito: true, veces: 5, album: "Breakbeat Kaos", genero: "Breakbeat" },
+  { artista: "Colombo", titulo: "Your Dream Will Go", momento: 3000, actualizadoEn: 3000, favorito: false, veces: 2, genero: "Breakbeat" },
+  { artista: "Álvaro", titulo: "Canción del sur", momento: 2000, actualizadoEn: 2000, favorito: false, veces: 9 }
+];
+assert.equal(logica.buscarCanciones(cancionesBusqueda, "", "todos", "recientes")[0].artista, "Colombo");
+assert.equal(logica.buscarCanciones(cancionesBusqueda, "", "todos", "repetidas")[0].artista, "Álvaro");
+assert.equal(logica.buscarCanciones(cancionesBusqueda, "", "todos", "alfabetico")[0].artista, "Álvaro");
+assert.deepEqual(logica.buscarCanciones(cancionesBusqueda, "cancion", "todos", "recientes")
+  .map(cancion => cancion.artista), ["Álvaro"]);
+assert.deepEqual(logica.buscarCanciones(cancionesBusqueda, "kaos", "megusta", "recientes")
+  .map(cancion => cancion.titulo), ["When I Was a Yout"]);
+assert.equal(logica.buscarCanciones(cancionesBusqueda, "", "historial", "recientes").length, 2);
+assert.equal(logica.buscarCanciones(cancionesBusqueda, "nada de esto", "todos", "recientes").length, 0);
+assert.equal(logica.buscarCanciones(null, "", "todos", "recientes").length, 0);
+
+const inicioPrueba = logica.cancionesInicio(cancionesBusqueda, 2);
+assert.equal(inicioPrueba.total, 3);
+assert.equal(inicioPrueba.totalFavoritos, 1);
+assert.equal(inicioPrueba.totalHistorial, 2);
+assert.equal(inicioPrueba.favoritos[0].artista, "Ed Solo");
+assert.deepEqual(inicioPrueba.recientes.map(cancion => cancion.artista), ["Colombo", "Álvaro"]);
+assert.equal(logica.cancionesInicio([], 4).total, 0);
+
+for (const id of ["navegacionPrincipal", "vistaInicio", "inicioTitulo", "inicioFavoritosLista",
+  "inicioRecientesLista", "inicioVerFavoritos", "inicioVerRecientes", "accesoAudioResumen",
+  "accesoApagadoEstado", "accesoEstadisticasResumen", "vistaBiblioteca", "bibliotecaTitulo",
+  "vistaBuscar", "buscarTitulo", "buscarEntrada", "buscarResumen", "buscarLista",
+  "vistaCuenta", "perfilAvatar", "perfilRacha", "perfilEscucha", "perfilDias", "perfilMeGusta",
+  "perfilNombreFormulario", "perfilNombre", "perfilNombreGuardar", "perfilNombreError",
+  "perfilPreferenciasResumen", "invitadoRacha", "invitadoEscucha", "invitadoCanciones",
+  "invitadoMeGusta", "vistaAudio", "audioTitulo", "vistaApagado", "apagadoTitulo",
+  "vistaEstadisticas", "estadisticasTitulo", "vistaPrivacidad", "privacidadTitulo",
+  "miniReproductor", "miniIrInicio", "miniPlay", "miniIco", "miniEstado", "miniApagado",
+  "avisoGlobal"]) {
+  assert.ok(pagina.includes('id="' + id + '"'), "falta #" + id + " en la fase 2 web");
+}
+for (const vista of ["inicio", "biblioteca", "buscar", "cuenta", "audio", "apagado",
+  "estadisticas", "privacidad"]) {
+  assert.ok(pagina.includes('data-vista="' + vista + '"'), "falta la vista " + vista);
+}
+for (const enlace of ["inicio", "biblioteca", "buscar", "cuenta"]) {
+  assert.ok(pagina.includes('href="#' + enlace + '" data-navegacion="' + enlace + '"'),
+    "falta el enlace de navegación " + enlace);
+}
+assert.match(pagina, />Inicio</);
+assert.match(pagina, />Biblioteca</);
+assert.match(pagina, />Buscar</);
+assert.match(pagina, />Cuenta</);
+assert.ok(pagina.includes("La web no identifica canciones: eso lo hace la app."),
+  "Buscar no finge identificación en la web");
+assert.ok(pagina.includes('data-buscar-filtro="megusta"') &&
+  pagina.includes('data-buscar-orden="repetidas"'), "filtros y orden de Buscar");
+assert.ok((pagina.match(/data-volver/g) || []).length >= 4,
+  "vuelta clara en Audio, Apagado, Estadísticas y Privacidad");
+assert.ok(pagina.includes("Ecualizador y audio") && pagina.includes("Apagado automático"));
+assert.ok(pagina.includes("Favoritos") && pagina.includes("Recientes"));
+assert.ok(pagina.includes("Invitado local") && pagina.includes("Solo en este navegador"));
+assert.ok(guion.includes("function mostrarVista") && guion.includes("function irVista"));
+assert.ok(guion.includes('addEventListener("hashchange"'));
+assert.ok(guion.includes("ultimaVistaPrincipal"));
+assert.ok(guion.includes('peticion("/perfil", {') && guion.includes('metodo: "PATCH"'),
+  "el nombre visible se guarda con PATCH /perfil");
+assert.ok(guion.includes("function pintarInicio") && guion.includes("function pintarBuscar"));
+assert.ok(guion.includes("function crearFilaCancion"));
+assert.ok(guion.includes("logica.cancionesInicio(estado.canciones, 4)"),
+  "Inicio usa datos reales de la biblioteca");
+assert.ok(guion.includes("logica.buscarCanciones("));
+assert.ok(guion.includes("logica.rachaEscucha(estado)"));
+assert.ok(guion.includes("logica.inicialPerfil(perfil.nombre, perfil.correo)"));
+assert.ok(guion.includes('$("miniReproductor").classList.toggle("hidden", !miniVisible)'));
+assert.ok(pagina.includes('$("miniPlay").addEventListener("click", () => $("play").click())'),
+  "el mini reproductor usa el mismo reproductor");
+assert.ok(pagina.includes('$("miniEstado").textContent = txt'));
+assert.ok(pagina.includes("function pintarApagado"));
+assert.ok(estilosCuenta.includes(".navegacion-principal") &&
+  estilosCuenta.includes(".mini-reproductor") && estilosCuenta.includes(".perfil-avatar"));
+assert.match(estilosCuenta, /@media\(max-width:879px\)[\s\S]*?\.navegacion-principal\{[^}]*position:fixed/,
+  "barra inferior fija en móvil");
+assert.ok(estilosCuenta.includes("body.con-mini"), "hueco para el mini reproductor");
+assert.ok(estilosCuenta.includes("@media(max-width:380px)"), "sin truncados en pantallas estrechas");
 
 console.log("Cuenta web y gestión: pruebas locales en verde");

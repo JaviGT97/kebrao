@@ -1,6 +1,8 @@
 package com.kebrao.radio
 
+import android.content.ComponentName
 import android.content.Context
+import android.graphics.Color
 import androidx.appcompat.view.ContextThemeWrapper
 import android.content.Intent
 import android.os.Bundle
@@ -16,6 +18,12 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
@@ -77,6 +85,23 @@ class CuentaActivity : AppCompatActivity() {
     private var intentoAcceso = false
     private var intentoCambioContrasena = false
     private var intentoBorrarCuenta = false
+    private lateinit var avatarPerfil: TextView
+    private lateinit var nombrePerfil: TextView
+    private lateinit var correoPerfil: TextView
+    private lateinit var estadoPerfil: TextView
+    private lateinit var contenedorNombrePerfil: TextInputLayout
+    private lateinit var campoNombrePerfil: TextInputEditText
+    private lateinit var botonCrearCuentaPerfil: MaterialButton
+    private lateinit var resumenPerfil: TextView
+    private lateinit var preferenciasPerfil: TextView
+    private lateinit var sincronizacionPerfil: TextView
+    private var controladorFuturo: ListenableFuture<MediaController>? = null
+    private var controlador: MediaController? = null
+
+    private val oyenteReproductor = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = refrescarMini()
+        override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = refrescarMini()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -121,6 +146,37 @@ class CuentaActivity : AppCompatActivity() {
         campoContrasenaBorrar = findViewById(R.id.campoContrasenaBorrar)
         textoPrivacidad = findViewById(R.id.textoPrivacidad)
         botonPrivacidad = findViewById(R.id.botonPrivacidad)
+        avatarPerfil = findViewById(R.id.avatarPerfil)
+        nombrePerfil = findViewById(R.id.nombrePerfil)
+        correoPerfil = findViewById(R.id.correoPerfil)
+        estadoPerfil = findViewById(R.id.estadoPerfil)
+        contenedorNombrePerfil = findViewById(R.id.contenedorNombrePerfil)
+        campoNombrePerfil = findViewById(R.id.campoNombrePerfil)
+        botonCrearCuentaPerfil = findViewById(R.id.botonCrearCuentaPerfil)
+        resumenPerfil = findViewById(R.id.resumenPerfil)
+        preferenciasPerfil = findViewById(R.id.preferenciasPerfil)
+        sincronizacionPerfil = findViewById(R.id.sincronizacionPerfil)
+        findViewById<MaterialButton>(R.id.botonGuardarNombre).setOnClickListener {
+            guardarNombrePerfil()
+        }
+        campoNombrePerfil.setOnEditorActionListener { _, accion, _ ->
+            if (accion == EditorInfo.IME_ACTION_DONE) {
+                guardarNombrePerfil()
+                true
+            } else {
+                false
+            }
+        }
+        botonCrearCuentaPerfil.setOnClickListener {
+            creandoCuenta = true
+            intentoAcceso = false
+            aplicarModoAcceso()
+            desplazamiento.post {
+                desplazamiento.smoothScrollTo(0, seccionAcceso.top)
+                campoCorreo.requestFocus()
+            }
+        }
+        prepararNavegacionCuenta()
 
         findViewById<MaterialButton>(R.id.botonVolverCuenta).setOnClickListener { finish() }
         grupoModoAcceso.addOnButtonCheckedListener { _, identificador, marcado ->
@@ -198,6 +254,259 @@ class CuentaActivity : AppCompatActivity() {
         if (Cuenta.haySesion(this)) cargarPerfil()
     }
 
+    private fun prepararNavegacionCuenta() {
+        val barra = findViewById<View>(R.id.barraNavegacion)
+        val mini = findViewById<View>(R.id.miniReproductor)
+        if (desdeBienvenida) {
+            barra.visibility = View.GONE
+            mini.visibility = View.GONE
+            return
+        }
+        val destinoCuenta = findViewById<android.widget.LinearLayout>(R.id.navCuenta)
+        destinoCuenta.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = dp(16).toFloat()
+            setColor(Color.parseColor("#1A2408"))
+        }
+        destinoCuenta.isSelected = true
+        fun irASeccion(nombre: String) {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .putExtra("seccion", nombre)
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+            )
+            finish()
+        }
+        findViewById<View>(R.id.navInicio).setOnClickListener { irASeccion("inicio") }
+        findViewById<View>(R.id.navBiblioteca).setOnClickListener { irASeccion("biblioteca") }
+        findViewById<View>(R.id.navIdentificar).setOnClickListener { irASeccion("identificar") }
+        findViewById<View>(R.id.navCuenta).setOnClickListener { }
+        mini.setOnClickListener { irASeccion("inicio") }
+        findViewById<MaterialButton>(R.id.miniBoton).setOnClickListener {
+            val reproductor = controlador ?: return@setOnClickListener
+            if (reproductor.playWhenReady &&
+                reproductor.playbackState != Player.STATE_IDLE
+            ) {
+                reproductor.pause()
+            } else {
+                reproductor.prepare()
+                reproductor.play()
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (desdeBienvenida) return
+        val ficha = SessionToken(this, ComponentName(this, RadioService::class.java))
+        val futuro = MediaController.Builder(this, ficha).buildAsync()
+        controladorFuturo = futuro
+        futuro.addListener({
+            try {
+                controlador = futuro.get().also { it.addListener(oyenteReproductor) }
+                refrescarMini()
+            } catch (_: Exception) {
+            }
+        }, MoreExecutors.directExecutor())
+    }
+
+    override fun onStop() {
+        controlador?.removeListener(oyenteReproductor)
+        controladorFuturo?.let { MediaController.releaseFuture(it) }
+        controlador = null
+        controladorFuturo = null
+        super.onStop()
+    }
+
+    private fun refrescarMini() {
+        val reproductor = controlador ?: return
+        val quiereSonar = reproductor.playWhenReady &&
+            reproductor.playbackState != Player.STATE_IDLE
+        val etiqueta: String
+        val colorPunto: Int
+        when {
+            reproductor.playerError != null && reproductor.playWhenReady -> {
+                etiqueta = "RECONECTANDO"
+                colorPunto = Color.parseColor("#FBBF24")
+            }
+            quiereSonar && reproductor.playbackState == Player.STATE_BUFFERING -> {
+                etiqueta = "CONECTANDO"
+                colorPunto = Color.parseColor("#FBBF24")
+            }
+            !reproductor.playWhenReady &&
+                reproductor.playbackState != Player.STATE_IDLE -> {
+                etiqueta = "EN PAUSA"
+                colorPunto = Color.parseColor("#8C8B84")
+            }
+            reproductor.isPlaying -> {
+                etiqueta = "EN DIRECTO"
+                colorPunto = Color.parseColor("#C8FF2E")
+            }
+            else -> {
+                etiqueta = "EN ESPERA"
+                colorPunto = Color.parseColor("#8C8B84")
+            }
+        }
+        findViewById<TextView>(R.id.miniEstado).text = etiqueta
+        val titulo = reproductor.mediaMetadata.title?.toString().orEmpty()
+        findViewById<TextView>(R.id.miniTitulo).text =
+            if (titulo.isBlank() || titulo == "KEBRAO") "Breakbeat 24/7" else titulo
+        findViewById<View>(R.id.miniPunto).background.mutate().setTint(colorPunto)
+        findViewById<MaterialButton>(R.id.miniBoton).setIconResource(
+            if (quiereSonar) R.drawable.ic_pause_negro else R.drawable.ic_play_negro
+        )
+    }
+
+    private fun guardarNombrePerfil() {
+        if (operando) return
+        val nombre = campoNombrePerfil.text?.toString()?.trim() ?: ""
+        if (nombre.length > 60) {
+            mostrarErrorCampo(
+                contenedorNombrePerfil,
+                "El nombre es demasiado largo: máximo 60 caracteres."
+            )
+            return
+        }
+        mostrarErrorCampo(contenedorNombrePerfil, null)
+        ocultarTeclado()
+        if (Cuenta.haySesion(this)) {
+            operar(
+                accion = { Cuenta.actualizarNombre(this, nombre) },
+                exito = {
+                    refrescarPantalla()
+                    mostrarMensaje("Nombre guardado en tu cuenta.")
+                },
+                textoCarga = "Guardando tu nombre…"
+            )
+        } else {
+            Cuenta.guardarNombreLocal(this, nombre)
+            refrescarPantalla()
+            mostrarMensaje(
+                "Nombre guardado en este móvil. Con una cuenta se sincronizará " +
+                    "en tus dispositivos."
+            )
+        }
+    }
+
+    private fun refrescarPerfil() {
+        val modo = Cuenta.estado(this)
+        val usuario = Cuenta.usuarioActual(this)
+        val nombreGuardado = when (modo) {
+            ModoCuenta.CON_SESION -> usuario?.nombre?.trim() ?: ""
+            else -> Cuenta.nombreLocal(this)
+        }
+        val nombreMostrado = when {
+            nombreGuardado.isNotBlank() -> nombreGuardado
+            modo == ModoCuenta.CON_SESION ->
+                usuario?.correo?.substringBefore("@")?.ifBlank { "Tu cuenta" } ?: "Tu cuenta"
+            modo == ModoCuenta.INVITADO -> "Invitado"
+            else -> "Sin cuenta"
+        }
+        nombrePerfil.text = nombreMostrado
+        avatarPerfil.text = nombreMostrado.firstOrNull()?.uppercase() ?: "K"
+        correoPerfil.text = when (modo) {
+            ModoCuenta.CON_SESION -> usuario?.correo ?: ""
+            ModoCuenta.INVITADO -> "Perfil local, solo en este móvil"
+            ModoCuenta.SIN_SESION -> "Tu escucha se guarda solo en este móvil"
+        }
+        estadoPerfil.text = when (modo) {
+            ModoCuenta.CON_SESION -> "Sesión iniciada · sincronización activada"
+            ModoCuenta.INVITADO -> "Modo invitado"
+            ModoCuenta.SIN_SESION -> "Sin sesión"
+        }
+        if (!campoNombrePerfil.hasFocus() &&
+            campoNombrePerfil.text?.toString() != nombreGuardado
+        ) {
+            campoNombrePerfil.setText(nombreGuardado)
+        }
+        contenedorNombrePerfil.helperText = if (modo == ModoCuenta.CON_SESION) {
+            "Se guarda en tu cuenta."
+        } else {
+            "Solo se guarda en este móvil."
+        }
+        botonCrearCuentaPerfil.visibility =
+            if (modo == ModoCuenta.CON_SESION) View.GONE else View.VISIBLE
+
+        val datos = Estadisticas.leer(this)
+        var racha = 0
+        val calendarioRacha = java.util.Calendar.getInstance()
+        if ((datos.escuchaPorDia[Estadisticas.claveDia(calendarioRacha.timeInMillis)] ?: 0L) == 0L) {
+            calendarioRacha.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        while ((datos.escuchaPorDia[Estadisticas.claveDia(calendarioRacha.timeInMillis)] ?: 0L) > 0L) {
+            racha++
+            calendarioRacha.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        val minutosTotales = datos.escuchaTotalMs / 60_000
+        val textoEscucha = when {
+            datos.escuchaTotalMs == 0L -> "todavía sin escucha registrada"
+            minutosTotales < 60 -> "$minutosTotales min de escucha"
+            minutosTotales % 60L == 0L -> "${minutosTotales / 60} h de escucha"
+            else -> "${minutosTotales / 60} h ${minutosTotales % 60} min de escucha"
+        }
+        val temas = HistorialTemas.leer(this)
+        val totalMeGusta = temas.count { it.favorito }
+        resumenPerfil.text = buildString {
+            append("Racha: ")
+            append(if (racha == 1) "1 día" else "$racha días")
+            append(" · ")
+            append(textoEscucha)
+            append("\nBiblioteca: ")
+            append(if (temas.size == 1) "1 canción" else "${temas.size} canciones")
+            append(" · ")
+            append(if (totalMeGusta == 1) "1 en Me gusta" else "$totalMeGusta en Me gusta")
+            append(" · ")
+            append(
+                if (datos.identificacionesCorrectas == 1) "1 identificada"
+                else "${datos.identificacionesCorrectas} identificadas"
+            )
+        }
+
+        val preferenciasRadio = getSharedPreferences(RadioService.PREFS, Context.MODE_PRIVATE)
+        val nombreEq = when (preferenciasRadio.getInt(RadioService.KEY_EQ, RadioService.EQ_NATURAL)) {
+            RadioService.EQ_CLARITY -> "Nitidez"
+            RadioService.EQ_BASS -> "Graves"
+            RadioService.EQ_VOICE -> "Voz"
+            else -> "Natural"
+        }
+        val ganancia = preferenciasRadio.getInt(
+            RadioService.KEY_GAIN_DB, RadioService.DEFAULT_GAIN_DB
+        )
+        val automatico = preferenciasRadio.getBoolean(RadioService.PREF_AUTOMATICO, false)
+        val intervalo = preferenciasRadio.getInt(
+            RadioService.PREF_INTERVALO, RadioService.INTERVALO_POR_DEFECTO_MIN
+        )
+        preferenciasPerfil.text = "Preferencias: ecualizador $nombreEq · ganancia +$ganancia dB · " +
+            if (automatico) {
+                "identificación automática cada $intervalo min"
+            } else {
+                "identificación automática desactivada"
+            }
+
+        sincronizacionPerfil.text = when (modo) {
+            ModoCuenta.CON_SESION -> {
+                val ultima = Cuenta.ultimaSincronizacion(this)
+                val error = Cuenta.ultimoErrorSincronizacion(this)
+                when {
+                    error.isNotBlank() -> "Sincronización: última vez falló ($error). " +
+                        "Se reintentará más tarde."
+                    ultima in 1L..253_402_300_799_999L ->
+                        "Sincronización: al día · última el " +
+                            SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "ES"))
+                                .format(Date(ultima))
+                    else -> "Sincronización: todavía no se ha sincronizado."
+                }
+            }
+            ModoCuenta.INVITADO ->
+                "Sincronización: desactivada como invitado. Crea una cuenta cuando " +
+                    "quieras llevar tu biblioteca a otros dispositivos."
+            ModoCuenta.SIN_SESION ->
+                "Sincronización: desactivada. Inicia sesión o crea una cuenta para activarla."
+        }
+    }
+
     private fun aplicarModoAcceso() {
         grupoModoAcceso.check(
             if (creandoCuenta) R.id.botonModoCrearCuenta else R.id.botonModoIniciarSesion
@@ -265,6 +574,7 @@ class CuentaActivity : AppCompatActivity() {
             textoErrorSincronizacion.visibility =
                 if (error.isBlank()) View.GONE else View.VISIBLE
         }
+        refrescarPerfil()
     }
 
     private fun cargarPerfil() {
@@ -920,7 +1230,9 @@ class CuentaActivity : AppCompatActivity() {
             R.id.botonMostrarBorrarCuenta,
             R.id.botonBorrarCuenta,
             R.id.botonOlvidasteContrasena,
-            R.id.botonPrivacidad
+            R.id.botonPrivacidad,
+            R.id.botonGuardarNombre,
+            R.id.botonCrearCuentaPerfil
         ).forEach { identificador ->
             findViewById<MaterialButton>(identificador).isEnabled = activos
         }
@@ -931,7 +1243,8 @@ class CuentaActivity : AppCompatActivity() {
             campoContrasenaActual,
             campoContrasenaNueva,
             campoContrasenaNuevaRepetida,
-            campoContrasenaBorrar
+            campoContrasenaBorrar,
+            campoNombrePerfil
         ).forEach { campo -> campo.isEnabled = activos }
         listOf(
             contenedorCorreo,
@@ -940,7 +1253,8 @@ class CuentaActivity : AppCompatActivity() {
             contenedorContrasenaActual,
             contenedorContrasenaNueva,
             contenedorContrasenaNuevaRepetida,
-            contenedorContrasenaBorrar
+            contenedorContrasenaBorrar,
+            contenedorNombrePerfil
         ).forEach { contenedor -> contenedor.isEnabled = activos }
     }
 

@@ -41,6 +41,7 @@ object Cuenta {
     private const val CLAVE_ROL = "rol"
     private const val CLAVE_CADUCA_EN = "caduca_en"
     private const val CLAVE_INVITADO = "invitado"
+    private const val CLAVE_NOMBRE_LOCAL = "nombre_local"
     private const val CLAVE_ULTIMA_SINCRONIZACION = "ultima_sincronizacion"
     private const val CLAVE_ULTIMO_INTENTO = "ultimo_intento_sincronizacion"
     private const val CLAVE_ULTIMO_ERROR = "ultimo_error_sincronizacion"
@@ -90,6 +91,13 @@ object Cuenta {
         if (tokenActual(contexto) == null) {
             preferencias(contexto).edit().putBoolean(CLAVE_INVITADO, true).apply()
         }
+    }
+
+    fun nombreLocal(contexto: Context): String =
+        preferencias(contexto).getString(CLAVE_NOMBRE_LOCAL, "") ?: ""
+
+    fun guardarNombreLocal(contexto: Context, nombre: String) {
+        preferencias(contexto).edit().putString(CLAVE_NOMBRE_LOCAL, nombre.trim().take(60)).apply()
     }
 
     fun salirDeInvitado(contexto: Context) {
@@ -144,6 +152,35 @@ object Cuenta {
             },
             if (objeto.has("nombre")) objeto.optString("nombre")
             else preferencias.getString(CLAVE_NOMBRE, "") ?: "",
+            if (objeto.has("rol")) objeto.optString("rol")
+            else preferencias.getString(CLAVE_ROL, "") ?: ""
+        )
+        preferencias.edit()
+            .putString(CLAVE_CORREO, usuario.correo)
+            .putString(CLAVE_NOMBRE, usuario.nombre)
+            .putString(CLAVE_ROL, usuario.rol)
+            .apply()
+        return usuario
+    }
+
+    fun actualizarNombre(contexto: Context, nombre: String): UsuarioCuenta {
+        val nombreLimpio = nombre.trim()
+        if (nombreLimpio.length > 60) {
+            throw ExcepcionCuenta("El nombre es demasiado largo: máximo 60 caracteres.", 400)
+        }
+        val respuesta = try {
+            peticion(contexto, "PATCH", "/perfil", JSONObject().put("nombre", nombreLimpio), true)
+        } catch (excepcion: ExcepcionCuenta) {
+            if (excepcion.codigo == 401) limpiarSesion(contexto)
+            throw excepcion
+        }
+        val objeto = respuesta.optJSONObject("usuario") ?: respuesta
+        val preferencias = preferencias(contexto)
+        val usuario = UsuarioCuenta(
+            objeto.optString("correo").ifBlank {
+                preferencias.getString(CLAVE_CORREO, "") ?: ""
+            },
+            if (objeto.has("nombre")) objeto.optString("nombre") else nombreLimpio,
             if (objeto.has("rol")) objeto.optString("rol")
             else preferencias.getString(CLAVE_ROL, "") ?: ""
         )

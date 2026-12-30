@@ -379,6 +379,73 @@
         : "No hemos podido iniciar sesión. Inténtalo de nuevo en unos minutos.";
     }
 
+    function inicialPerfil(nombre, correo) {
+      const base = String(nombre || "").trim() || String(correo || "").trim();
+      const letra = base.match(/[\p{L}\p{N}]/u);
+      return letra ? letra[0].toLocaleUpperCase("es-ES") : "K";
+    }
+
+    function rachaEscucha(estadoCrudo, hoy) {
+      const dias = new Set(limpiarEstado(estadoCrudo).estadisticas
+        .filter(dia => dia.segundosEscucha > 0).map(dia => dia.dia));
+      let cursor;
+      if (typeof hoy === "string" && /^\d{4}-\d{2}-\d{2}$/.test(hoy)) {
+        cursor = new Date(hoy + "T12:00:00");
+      } else if (hoy instanceof Date && !Number.isNaN(hoy.getTime())) {
+        cursor = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate(), 12);
+      } else {
+        const ahora = new Date();
+        cursor = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 12);
+      }
+      const texto = fecha => fecha.getFullYear() + "-" +
+        String(fecha.getMonth() + 1).padStart(2, "0") + "-" +
+        String(fecha.getDate()).padStart(2, "0");
+      if (!dias.has(texto(cursor))) cursor.setDate(cursor.getDate() - 1);
+      let racha = 0;
+      while (dias.has(texto(cursor))) {
+        racha++;
+        cursor.setDate(cursor.getDate() - 1);
+      }
+      return racha;
+    }
+
+    function buscarCanciones(canciones, consulta, filtro, orden) {
+      const texto = normalizarClave(consulta);
+      const lista = (Array.isArray(canciones) ? canciones : [])
+        .map(limpiarCancion).filter(Boolean)
+        .filter(cancion => filtro === "megusta" ? cancion.favorito
+          : filtro === "historial" ? !cancion.favorito : true)
+        .filter(cancion => !texto || normalizarClave(
+          [cancion.artista, cancion.titulo, cancion.album, cancion.genero, cancion.sello]
+            .join(" ")).includes(texto));
+      if (orden === "repetidas") {
+        lista.sort((a, b) => b.veces - a.veces || b.momento - a.momento);
+      } else if (orden === "alfabetico") {
+        lista.sort((a, b) => a.artista.localeCompare(b.artista, "es") ||
+          a.titulo.localeCompare(b.titulo, "es"));
+      } else {
+        lista.sort((a, b) => b.momento - a.momento ||
+          a.artista.localeCompare(b.artista, "es"));
+      }
+      return lista;
+    }
+
+    function cancionesInicio(canciones, limite = 4) {
+      const limpias = (Array.isArray(canciones) ? canciones : [])
+        .map(limpiarCancion).filter(Boolean);
+      const recientes = [...limpias].sort((a, b) => b.momento - a.momento ||
+        a.artista.localeCompare(b.artista, "es"));
+      const favoritos = recientes.filter(cancion => cancion.favorito);
+      const tope = Math.max(0, Math.floor(numeroSeguro(limite, 4)));
+      return {
+        favoritos: favoritos.slice(0, tope),
+        recientes: recientes.slice(0, tope),
+        totalFavoritos: favoritos.length,
+        totalHistorial: limpias.filter(cancion => !cancion.favorito).length,
+        total: limpias.length
+      };
+    }
+
     function debeMostrarBienvenida(estadoAcceso) {
       const datos = estadoAcceso && typeof estadoAcceso === "object" ? estadoAcceso : {};
       return !datos.sesion && !datos.invitado && !datos.recuperacion && !datos.destino;
@@ -391,7 +458,8 @@
       textoEstadoEnvioRecuperacion, cambiosDuranteSincronizacion,
       hayCambiosSincronizacion, fechaTexto, correoValido, errorCorreo,
       errorContrasena, errorNombre, fortalezaContrasena, mensajeErrorAcceso,
-      debeMostrarBienvenida
+      debeMostrarBienvenida, inicialPerfil, rachaEscucha, buscarCanciones,
+      cancionesInicio
     };
   })();
 
@@ -414,6 +482,23 @@
   let estado = leerBiblioteca();
   let perfil = leerPerfil();
   let vistaMeGusta = false;
+  let buscarFiltro = "todos";
+  let buscarOrden = "recientes";
+  let vistaActual = "inicio";
+  let ultimaVistaPrincipal = "inicio";
+  let temporizadorAviso = 0;
+  const VISTAS_PRINCIPALES = ["inicio", "biblioteca", "buscar", "cuenta"];
+  const VISTAS = [...VISTAS_PRINCIPALES, "audio", "apagado", "estadisticas", "privacidad"];
+  const TITULOS_VISTA = {
+    inicio: "Kebrao · Breakbeat 24/7",
+    biblioteca: "Biblioteca · Kebrao",
+    buscar: "Buscar · Kebrao",
+    cuenta: "Cuenta · Kebrao",
+    audio: "Ecualizador y audio · Kebrao",
+    apagado: "Apagado automático · Kebrao",
+    estadisticas: "Estadísticas · Kebrao",
+    privacidad: "Privacidad · Kebrao"
+  };
   let sincronizacionEnEspera = false;
   let sincronizando = false;
   let temporizadorSincronizacion = 0;
@@ -492,6 +577,67 @@
     const elemento = $(identificadores[elegido] || "cuentaMensaje");
     elemento.textContent = texto || "";
     elemento.className = "cuenta-mensaje" + (tipo ? " " + tipo : "");
+    if (texto && elegido === "cuenta" && !bienvenidaVisible &&
+        !$("accesoDialogo").open && vistaActual !== "cuenta") {
+      mostrarAviso(texto);
+    }
+  }
+
+  function comportamientoDesplazamiento() {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  }
+
+  function mostrarAviso(texto) {
+    const aviso = $("avisoGlobal");
+    aviso.textContent = texto;
+    aviso.classList.remove("hidden");
+    clearTimeout(temporizadorAviso);
+    temporizadorAviso = setTimeout(() => aviso.classList.add("hidden"), 3600);
+  }
+
+  function vistaDesdeHash() {
+    const nombre = location.hash.replace(/^#/, "");
+    return VISTAS.includes(nombre) ? nombre : "inicio";
+  }
+
+  function mostrarVista(nombre, opciones = {}) {
+    const destino = VISTAS.includes(nombre) ? nombre : "inicio";
+    if (VISTAS_PRINCIPALES.includes(destino)) ultimaVistaPrincipal = destino;
+    vistaActual = destino;
+    document.querySelectorAll("[data-vista]").forEach(seccion => {
+      seccion.hidden = seccion.dataset.vista !== destino;
+    });
+    const principal = VISTAS_PRINCIPALES.includes(destino) ? destino : ultimaVistaPrincipal;
+    document.querySelectorAll("[data-navegacion]").forEach(enlace => {
+      if (enlace.dataset.navegacion === principal) {
+        enlace.setAttribute("aria-current", "page");
+      } else {
+        enlace.removeAttribute("aria-current");
+      }
+    });
+    const miniVisible = destino !== "inicio";
+    $("miniReproductor").classList.toggle("hidden", !miniVisible);
+    document.body.classList.toggle("con-mini", miniVisible);
+    document.title = TITULOS_VISTA[destino];
+    if (location.hash !== "#" + destino) {
+      try { history.replaceState(null, "", "#" + destino); } catch {}
+    }
+    if (destino === "inicio" || destino === "cuenta") pintarPreferencias();
+    if (destino === "inicio") dispatchEvent(new Event("resize"));
+    if (opciones.desplazar !== false) {
+      window.scrollTo({ top: 0, behavior: comportamientoDesplazamiento() });
+    }
+    if (opciones.enfocar) {
+      const titulo = [...document.querySelectorAll(
+        '[data-vista="' + destino + '"] [tabindex="-1"]')]
+        .find(elemento => !elemento.closest(".hidden"));
+      if (titulo) titulo.focus({ preventScroll: true });
+    }
+  }
+
+  function irVista(nombre) {
+    if (location.hash === "#" + nombre) mostrarVista(nombre, { enfocar: true });
+    else location.hash = nombre;
   }
 
   function marcarErrorCampo(identificadorEntrada, identificadorError, textoError) {
@@ -526,7 +672,7 @@
     ultimoEnfoqueAcceso = null;
     cerrarAcceso(false);
     ocultarBienvenida();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    mostrarVista("inicio");
     $("play").focus({ preventScroll: true });
   }
 
@@ -535,11 +681,7 @@
     ultimoEnfoqueAcceso = null;
     cerrarAcceso(false);
     ocultarBienvenida();
-    try { history.pushState(null, "", "#privacidad"); } catch { location.hash = "privacidad"; }
-    const titulo = document.querySelector("#privacidad .cuenta-titulo");
-    titulo.tabIndex = -1;
-    $("privacidad").scrollIntoView({ behavior: "smooth", block: "start" });
-    titulo.focus({ preventScroll: true });
+    mostrarVista("privacidad", { enfocar: true });
   }
 
   function manejarSesionCaducada(fallo) {
@@ -548,6 +690,7 @@
     pintarTodo();
     ultimoEnfoqueAcceso = null;
     cerrarAcceso(false);
+    mostrarVista("inicio", { desplazar: false });
     mostrarBienvenida();
     mensaje("Tu sesión ha caducado. Inicia sesión de nuevo o entra como invitado; " +
       "tu biblioteca sigue en este navegador.", "error", "bienvenida");
@@ -898,25 +1041,25 @@
       const textoBien = crear ? "Cuenta creada. Ya estás dentro." : "Sesión iniciada. Ya estás dentro.";
       if (resultado === "eleccion") {
         mensaje(textoBien + " Decide qué hacemos con la biblioteca de este navegador.", "bien", "cuenta");
-        $("cuenta").scrollIntoView({ behavior: "smooth", block: "start" });
+        mostrarVista("cuenta", { desplazar: false });
         $("cuentaPasarLocal").focus({ preventScroll: true });
       } else if (resultado === "sinSincronizar") {
         mensaje(textoBien + " La sincronización no ha podido completarse todavía; " +
           "puedes reintentarla desde Cuenta.", "error", "cuenta");
         if (origenAcceso === "bienvenida") {
-          window.scrollTo({ top: 0, behavior: "smooth" });
+          mostrarVista("inicio");
           $("play").focus({ preventScroll: true });
         } else {
-          $("cuenta").scrollIntoView({ behavior: "smooth", block: "start" });
+          mostrarVista("cuenta", { desplazar: false });
           $("cuentaSincronizar").focus({ preventScroll: true });
         }
       } else if (origenAcceso === "bienvenida") {
         mensaje(textoBien, "bien", "cuenta");
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        mostrarVista("inicio");
         $("play").focus({ preventScroll: true });
       } else {
         mensaje(textoBien, "bien", "cuenta");
-        $("cuenta").scrollIntoView({ behavior: "smooth", block: "start" });
+        mostrarVista("cuenta", { desplazar: false });
         $("cuentaSincronizar").focus({ preventScroll: true });
       }
     } catch (fallo) {
@@ -956,6 +1099,7 @@
     if (origen === "bienvenida" || origen === "acceso") {
       entrarAplicacion();
     } else {
+      mostrarVista("cuenta", { desplazar: false });
       $("cuentaInvitadoAcceder").focus({ preventScroll: true });
     }
   }
@@ -973,6 +1117,7 @@
     $("cuentaContrasenaBorrar").value = "";
     ocupados(false);
     pintarTodo();
+    mostrarVista("inicio", { desplazar: false });
     mostrarBienvenida();
     mensaje("Sesión cerrada. Tu biblioteca sigue guardada en este navegador.", "bien", "bienvenida");
   }
@@ -1055,6 +1200,7 @@
       } catch {}
       pintarTodo();
       mensaje("Cuenta borrada. Sigues como invitado y tu biblioteca continúa en este navegador.", "bien", "cuenta");
+      mostrarVista("cuenta", { desplazar: false });
       $("cuentaInvitadoAcceder").focus({ preventScroll: true });
     } catch (fallo) {
       if (!manejarSesionCaducada(fallo)) {
@@ -1166,6 +1312,7 @@
       try { localStorage.removeItem(CLAVE_INVITADO); } catch {}
       limpiarSesion();
       pintarTodo();
+      mostrarVista("inicio", { desplazar: false });
       mostrarBienvenida(false);
       abrirAcceso("iniciar", "bienvenida");
       mensaje("Contraseña cambiada. Inicia sesión con la nueva; las sesiones anteriores se han cerrado.",
@@ -1192,7 +1339,7 @@
     } catch {}
     ocultarBienvenida();
     $("recuperacionConfirmarPanel").classList.remove("hidden");
-    $("cuenta").scrollIntoView({ behavior: "smooth", block: "start" });
+    mostrarVista("cuenta", { desplazar: false });
     $("recuperacionContrasenaNueva").focus({ preventScroll: true });
   }
 
@@ -1215,6 +1362,19 @@
     return horas + " h" + (resto ? " " + resto + " min" : "");
   }
 
+  function pintarPreferencias() {
+    const ajustes = ajustesWebActuales();
+    const nombresModo = { natural: "Natural", clarity: "Nitidez", bass: "Graves", voice: "Voz" };
+    const volumen = Math.max(0, Math.min(100,
+      Math.round(Number(leerJson(localStorage, "kebrao_vol", 80)) || 0)));
+    const texto = "Sonido " + nombresModo[MODOS[ajustes.modo]] +
+      " · Amplificación +" + ajustes.ganancia + " dB · Volumen " + volumen + "%";
+    $("accesoAudioResumen").textContent = texto;
+    $("perfilPreferenciasResumen").textContent = texto + (haySesion()
+      ? " · Se sincroniza con tu cuenta."
+      : esInvitado() ? " · Solo en este navegador." : ".");
+  }
+
   function pintarCuenta() {
     const sesion = haySesion();
     const invitado = !sesion && esInvitado();
@@ -1230,7 +1390,20 @@
     if (!sesion) $("cuentaEleccion").classList.add("hidden");
     const administrador = sesion && logica.esAdministrador(perfil);
     $("enlaceGestion").classList.toggle("hidden", !administrador);
+    const resumen = logica.resumenEstadisticas(estado);
+    const racha = logica.rachaEscucha(estado);
+    const totalMeGusta = estado.canciones.filter(cancion => cancion.favorito).length;
+    $("invitadoRacha").textContent = String(racha);
+    $("invitadoEscucha").textContent = duracionTexto(resumen.segundos);
+    $("invitadoCanciones").textContent = String(estado.canciones.length);
+    $("invitadoMeGusta").textContent = String(totalMeGusta);
+    $("accesoEstadisticasResumen").textContent = resumen.segundos > 0
+      ? duracionTexto(resumen.segundos) + " de escucha · " + resumen.diasConEscucha +
+        (resumen.diasConEscucha === 1 ? " día" : " días")
+      : "Tu tiempo de escucha y tus temas";
+    pintarPreferencias();
     if (sesion) {
+      $("perfilAvatar").textContent = logica.inicialPerfil(perfil.nombre, perfil.correo);
       $("cuentaNombreVisible").textContent = perfil.nombre || "Tu cuenta KEBRAO";
       $("cuentaCorreoVisible").textContent = perfil.correo || "";
       $("cuentaRol").textContent = perfil.rol === "administrador" ? "Administrador" : "Usuario";
@@ -1238,6 +1411,46 @@
       $("cuentaUltimaSincronizacion").textContent = sincronizacionEnEspera
         ? "Sincronización en espera"
         : ultima ? "Sincronizado " + fechaTexto(ultima) : "Sin sincronizar todavía";
+      $("perfilRacha").textContent = String(racha);
+      $("perfilEscucha").textContent = duracionTexto(resumen.segundos);
+      $("perfilDias").textContent = String(resumen.diasConEscucha);
+      $("perfilMeGusta").textContent = String(totalMeGusta);
+      if (document.activeElement !== $("perfilNombre")) {
+        $("perfilNombre").value = perfil.nombre || "";
+      }
+    }
+  }
+
+  async function guardarNombrePerfil() {
+    if (!haySesion()) return;
+    const nombre = $("perfilNombre").value.trim();
+    const error = logica.errorNombre(nombre);
+    marcarErrorCampo("perfilNombre", "perfilNombreError", error);
+    if (error) {
+      mensaje("Revisa el nombre y vuelve a intentarlo.", "error", "cuenta");
+      $("perfilNombre").focus();
+      return;
+    }
+    ocupados(true, $("perfilNombreGuardar"));
+    mensaje("Guardando tu nombre…", "", "cuenta");
+    try {
+      const datos = await peticion("/perfil", {
+        metodo: "PATCH", autenticada: true, cuerpo: { nombre }
+      });
+      if (datos.usuario) {
+        perfil = datos.usuario;
+        guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
+      } else if (perfil) {
+        perfil.nombre = nombre;
+        guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
+      }
+      pintarTodo();
+      mensaje(nombre ? "Nombre guardado." : "Nombre quitado de tu cuenta.", "bien", "cuenta");
+    } catch (fallo) {
+      if (!manejarSesionCaducada(fallo)) mensaje(fallo.message, "error", "cuenta");
+    } finally {
+      ocupados(false);
+      if (haySesion()) $("perfilNombreGuardar").focus({ preventScroll: true });
     }
   }
 
@@ -1247,6 +1460,67 @@
       cancion.favorito === vistaMeGusta &&
       (!busqueda || logica.normalizarClave(cancion.artista + " " + cancion.titulo).includes(busqueda))
     );
+  }
+
+  function crearPortada(cancion) {
+    const portadaUrl = logica.portadaSegura(cancion.caratula);
+    if (!portadaUrl) return textoElemento("div", "cancion-portada", "K");
+    const imagen = document.createElement("img");
+    imagen.className = "cancion-portada";
+    imagen.src = portadaUrl;
+    imagen.alt = "";
+    imagen.loading = "lazy";
+    imagen.referrerPolicy = "no-referrer";
+    return imagen;
+  }
+
+  function crearBotonMeGusta(cancion) {
+    const corazon = textoElemento("button",
+      "cancion-accion" + (cancion.favorito ? " activa" : ""),
+      cancion.favorito ? "♥" : "♡");
+    corazon.type = "button";
+    corazon.title = cancion.favorito ? "Quitar de Me gusta" : "Añadir a Me gusta";
+    corazon.setAttribute("aria-label",
+      corazon.title + ": " + cancion.artista + " - " + cancion.titulo);
+    corazon.addEventListener("click", () => alternarMeGusta(cancion));
+    return corazon;
+  }
+
+  function crearFilaCancion(cancion) {
+    const fila = document.createElement("article");
+    fila.className = "cancion";
+    fila.append(crearPortada(cancion));
+    const centro = document.createElement("div");
+    centro.append(textoElemento("div", "cancion-titulo", cancion.titulo));
+    centro.append(textoElemento("div", "cancion-artista", cancion.artista));
+    const datos = [fechaTexto(cancion.momento), "×" + cancion.veces,
+      cancion.genero, cancion.album, cancion.sello, cancion.lanzamiento].filter(Boolean);
+    centro.append(textoElemento("div", "cancion-meta", datos.join(" · ")));
+    const enlaces = document.createElement("div");
+    enlaces.className = "cancion-enlaces";
+    const consulta = encodeURIComponent(cancion.artista + " " + cancion.titulo);
+    for (const [nombre, url] of [
+      ["YouTube Music", "https://music.youtube.com/search?q=" + consulta],
+      ["SoundCloud", "https://soundcloud.com/search?q=" + consulta]
+    ]) {
+      const enlace = textoElemento("a", "", nombre);
+      enlace.href = url;
+      enlace.target = "_blank";
+      enlace.rel = "noopener noreferrer";
+      enlaces.append(enlace);
+    }
+    centro.append(enlaces);
+    fila.append(centro);
+    const acciones = document.createElement("div");
+    acciones.className = "cancion-acciones";
+    const borrar = textoElemento("button", "cancion-accion", "×");
+    borrar.type = "button";
+    borrar.title = "Borrar canción";
+    borrar.setAttribute("aria-label", "Borrar " + cancion.artista + " - " + cancion.titulo);
+    borrar.addEventListener("click", () => borrarCancion(cancion));
+    acciones.append(crearBotonMeGusta(cancion), borrar);
+    fila.append(acciones);
+    return fila;
   }
 
   function pintarBiblioteca() {
@@ -1271,59 +1545,80 @@
       lista.append(vacia);
       return;
     }
-    for (const cancion of visibles) {
-      const fila = document.createElement("article");
-      fila.className = "cancion";
-      const portadaUrl = logica.portadaSegura(cancion.caratula);
-      if (portadaUrl) {
-        const imagen = document.createElement("img");
-        imagen.className = "cancion-portada";
-        imagen.src = portadaUrl;
-        imagen.alt = "";
-        imagen.loading = "lazy";
-        imagen.referrerPolicy = "no-referrer";
-        fila.append(imagen);
-      } else {
-        fila.append(textoElemento("div", "cancion-portada", "K"));
-      }
-      const centro = document.createElement("div");
-      centro.append(textoElemento("div", "cancion-titulo", cancion.titulo));
-      centro.append(textoElemento("div", "cancion-artista", cancion.artista));
-      const datos = [fechaTexto(cancion.momento), "×" + cancion.veces,
-        cancion.genero, cancion.album, cancion.sello, cancion.lanzamiento].filter(Boolean);
-      centro.append(textoElemento("div", "cancion-meta", datos.join(" · ")));
-      const enlaces = document.createElement("div");
-      enlaces.className = "cancion-enlaces";
-      const consulta = encodeURIComponent(cancion.artista + " " + cancion.titulo);
-      for (const [nombre, url] of [
-        ["YouTube Music", "https://music.youtube.com/search?q=" + consulta],
-        ["SoundCloud", "https://soundcloud.com/search?q=" + consulta]
-      ]) {
-        const enlace = textoElemento("a", "", nombre);
-        enlace.href = url;
-        enlace.target = "_blank";
-        enlace.rel = "noopener noreferrer";
-        enlaces.append(enlace);
-      }
-      centro.append(enlaces);
-      fila.append(centro);
-      const acciones = document.createElement("div");
-      acciones.className = "cancion-acciones";
-      const corazon = textoElemento("button", "cancion-accion" + (cancion.favorito ? " activa" : ""),
-        cancion.favorito ? "♥" : "♡");
-      corazon.type = "button";
-      corazon.title = cancion.favorito ? "Quitar de Me gusta" : "Añadir a Me gusta";
-      corazon.setAttribute("aria-label", corazon.title + ": " + cancion.artista + " - " + cancion.titulo);
-      corazon.addEventListener("click", () => alternarMeGusta(cancion));
-      const borrar = textoElemento("button", "cancion-accion", "×");
-      borrar.type = "button";
-      borrar.title = "Borrar canción";
-      borrar.setAttribute("aria-label", "Borrar " + cancion.artista + " - " + cancion.titulo);
-      borrar.addEventListener("click", () => borrarCancion(cancion));
-      acciones.append(corazon, borrar);
-      fila.append(acciones);
-      lista.append(fila);
+    for (const cancion of visibles) lista.append(crearFilaCancion(cancion));
+  }
+
+  function crearFilaInicio(cancion) {
+    const fila = document.createElement("article");
+    fila.className = "inicio-cancion";
+    fila.append(crearPortada(cancion));
+    const centro = document.createElement("div");
+    centro.append(textoElemento("div", "cancion-titulo", cancion.titulo));
+    centro.append(textoElemento("div", "cancion-artista", cancion.artista));
+    const datos = [fechaTexto(cancion.momento), "×" + cancion.veces].filter(Boolean);
+    centro.append(textoElemento("div", "cancion-meta", datos.join(" · ")));
+    fila.append(centro);
+    fila.append(crearBotonMeGusta(cancion));
+    return fila;
+  }
+
+  function pintarInicio() {
+    const inicio = logica.cancionesInicio(estado.canciones, 4);
+    $("inicioFavoritosResumen").textContent = inicio.totalFavoritos
+      ? inicio.totalFavoritos + (inicio.totalFavoritos === 1
+        ? " canción en Me gusta" : " canciones en Me gusta")
+      : "Aún no has guardado favoritos.";
+    $("inicioRecientesResumen").textContent = inicio.total
+      ? inicio.total + (inicio.total === 1
+        ? " canción en tu biblioteca" : " canciones en tu biblioteca")
+      : "Todavía no hay canciones en tu biblioteca.";
+    const listaFavoritos = $("inicioFavoritosLista");
+    listaFavoritos.replaceChildren();
+    if (!inicio.favoritos.length) {
+      listaFavoritos.append(textoElemento("div", "biblioteca-vacia",
+        "Toca el corazón de una canción de tu historial o de Buscar y aparecerá aquí."));
+    } else {
+      for (const cancion of inicio.favoritos) listaFavoritos.append(crearFilaInicio(cancion));
     }
+    const listaRecientes = $("inicioRecientesLista");
+    listaRecientes.replaceChildren();
+    if (!inicio.recientes.length) {
+      listaRecientes.append(textoElemento("div", "biblioteca-vacia", haySesion()
+        ? "Las canciones que identifiques en la app aparecerán aquí al sincronizar tu cuenta."
+        : "Inicia sesión para ver tu historial sincronizado. Como invitado, lo que guardes quedará solo en este navegador."));
+    } else {
+      for (const cancion of inicio.recientes) listaRecientes.append(crearFilaInicio(cancion));
+    }
+  }
+
+  function pintarBuscar() {
+    document.querySelectorAll("[data-buscar-filtro]").forEach(boton => {
+      boton.setAttribute("aria-pressed", String(boton.dataset.buscarFiltro === buscarFiltro));
+    });
+    document.querySelectorAll("[data-buscar-orden]").forEach(boton => {
+      boton.setAttribute("aria-pressed", String(boton.dataset.buscarOrden === buscarOrden));
+    });
+    const consulta = $("buscarEntrada").value.trim();
+    const resultados = logica.buscarCanciones(
+      estado.canciones, consulta, buscarFiltro, buscarOrden);
+    const nombreLista = buscarFiltro === "megusta" ? " en Me gusta"
+      : buscarFiltro === "historial" ? " en tu historial" : " en tu biblioteca";
+    $("buscarResumen").textContent = resultados.length +
+      (resultados.length === 1 ? " canción" : " canciones") + nombreLista +
+      (consulta ? " para «" + consulta + "»" : "");
+    const lista = $("buscarLista");
+    lista.replaceChildren();
+    if (!resultados.length) {
+      lista.append(textoElemento("div", "biblioteca-vacia", consulta
+        ? "Ninguna canción coincide con esa búsqueda. Prueba con otro artista o título."
+        : estado.canciones.length
+          ? "No hay canciones en esta lista todavía."
+          : haySesion()
+            ? "Tu biblioteca está vacía. Las canciones que identifiques en la app aparecerán aquí al sincronizar."
+            : "Tu biblioteca local está vacía. Inicia sesión para buscar en la de tu cuenta o sigue como invitado."));
+      return;
+    }
+    for (const cancion of resultados) lista.append(crearFilaCancion(cancion));
   }
 
   function pintarEstadisticas() {
@@ -1362,6 +1657,8 @@
     pintarCuenta();
     pintarBiblioteca();
     pintarEstadisticas();
+    pintarInicio();
+    pintarBuscar();
   }
 
   function alternarMeGusta(objetivo) {
@@ -1440,8 +1737,49 @@
   }
 
   function enlazarEventos() {
-    $("cuentaAcceso").addEventListener("click", () => {
-      $("cuenta").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("cuentaAcceso").addEventListener("click", () => irVista("cuenta"));
+    addEventListener("hashchange", () => {
+      if (bienvenidaVisible) mostrarVista(vistaDesdeHash(), { enfocar: false, desplazar: false });
+      else mostrarVista(vistaDesdeHash(), { enfocar: true });
+    });
+    document.querySelectorAll("[data-ir-vista]").forEach(boton => {
+      boton.addEventListener("click", () => irVista(boton.dataset.irVista));
+    });
+    document.querySelectorAll("[data-volver]").forEach(boton => {
+      boton.addEventListener("click", () => irVista(ultimaVistaPrincipal));
+    });
+    $("inicioVerFavoritos").addEventListener("click", () => {
+      vistaMeGusta = true;
+      pintarBiblioteca();
+      irVista("biblioteca");
+    });
+    $("inicioVerRecientes").addEventListener("click", () => {
+      vistaMeGusta = false;
+      pintarBiblioteca();
+      irVista("biblioteca");
+    });
+    $("buscarEntrada").addEventListener("input", pintarBuscar);
+    document.querySelectorAll("[data-buscar-filtro]").forEach(boton => {
+      boton.addEventListener("click", () => {
+        buscarFiltro = boton.dataset.buscarFiltro;
+        pintarBuscar();
+      });
+    });
+    document.querySelectorAll("[data-buscar-orden]").forEach(boton => {
+      boton.addEventListener("click", () => {
+        buscarOrden = boton.dataset.buscarOrden;
+        pintarBuscar();
+      });
+    });
+    $("perfilNombreFormulario").addEventListener("submit", evento => {
+      evento.preventDefault();
+      guardarNombrePerfil();
+    });
+    $("perfilNombre").addEventListener("input", () => {
+      if ($("perfilNombre").getAttribute("aria-invalid") === "true") {
+        marcarErrorCampo("perfilNombre", "perfilNombreError",
+          logica.errorNombre($("perfilNombre").value));
+      }
     });
     $("bienvenidaIniciar").addEventListener("click", evento => abrirAcceso("iniciar", "bienvenida", evento.currentTarget));
     $("bienvenidaCrear").addEventListener("click", evento => abrirAcceso("crear", "bienvenida", evento.currentTarget));
@@ -1524,7 +1862,7 @@
     $("cuentaSincronizar").addEventListener("click", async () => {
       if (sincronizacionEnEspera) {
         $("cuentaEleccion").classList.remove("hidden");
-        $("cuentaEleccion").scrollIntoView({ behavior: "smooth", block: "center" });
+        $("cuentaEleccion").scrollIntoView({ behavior: comportamientoDesplazamiento(), block: "center" });
         $("cuentaPasarLocal").focus({ preventScroll: true });
         return;
       }
@@ -1593,6 +1931,7 @@
         valor: String(evento.detail.ganancia), actualizadoEn: ahora
       };
       guardarBiblioteca();
+      pintarPreferencias();
       programarSincronizacion();
     });
   }
@@ -1601,6 +1940,7 @@
     enlazarEventos();
     pintarModoAcceso();
     pintarTodo();
+    mostrarVista(vistaDesdeHash(), { enfocar: false, desplazar: false });
     if (bienvenidaVisible) mostrarBienvenida();
     else ocultarBienvenida();
     detectarTokenRecuperacion();

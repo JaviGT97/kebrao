@@ -19,6 +19,7 @@ import android.view.View
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -57,6 +58,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var oyentes: TextView
     private lateinit var contadorAutomatico: TextView
     private var actividadVisible = false
+    private var seccionActual = "inicio"
+    private var ventanaActual: View? = null
+    private var aplicandoAutomatico = false
     private var reproducirPendiente = false
     private var claveSoundCloud: String? = null
     private var claveSoundCloudEn = 0L
@@ -72,6 +76,13 @@ class MainActivity : AppCompatActivity() {
         R.id.eqClarity to RadioService.EQ_CLARITY,
         R.id.eqBass to RadioService.EQ_BASS,
         R.id.eqVoice to RadioService.EQ_VOICE
+    )
+
+    private val intervaloChips = mapOf(
+        R.id.intervalo1 to 1,
+        R.id.intervalo2 to 2,
+        R.id.intervalo3 to 3,
+        R.id.intervalo5 to 5
     )
 
     private val sleepChips = mapOf(
@@ -201,23 +212,39 @@ class MainActivity : AppCompatActivity() {
         // Reproducir / detener
         playButton.setOnClickListener {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-            val c = controller ?: return@setOnClickListener
-            if (c.playWhenReady && c.playbackState != Player.STATE_IDLE) {
-                c.pause()
-            } else {
-                c.prepare()
-                c.play()
-            }
+            alternarReproduccion()
         }
+        findViewById<MaterialButton>(R.id.miniBoton).setOnClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            alternarReproduccion()
+        }
+        findViewById<View>(R.id.miniReproductor).setOnClickListener { mostrarSeccion("inicio") }
 
         findViewById<MaterialButton>(R.id.botonQueSuena).setOnClickListener { reconocerTema() }
-        findViewById<MaterialButton>(R.id.botonHistorial).setOnClickListener { mostrarHistorial() }
-        findViewById<MaterialButton>(R.id.botonModoCoche).setOnClickListener {
+        findViewById<View>(R.id.botonModoCoche).setOnClickListener {
             startActivity(Intent(this, ModoCocheActivity::class.java))
         }
-        findViewById<MaterialButton>(R.id.botonCuenta).setOnClickListener {
-            startActivity(Intent(this, CuentaActivity::class.java))
+        findViewById<View>(R.id.botonVerFavoritos).setOnClickListener {
+            mostrarSeccion("biblioteca", true)
         }
+        findViewById<View>(R.id.botonVerRecientes).setOnClickListener {
+            mostrarSeccion("biblioteca", false)
+        }
+        findViewById<View>(R.id.accesoEcualizador).setOnClickListener {
+            abrirVentana(findViewById(R.id.ventanaEcualizador))
+        }
+        findViewById<View>(R.id.accesoAudio).setOnClickListener {
+            abrirVentana(findViewById(R.id.ventanaAudio))
+        }
+        findViewById<View>(R.id.accesoApagado).setOnClickListener {
+            abrirVentana(findViewById(R.id.ventanaApagado))
+        }
+        findViewById<View>(R.id.accesoEstadisticas).setOnClickListener { mostrarEstadisticas() }
+        findViewById<View>(R.id.volverEcualizador).setOnClickListener { cerrarVentana() }
+        findViewById<View>(R.id.volverAudio).setOnClickListener { cerrarVentana() }
+        findViewById<View>(R.id.volverApagado).setOnClickListener { cerrarVentana() }
+        prepararNavegacion()
+        prepararIdentificacionAutomatica()
         findViewById<TextView>(R.id.infoTema).setOnClickListener {
             temaActual?.let { mostrarDetalleTema(it) }
         }
@@ -230,6 +257,8 @@ class MainActivity : AppCompatActivity() {
         limpiarRestosCompartir()
         mostrarVersion()
         refrescarUltimoTema()
+        refrescarTarjetasInicio()
+        actualizarResumenes()
         actualizarContadorAutomatico()
         Cuenta.sincronizarEnSegundoPlano(this) { exito ->
             if (exito) {
@@ -238,6 +267,9 @@ class MainActivity : AppCompatActivity() {
                         refrescarUltimoTema()
                         refrescarAjustesDesdePreferencias()
                         actualizarContadorAutomatico()
+                        refrescarTarjetasInicio()
+                        sincronizarAutomaticoUi()
+                        if (seccionActual == "biblioteca") mostrarHistorial()
                     }
                 }
             }
@@ -267,9 +299,15 @@ class MainActivity : AppCompatActivity() {
                     reproducirPendiente = true
                 }
             }
-            "biblioteca" -> ui.post { mostrarHistorial() }
+            "biblioteca" -> ui.post { mostrarSeccion("biblioteca") }
         }
         intent?.removeExtra("accion_atajo")
+        when (intent?.getStringExtra("seccion")) {
+            "inicio" -> ui.post { mostrarSeccion("inicio") }
+            "biblioteca" -> ui.post { mostrarSeccion("biblioteca") }
+            "identificar" -> ui.post { mostrarSeccion("identificar") }
+        }
+        intent?.removeExtra("seccion")
     }
 
     private val sondeoOyentes = object : Runnable {
@@ -328,6 +366,9 @@ class MainActivity : AppCompatActivity() {
         refrescarUltimoTema()
         refrescarAjustesDesdePreferencias()
         actualizarContadorAutomatico()
+        refrescarTarjetasInicio()
+        sincronizarAutomaticoUi()
+        actualizarResumenes()
     }
 
     override fun onPause() {
@@ -353,6 +394,286 @@ class MainActivity : AppCompatActivity() {
     private fun refrescarUltimoTema() {
         val ultimoTema = HistorialTemas.leer(this).firstOrNull()
         if (ultimoTema != null) mostrarTemaReconocido(ultimoTema) else limpiarTemaReconocido()
+        val textoUltimo = findViewById<TextView>(R.id.ultimoResultadoIdentificar)
+        textoUltimo.text = if (ultimoTema == null) {
+            "Todavía no has identificado ninguna canción."
+        } else {
+            "Último resultado: ${ultimoTema.artista} - ${ultimoTema.titulo} · " +
+                formatearMomento(ultimoTema.momento)
+        }
+    }
+
+    private fun alternarReproduccion() {
+        val c = controller ?: return
+        if (c.playWhenReady && c.playbackState != Player.STATE_IDLE) {
+            c.pause()
+        } else {
+            c.prepare()
+            c.play()
+        }
+    }
+
+    private fun prepararNavegacion() {
+        findViewById<View>(R.id.navInicio).setOnClickListener { mostrarSeccion("inicio") }
+        findViewById<View>(R.id.navBiblioteca).setOnClickListener { mostrarSeccion("biblioteca") }
+        findViewById<View>(R.id.navIdentificar).setOnClickListener { mostrarSeccion("identificar") }
+        findViewById<View>(R.id.navCuenta).setOnClickListener {
+            startActivity(Intent(this, CuentaActivity::class.java))
+        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    ventanaActual != null -> cerrarVentana()
+                    seccionActual != "inicio" -> mostrarSeccion("inicio")
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        })
+        pintarNavegacion()
+    }
+
+    private fun mostrarSeccion(nombre: String, vistaMeGusta: Boolean = false) {
+        seccionActual = nombre
+        findViewById<View>(R.id.seccionInicio).visibility =
+            if (nombre == "inicio") View.VISIBLE else View.GONE
+        findViewById<View>(R.id.seccionBiblioteca).visibility =
+            if (nombre == "biblioteca") View.VISIBLE else View.GONE
+        findViewById<View>(R.id.seccionIdentificar).visibility =
+            if (nombre == "identificar") View.VISIBLE else View.GONE
+        findViewById<View>(R.id.miniReproductor).visibility =
+            if (nombre == "inicio") View.GONE else View.VISIBLE
+        pintarNavegacion()
+        when (nombre) {
+            "inicio" -> {
+                refrescarTarjetasInicio()
+                actualizarResumenes()
+            }
+            "biblioteca" -> mostrarHistorial(vistaMeGusta)
+            "identificar" -> {
+                refrescarUltimoTema()
+                sincronizarAutomaticoUi()
+                actualizarContadorAutomatico()
+            }
+        }
+    }
+
+    private fun pintarNavegacion() {
+        val destinos = mapOf(
+            R.id.navInicio to "inicio",
+            R.id.navBiblioteca to "biblioteca",
+            R.id.navIdentificar to "identificar",
+            R.id.navCuenta to "cuenta"
+        )
+        val colorActivo = Color.parseColor("#C8FF2E")
+        val colorInactivo = Color.parseColor("#9A998F")
+        destinos.forEach { (identificador, nombre) ->
+            val destino = findViewById<android.widget.LinearLayout>(identificador)
+            val activo = nombre == seccionActual
+            destino.background = if (activo) fondoRedondeado("#1A2408", 16) else null
+            destino.isSelected = activo
+            for (indice in 0 until destino.childCount) {
+                (destino.getChildAt(indice) as? TextView)?.setTextColor(
+                    if (activo) colorActivo else colorInactivo
+                )
+            }
+        }
+    }
+
+    private fun abrirVentana(ventana: View) {
+        ventanaActual?.visibility = View.GONE
+        ventanaActual = ventana
+        ventana.visibility = View.VISIBLE
+        ventana.bringToFront()
+    }
+
+    private fun cerrarVentana() {
+        ventanaActual?.visibility = View.GONE
+        ventanaActual = null
+        actualizarResumenes()
+        updateSleepText()
+    }
+
+    private fun prepararIdentificacionAutomatica() {
+        val interruptor = findViewById<com.google.android.material.materialswitch.MaterialSwitch>(
+            R.id.interruptorAutomatico
+        )
+        interruptor.setOnCheckedChangeListener { _, marcado ->
+            if (aplicandoAutomatico) return@setOnCheckedChangeListener
+            prefs.edit().putBoolean(RadioService.PREF_AUTOMATICO, marcado).apply()
+            Cuenta.observarAjustes(this)
+            Cuenta.sincronizarEnSegundoPlano(this)
+            actualizarContadorAutomatico()
+            android.widget.Toast.makeText(
+                this,
+                if (marcado) "Identificación automática activada"
+                else "Identificación automática desactivada",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+        val grupoIntervalo = findViewById<ChipGroup>(R.id.grupoIntervalo)
+        grupoIntervalo.setOnCheckedStateChangeListener { grupo, _ ->
+            if (aplicandoAutomatico) return@setOnCheckedStateChangeListener
+            val minutos = intervaloChips[grupo.checkedChipId]
+                ?: RadioService.INTERVALO_POR_DEFECTO_MIN
+            if (minutos != prefs.getInt(
+                    RadioService.PREF_INTERVALO, RadioService.INTERVALO_POR_DEFECTO_MIN
+                )
+            ) {
+                prefs.edit().putInt(RadioService.PREF_INTERVALO, minutos).apply()
+                Cuenta.observarAjustes(this)
+                Cuenta.sincronizarEnSegundoPlano(this)
+                actualizarContadorAutomatico()
+                android.widget.Toast.makeText(
+                    this,
+                    "Identificación automática cada $minutos min",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        sincronizarAutomaticoUi()
+    }
+
+    private fun sincronizarAutomaticoUi() {
+        aplicandoAutomatico = true
+        try {
+            findViewById<com.google.android.material.materialswitch.MaterialSwitch>(
+                R.id.interruptorAutomatico
+            ).isChecked = prefs.getBoolean(RadioService.PREF_AUTOMATICO, false)
+            val intervalo = prefs.getInt(
+                RadioService.PREF_INTERVALO, RadioService.INTERVALO_POR_DEFECTO_MIN
+            )
+            val identificador = intervaloChips.entries.firstOrNull { it.value == intervalo }?.key
+                ?: R.id.intervalo3
+            val grupoIntervalo = findViewById<ChipGroup>(R.id.grupoIntervalo)
+            if (grupoIntervalo.checkedChipId != identificador) grupoIntervalo.check(identificador)
+        } finally {
+            aplicandoAutomatico = false
+        }
+    }
+
+    private fun nombreEcualizador(valor: Int): String = when (valor) {
+        RadioService.EQ_CLARITY -> "Nitidez"
+        RadioService.EQ_BASS -> "Graves"
+        RadioService.EQ_VOICE -> "Voz"
+        else -> "Natural"
+    }
+
+    private fun actualizarResumenes() {
+        findViewById<TextView>(R.id.resumenEcualizador).text =
+            nombreEcualizador(prefs.getInt(RadioService.KEY_EQ, RadioService.EQ_NATURAL))
+        findViewById<TextView>(R.id.resumenAudio).text =
+            "Ganancia +${prefs.getInt(RadioService.KEY_GAIN_DB, RadioService.DEFAULT_GAIN_DB)} dB"
+        val datos = Estadisticas.leer(this)
+        var racha = 0
+        val calendarioRacha = java.util.Calendar.getInstance()
+        if ((datos.escuchaPorDia[Estadisticas.claveDia(calendarioRacha.timeInMillis)] ?: 0L) == 0L) {
+            calendarioRacha.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        while ((datos.escuchaPorDia[Estadisticas.claveDia(calendarioRacha.timeInMillis)] ?: 0L) > 0L) {
+            racha++
+            calendarioRacha.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        val minutosTotales = datos.escuchaTotalMs / 60_000
+        val textoEscucha = when {
+            minutosTotales < 60 -> "$minutosTotales min de escucha"
+            minutosTotales % 60L == 0L -> "${minutosTotales / 60} h de escucha"
+            else -> "${minutosTotales / 60} h ${minutosTotales % 60} min de escucha"
+        }
+        findViewById<TextView>(R.id.resumenEstadisticas).text = when {
+            datos.escuchaTotalMs == 0L -> "Tu escucha y tus canciones"
+            racha > 0 -> "Racha de ${if (racha == 1) "1 día" else "$racha días"} · $textoEscucha"
+            else -> textoEscucha
+        }
+    }
+
+    private fun refrescarTarjetasInicio() {
+        val temas = HistorialTemas.leer(this)
+        val favoritos = temas.filter { it.favorito }.sortedByDescending { it.momento }.take(3)
+        val recientes = temas.filter { !it.favorito }.sortedByDescending { it.momento }.take(3)
+        rellenarTarjetaInicio(
+            findViewById(R.id.listaFavoritos), favoritos,
+            "Todavía no tienes favoritos. Toca el corazón de una canción de tu biblioteca para guardarla aquí.",
+            true
+        )
+        rellenarTarjetaInicio(
+            findViewById(R.id.listaRecientes), recientes,
+            "Todavía no hay canciones recientes. Identifica la que está sonando y aparecerá aquí.",
+            false
+        )
+    }
+
+    private fun rellenarTarjetaInicio(
+        lista: android.widget.LinearLayout,
+        temas: List<TemaReconocido>,
+        textoVacio: String,
+        esFavoritos: Boolean
+    ) {
+        val densidad = resources.displayMetrics.density
+        fun dp(valor: Int): Int = (valor * densidad).toInt()
+        lista.removeAllViews()
+        if (temas.isEmpty()) {
+            lista.addView(TextView(this).apply {
+                text = textoVacio
+                textSize = 13f
+                setTextColor(Color.parseColor("#9A998F"))
+                setPadding(0, dp(4), 0, dp(4))
+            })
+            return
+        }
+        temas.forEach { tema ->
+            val columna = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                )
+                addView(TextView(this@MainActivity).apply {
+                    text = tema.titulo.ifEmpty { tema.artista }
+                    textSize = 15f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(Color.parseColor("#F4F1E8"))
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = tema.artista +
+                        if (tema.veces > 1) "  ·  \u00d7${tema.veces}" else ""
+                    textSize = 13f
+                    setTextColor(Color.parseColor("#9A998F"))
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+            }
+            lista.addView(android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minimumHeight = dp(52)
+                setPadding(0, dp(6), 0, dp(6))
+                isClickable = true
+                isFocusable = true
+                addView(TextView(this@MainActivity).apply {
+                    text = if (esFavoritos) "\u2665" else "\u266b"
+                    textSize = 18f
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(
+                        if (esFavoritos) Color.parseColor("#E0245E")
+                        else Color.parseColor("#C8FF2E")
+                    )
+                    layoutParams = android.widget.LinearLayout.LayoutParams(dp(36), dp(44))
+                })
+                addView(columna)
+                addView(TextView(this@MainActivity).apply {
+                    text = "›"
+                    textSize = 20f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(Color.parseColor("#C8FF2E"))
+                    setPadding(dp(8), 0, 0, 0)
+                })
+                setOnClickListener { mostrarSeccion("biblioteca", esFavoritos) }
+            })
+        }
     }
 
     private fun refrescarAjustesDesdePreferencias() {
@@ -465,6 +786,8 @@ class MainActivity : AppCompatActivity() {
                             it.artista == tema.artista && it.titulo == tema.titulo
                         } ?: tema
                         mostrarTemaReconocido(guardado)
+                        refrescarUltimoTema()
+                        refrescarTarjetasInicio()
                         val argumentos = Bundle().apply {
                             putString(RadioService.KEY_ARTISTA, guardado.artista)
                             putString(RadioService.KEY_TITULO, guardado.titulo)
@@ -598,7 +921,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun mostrarHistorial() {
+    private fun mostrarHistorial(vistaMeGustaInicial: Boolean = false) {
         val densidad = resources.displayMetrics.density
         fun dp(valor: Int): Int = (valor * densidad).toInt()
         val colorTexto = Color.parseColor("#F4F1E8")
@@ -608,7 +931,7 @@ class MainActivity : AppCompatActivity() {
         val colorSuperficie = Color.parseColor("#161616")
         val colorBorde = Color.parseColor("#2B2B2B")
         var textoBusqueda = ""
-        var vistaMeGusta = false
+        var vistaMeGusta = vistaMeGustaInicial
         var actualizarCabecera: () -> Unit = {}
 
         fun estadosColor(activo: Int, inactivo: Int) = android.content.res.ColorStateList(
@@ -704,6 +1027,7 @@ class MainActivity : AppCompatActivity() {
                 temas = filtrados.sortedByDescending { it.momento }
                 notifyDataSetChanged()
                 actualizarCabecera()
+                refrescarTarjetasInicio()
             }
 
             fun visibles(): List<TemaReconocido> = temas
@@ -841,7 +1165,7 @@ class MainActivity : AppCompatActivity() {
 
         val tituloHistorial = TextView(this).apply {
             text = "Biblioteca"
-            textSize = 22f
+            textSize = 28f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(colorTexto)
         }
@@ -903,7 +1227,7 @@ class MainActivity : AppCompatActivity() {
         val botonVistaMeGusta = botonSegmentado("Me gusta").apply { id = View.generateViewId() }
         grupoVistas.addView(botonVistaHistorial)
         grupoVistas.addView(botonVistaMeGusta)
-        grupoVistas.check(botonVistaHistorial.id)
+        grupoVistas.check(if (vistaMeGusta) botonVistaMeGusta.id else botonVistaHistorial.id)
         grupoVistas.addOnButtonCheckedListener { _, idMarcado, marcado ->
             if (marcado) {
                 vistaMeGusta = idMarcado == botonVistaMeGusta.id
@@ -959,95 +1283,8 @@ class MainActivity : AppCompatActivity() {
             addView(vacio)
         }
 
-        val etiquetaAutomatico = TextView(this).apply {
-            text = "Identificación automática"
-            textSize = 15f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(colorTexto)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-            )
-        }
-        val interruptorAutomatico = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
-            isChecked = prefs.getBoolean(RadioService.PREF_AUTOMATICO, false)
-            setOnCheckedChangeListener { _, marcado ->
-                prefs.edit().putBoolean(RadioService.PREF_AUTOMATICO, marcado).apply()
-                Cuenta.observarAjustes(this@MainActivity)
-                Cuenta.sincronizarEnSegundoPlano(this@MainActivity)
-                actualizarContadorAutomatico()
-                android.widget.Toast.makeText(
-                    this@MainActivity,
-                    if (marcado) "Identificación automática activada"
-                    else "Identificación automática desactivada",
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-        val filaAutomatico = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            addView(etiquetaAutomatico)
-            addView(interruptorAutomatico)
-        }
-        val etiquetaIntervalo = TextView(this).apply {
-            text = "Identificar cada"
-            textSize = 13f
-            setTextColor(colorApagado)
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(4); bottomMargin = dp(6) }
-        }
-        val grupoIntervalo = grupoSegmentado()
-        val intervaloGuardado = prefs.getInt(RadioService.PREF_INTERVALO, RadioService.INTERVALO_POR_DEFECTO_MIN)
-        listOf(1, 2, 3, 5).forEach { minutos ->
-            val boton = botonSegmentado("$minutos min").apply {
-                id = View.generateViewId()
-                tag = minutos
-            }
-            grupoIntervalo.addView(boton)
-            if (minutos == intervaloGuardado) grupoIntervalo.check(boton.id)
-        }
-        if (grupoIntervalo.checkedButtonId == View.NO_ID) {
-            grupoIntervalo.check(grupoIntervalo.getChildAt(2).id)
-        }
-        grupoIntervalo.addOnButtonCheckedListener { grupo, idMarcado, marcado ->
-            if (marcado) {
-                val minutos = grupo.findViewById<MaterialButton>(idMarcado)?.tag as? Int
-                    ?: RadioService.INTERVALO_POR_DEFECTO_MIN
-                if (minutos != prefs.getInt(RadioService.PREF_INTERVALO, RadioService.INTERVALO_POR_DEFECTO_MIN)) {
-                    prefs.edit().putInt(RadioService.PREF_INTERVALO, minutos).apply()
-                    Cuenta.observarAjustes(this@MainActivity)
-                    Cuenta.sincronizarEnSegundoPlano(this@MainActivity)
-                    actualizarContadorAutomatico()
-                    android.widget.Toast.makeText(
-                        this@MainActivity,
-                        "Identificación automática cada $minutos min",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }
-        val contenidoAutomatico = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(dp(16), dp(10), dp(16), dp(12))
-            addView(filaAutomatico)
-            addView(etiquetaIntervalo)
-            addView(grupoIntervalo)
-        }
-        val tarjetaAutomatico = tarjeta(16, colorSuperficie).apply {
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
-            addView(contenidoAutomatico)
-        }
-
         val botonBorrarLista = botonContorno("Borrar historial", Color.parseColor("#FF5C8A"), "#4A1F2C", 44).apply {
             layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(44), 1f)
-                .apply { marginEnd = dp(10) }
             setOnClickListener {
                 val (totalHistorial, totalMeGusta, _) = adaptador.totales()
                 when {
@@ -1082,22 +1319,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        val botonCerrar = MaterialButton(this).apply {
-            text = "Cerrar"
-            isSingleLine = true
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = dp(44)
-            minimumHeight = dp(44)
-            insetTop = 0
-            insetBottom = 0
-            textSize = 13f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(colorFondo)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(colorAcento)
-            cornerRadius = dp(12)
-            layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(44), 1f)
-        }
         val filaPie = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -1106,7 +1327,6 @@ class MainActivity : AppCompatActivity() {
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(12) }
             addView(botonBorrarLista)
-            addView(botonCerrar)
         }
 
         actualizarCabecera = {
@@ -1133,31 +1353,21 @@ class MainActivity : AppCompatActivity() {
 
         val contenido = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(12))
+            setPadding(dp(18), dp(18), dp(18), dp(12))
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
             addView(cabecera)
             addView(grupoVistas)
             addView(filaBuscador)
             addView(zonaLista)
-            addView(tarjetaAutomatico)
             addView(filaPie)
         }
-        val contenedor = tarjeta(24, Color.parseColor("#0E0E0E")).apply {
-            addView(contenido)
-        }
-
-        val dialogo = android.app.Dialog(this)
-        dialogo.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-        dialogo.setContentView(contenedor)
-        dialogo.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-        val anchoPantalla = resources.displayMetrics.widthPixels
-        val altoPantalla = resources.displayMetrics.heightPixels
-        dialogo.window?.setLayout((anchoPantalla * 0.97).toInt(), (altoPantalla * 0.96).toInt())
-        botonCerrar.setOnClickListener { dialogo.dismiss() }
-        dialogo.setOnDismissListener {
-            refrescarUltimoTema()
-        }
+        val contenedorBiblioteca = findViewById<android.widget.FrameLayout>(R.id.contenedorBiblioteca)
+        contenedorBiblioteca.removeAllViews()
+        contenedorBiblioteca.addView(contenido)
         adaptador.refrescar()
-        dialogo.show()
     }
 
     private fun mostrarEstadisticas() {
@@ -1410,7 +1620,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val botonCerrar = MaterialButton(this).apply {
-            text = "Cerrar"
+            text = "‹ Volver"
             isSingleLine = true
             minWidth = 0
             minimumWidth = 0
@@ -1519,6 +1729,7 @@ class MainActivity : AppCompatActivity() {
             putInt(RadioService.KEY_EQ, eq)
         }
         controller?.sendCustomCommand(SessionCommand(RadioService.CMD_SET_FX, Bundle.EMPTY), args)
+        actualizarResumenes()
     }
 
     private fun sendSleep(minutes: Int) {
@@ -1545,8 +1756,11 @@ class MainActivity : AppCompatActivity() {
             val m = left / 60_000
             val s = (left / 1000) % 60
             sleepRemaining.text = String.format("Apagado en %d:%02d", m, s)
+            findViewById<TextView>(R.id.resumenApagado).text =
+                String.format("Se detiene en %d:%02d", m, s)
         } else {
             sleepRemaining.text = ""
+            findViewById<TextView>(R.id.resumenApagado).text = "Desactivado"
             // El temporizador terminó (el servicio pone el fin a 0): desmarcar el chip.
             val confirmado = System.currentTimeMillis() - sleepArmedAtMs > 3000
             if ((end > 0 || confirmado) && sleepGroup.checkedChipId != R.id.sleepOff) sleepGroup.check(R.id.sleepOff)
@@ -1574,5 +1788,11 @@ class MainActivity : AppCompatActivity() {
 
         val title = c.mediaMetadata.title?.toString().orEmpty()
         nowPlaying.text = if (title.isBlank() || title == "KEBRAO") "Breakbeat 24/7" else title
+        findViewById<TextView>(R.id.miniEstado).text = label
+        findViewById<TextView>(R.id.miniTitulo).text = nowPlaying.text
+        findViewById<View>(R.id.miniPunto).background.mutate().setTint(dotColor)
+        findViewById<MaterialButton>(R.id.miniBoton).setIconResource(
+            if (wants) R.drawable.ic_pause_negro else R.drawable.ic_play_negro
+        )
     }
 }
