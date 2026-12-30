@@ -1,3 +1,8 @@
 name = "kebrao-stream"
 pages_build_output_dir = "."
 compatibility_date = "2026-12-16"
+
+[[d1_databases]]
+binding = "BASE_USUARIOS"
+database_name = "kebrao-usuarios"
+database_id = "9d6e5c2e-c99d-4bcf-83dc-80a83d927fdb"
