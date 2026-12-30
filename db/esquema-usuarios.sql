@@ -7,7 +7,11 @@ CREATE TABLE IF NOT EXISTS usuarios (
   nombre_visible TEXT NOT NULL DEFAULT '',
   rol TEXT NOT NULL DEFAULT 'usuario' CHECK (rol IN ('usuario', 'administrador')),
   creado_en TEXT NOT NULL,
-  ultimo_acceso_en TEXT
+  ultimo_acceso_en TEXT,
+  bloqueado INTEGER NOT NULL DEFAULT 0,
+  bloqueado_en TEXT,
+  motivo_bloqueo TEXT NOT NULL DEFAULT '',
+  debe_cambiar_contrasena INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS sesiones (
@@ -16,7 +20,9 @@ CREATE TABLE IF NOT EXISTS sesiones (
   huella_token TEXT NOT NULL UNIQUE,
   dispositivo TEXT NOT NULL DEFAULT '',
   creado_en TEXT NOT NULL,
-  caduca_en TEXT NOT NULL
+  caduca_en TEXT NOT NULL,
+  ip TEXT NOT NULL DEFAULT '',
+  ultimo_uso_en TEXT
 );
 
 CREATE INDEX IF NOT EXISTS sesiones_por_usuario ON sesiones(usuario);
@@ -89,3 +95,22 @@ CREATE TABLE IF NOT EXISTS recuperaciones (
 
 CREATE INDEX IF NOT EXISTS recuperaciones_por_usuario ON recuperaciones(usuario);
 CREATE INDEX IF NOT EXISTS recuperaciones_por_caducidad ON recuperaciones(caduca_en);
+
+CREATE TABLE IF NOT EXISTS actividad (
+  identificador TEXT PRIMARY KEY,
+  creado_en TEXT NOT NULL,
+  tipo TEXT NOT NULL,
+  resultado TEXT NOT NULL DEFAULT '',
+  actor TEXT NOT NULL DEFAULT '',
+  actor_correo TEXT NOT NULL DEFAULT '',
+  objetivo TEXT NOT NULL DEFAULT '',
+  objetivo_correo TEXT NOT NULL DEFAULT '',
+  ip TEXT NOT NULL DEFAULT '',
+  dispositivo TEXT NOT NULL DEFAULT '',
+  detalle TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX IF NOT EXISTS actividad_por_creado ON actividad(creado_en);
+CREATE INDEX IF NOT EXISTS actividad_por_tipo_creado ON actividad(tipo, creado_en);
+CREATE INDEX IF NOT EXISTS actividad_por_objetivo_creado ON actividad(objetivo, creado_en);
+CREATE INDEX IF NOT EXISTS actividad_por_actor_creado ON actividad(actor, creado_en);

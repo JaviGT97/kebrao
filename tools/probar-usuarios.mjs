@@ -28,7 +28,8 @@ const base = {
 async function llamar(ruta, metodo, datos, token, baseUsada = base, opciones = {}) {
   const cabeceras = {
     "Content-Type": "application/json", Origin: "https://javigt97.github.io",
-    "CF-Connecting-IP": opciones.ip || "203.0.113.10"
+    "CF-Connecting-IP": opciones.ip || "203.0.113.10",
+    "User-Agent": opciones.agente || "Agente de pruebas KEBRAO"
   };
   if (token) cabeceras.Authorization = "Bearer " + token;
   const respuesta = await onRequest({
@@ -350,11 +351,17 @@ const idVictima = r.datos.usuario.identificador;
 
 r = await llamar("/api/admin/usuarios", "GET", undefined, tokenAdmin);
 const clavesAdmin = r.datos.usuarios.flatMap(usuario => Object.keys(usuario));
-comprobar(r.estado === 200 && r.datos.usuarios.length === 2 &&
+comprobar(r.estado === 200 && r.datos.usuarios.length === 2 && r.datos.total === 2 &&
+  r.datos.pagina === 1 && r.datos.porPagina === 25 && r.datos.paginas === 1 &&
   r.datos.usuarios.every(usuario => usuario.identificador && usuario.correo && usuario.rol &&
-    "nombre" in usuario && "creadoEn" in usuario && "ultimoAccesoEn" in usuario) &&
-  !clavesAdmin.some(clave => /huella|token|sal|contrasena/i.test(clave)),
-  "lista admin con id, nombre, correo, rol y fechas, sin huellas ni tokens");
+    "nombre" in usuario && "creadoEn" in usuario && "ultimoAccesoEn" in usuario &&
+    usuario.bloqueado === false && usuario.bloqueadoEn === null && usuario.motivoBloqueo === "" &&
+    usuario.debeCambiarContrasena === false && typeof usuario.sesionesActivas === "number" &&
+    typeof usuario.canciones === "number" && typeof usuario.meGusta === "number" &&
+    "ultimaActividadEn" in usuario) &&
+  !clavesAdmin.some(clave => clave !== "debeCambiarContrasena" &&
+    /huella|token|sal|contrasena/i.test(clave)),
+  "lista admin sin parámetros con perfil ampliado y conteos, sin huellas ni tokens");
 
 r = await llamar("/api/admin/usuarios/" + idAdmin, "PATCH", { rol: "administrador" }, tokenVictima);
 comprobar(r.estado === 403, "usuario normal no puede cambiar roles");
@@ -534,5 +541,573 @@ r = await llamar("/api/registro", "POST",
   { correo: "limite-extra@ejemplo.es", contrasena: "contrasena-limite-larga" },
   undefined, base, { ip: "203.0.113.78" });
 comprobar(r.estado === 201, "el límite de registro es por IP, no global");
+
+const secretosActividad = ["contrasena-admin-larga", tokenAdmin];
+async function totalActividad(tipo, usuarioBuscado) {
+  let rutaActividad = "/api/admin/actividad?tipo=" + encodeURIComponent(tipo) + "&porPagina=1";
+  if (usuarioBuscado) rutaActividad += "&usuario=" + encodeURIComponent(usuarioBuscado);
+  const respuestaActividad = await llamar(rutaActividad, "GET", undefined, tokenAdmin);
+  comprobar(respuestaActividad.estado === 200, "actividad filtrada por " + tipo);
+  return respuestaActividad.datos.total;
+}
+
+r = await llamar("/api/admin/resumen", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.resumen.usuarios >= 12 &&
+  r.datos.resumen.administradores === 1 && r.datos.resumen.bloqueados === 0 &&
+  r.datos.resumen.altas7Dias >= 12 && r.datos.resumen.altas30Dias >= 12 &&
+  r.datos.resumen.accesos24Horas >= 1 && r.datos.resumen.accesos7Dias >= 1 &&
+  r.datos.resumen.fallos24Horas >= 1 && r.datos.resumen.sesionesActivas >= 1 &&
+  r.datos.resumen.eventos24Horas > 0,
+  "resumen admin con conteos de usuarios, accesos, fallos, sesiones y eventos");
+comprobar(Array.isArray(r.datos.serie) && r.datos.serie.length === 14 &&
+  r.datos.serie.every(entrada => /^\d{4}-\d{2}-\d{2}$/.test(entrada.dia) &&
+    typeof entrada.altas === "number" && typeof entrada.accesos === "number" &&
+    typeof entrada.fallos === "number") &&
+  r.datos.serie[13].dia >= new Date(Date.now() - diaMs).toISOString().slice(0, 10) &&
+  r.datos.serie[13].dia <= new Date().toISOString().slice(0, 10) &&
+  r.datos.serie.reduce((suma, entrada) => suma + entrada.altas, 0) >= 12,
+  "resumen admin con serie de 14 días hasta hoy");
+comprobar(Array.isArray(r.datos.eventosRecientes) && r.datos.eventosRecientes.length > 0 &&
+  r.datos.eventosRecientes.length <= 20 &&
+  r.datos.eventosRecientes.every(evento => evento.identificador && evento.creadoEn &&
+    evento.tipo && typeof evento.detalle === "object"),
+  "resumen admin con eventos recientes y detalle como objeto");
+
+const columnasUsuarios = Object.fromEntries(
+  bd.prepare("PRAGMA table_info(usuarios)").all().map(columna => [columna.name, columna]));
+const columnasSesiones = Object.fromEntries(
+  bd.prepare("PRAGMA table_info(sesiones)").all().map(columna => [columna.name, columna]));
+const indicesActividad = bd.prepare("PRAGMA index_list(actividad)").all().map(indice => indice.name);
+comprobar(columnasUsuarios.bloqueado.type === "INTEGER" &&
+  String(columnasUsuarios.bloqueado.dflt_value) === "0" &&
+  columnasUsuarios.bloqueado_en.type === "TEXT" &&
+  columnasUsuarios.motivo_bloqueo.type === "TEXT" &&
+  columnasUsuarios.debe_cambiar_contrasena.type === "INTEGER" &&
+  columnasSesiones.ip.type === "TEXT" && columnasSesiones.ultimo_uso_en.type === "TEXT" &&
+  ["actividad_por_creado", "actividad_por_tipo_creado",
+    "actividad_por_objetivo_creado", "actividad_por_actor_creado"]
+    .every(indice => indicesActividad.includes(indice)),
+  "esquema con columnas de bloqueo, sesión y tabla actividad indexada");
+
+r = await llamar("/api/admin/usuarios", "POST",
+  { correo: "temporal@ejemplo.es", nombre: "Temporal", rol: "usuario", modo: "correo" }, tokenAdmin);
+comprobar(r.estado === 400, "crear usuario admin con modo no válido rechazado");
+r = await llamar("/api/admin/usuarios", "POST",
+  { correo: "temporal@ejemplo.es", nombre: "Temporal", rol: "jefe", modo: "temporal" }, tokenAdmin);
+comprobar(r.estado === 400, "crear usuario admin con rol no válido rechazado");
+r = await llamar("/api/admin/usuarios", "POST",
+  { correo: "sin-arroba", nombre: "Temporal", rol: "usuario", modo: "temporal" }, tokenAdmin);
+comprobar(r.estado === 400, "crear usuario admin con correo no válido rechazado");
+r = await llamar("/api/admin/usuarios", "POST",
+  { correo: "admin@ejemplo.es", nombre: "Duplicado", rol: "usuario", modo: "temporal" }, tokenAdmin);
+comprobar(r.estado === 409, "crear usuario admin duplicado devuelve 409");
+
+r = await llamar("/api/admin/usuarios", "POST",
+  { correo: "temporal@ejemplo.es", nombre: "Temporal", rol: "usuario", modo: "temporal" },
+  tokenAdmin, base, { ip: "198.51.100.5", agente: "Panel de pruebas" });
+comprobar(r.estado === 201 && r.datos.usuario.correo === "temporal@ejemplo.es" &&
+  r.datos.usuario.debeCambiarContrasena === true && r.datos.usuario.bloqueado === false &&
+  /^[A-Za-z0-9]{4}(-[A-Za-z0-9]{4}){3}$/.test(r.datos.contrasenaTemporal) &&
+  /[A-Z]/.test(r.datos.contrasenaTemporal) && /[a-z]/.test(r.datos.contrasenaTemporal) &&
+  /[0-9]/.test(r.datos.contrasenaTemporal) &&
+  !("enlaceRecuperacion" in r.datos) && !("caducaEn" in r.datos),
+  "admin crea usuario con contraseña temporal fuerte, legible y debe cambiar");
+const idTemporal = r.datos.usuario.identificador;
+const contrasenaTemporalCreada = r.datos.contrasenaTemporal;
+secretosActividad.push(contrasenaTemporalCreada);
+
+r = await llamar("/api/acceso", "POST",
+  { correo: "temporal@ejemplo.es", contrasena: contrasenaTemporalCreada, dispositivo: "Móvil temporal" },
+  undefined, base, { ip: "198.51.100.6" });
+comprobar(r.estado === 200 && r.datos.usuario.debeCambiarContrasena === true,
+  "acceso con contraseña temporal entra pero debe cambiarla");
+const tokenTemporal = r.datos.sesion.token;
+secretosActividad.push(tokenTemporal);
+r = await llamar("/api/sincronizacion", "GET", undefined, tokenTemporal);
+comprobar(r.estado === 403 && r.datos.codigo === "cambio_contrasena_requerido",
+  "debe cambiar bloquea la sincronización con su código");
+r = await llamar("/api/perfil", "GET", undefined, tokenTemporal);
+comprobar(r.estado === 200 && r.datos.usuario.debeCambiarContrasena === true,
+  "debe cambiar permite ver el perfil");
+r = await llamar("/api/perfil", "PATCH", { nombre: "No Debe" }, tokenTemporal);
+comprobar(r.estado === 403 && r.datos.codigo === "cambio_contrasena_requerido",
+  "debe cambiar bloquea editar el nombre");
+r = await llamar("/api/cambiar-contrasena", "POST",
+  { actual: contrasenaTemporalCreada, nueva: "contrasena-temporal-cambiada" }, tokenTemporal);
+comprobar(r.estado === 200, "cambiar la temporal limpia el debe cambiar");
+secretosActividad.push("contrasena-temporal-cambiada");
+r = await llamar("/api/perfil", "GET", undefined, tokenTemporal);
+comprobar(r.estado === 200 && r.datos.usuario.debeCambiarContrasena === false,
+  "perfil ya sin debe cambiar tras cambiar la contraseña");
+r = await llamar("/api/sincronizacion", "GET", undefined, tokenTemporal);
+comprobar(r.estado === 200, "sincronización permitida tras cambiar la contraseña");
+
+r = await llamar("/api/admin/usuarios", "POST",
+  { correo: "enlace@ejemplo.es", nombre: "Enlace", rol: "usuario", modo: "enlace" }, tokenAdmin);
+const coincidenciaEnlaceAdmin = r.datos.enlaceRecuperacion &&
+  r.datos.enlaceRecuperacion.match(/^\/\?recuperacion=([a-f0-9]{64})$/);
+const diasEnlaceAdmin = (Date.parse(r.datos.caducaEn) - Date.now()) / diaMs;
+comprobar(r.estado === 201 && Boolean(coincidenciaEnlaceAdmin) &&
+  diasEnlaceAdmin > 6.9 && diasEnlaceAdmin < 7.1 &&
+  r.datos.usuario.debeCambiarContrasena === true && !("contrasenaTemporal" in r.datos),
+  "admin crea usuario con enlace de recuperación de 7 días y debe cambiar");
+const idEnlace = r.datos.usuario.identificador;
+secretosActividad.push(coincidenciaEnlaceAdmin[1]);
+r = await llamar("/api/recuperacion/confirmar", "POST",
+  { token: coincidenciaEnlaceAdmin[1], contrasenaNueva: "contrasena-enlace-cambiada" });
+comprobar(r.estado === 200, "enlace admin permite elegir contraseña");
+secretosActividad.push("contrasena-enlace-cambiada");
+r = await llamar("/api/acceso", "POST",
+  { correo: "enlace@ejemplo.es", contrasena: "contrasena-enlace-cambiada" });
+comprobar(r.estado === 200 && r.datos.usuario.debeCambiarContrasena === false,
+  "confirmar el enlace limpia el debe cambiar");
+const tokenEnlace = r.datos.sesion.token;
+secretosActividad.push(tokenEnlace);
+
+for (const [rutaSinPermiso, metodoSinPermiso, datosSinPermiso] of [
+  ["/api/admin/resumen", "GET", undefined],
+  ["/api/admin/usuarios", "POST", { correo: "x@ejemplo.es", modo: "temporal" }],
+  ["/api/admin/actividad", "GET", undefined],
+  ["/api/admin/usuarios/" + idAdmin, "GET", undefined],
+  ["/api/admin/usuarios/" + idAdmin + "/sesiones", "DELETE", undefined]
+]) {
+  r = await llamar(rutaSinPermiso, metodoSinPermiso, datosSinPermiso, tokenEnlace);
+  comprobar(r.estado === 403, "usuario normal sin acceso admin a " + metodoSinPermiso + " " + rutaSinPermiso);
+}
+
+r = await llamar("/api/admin/usuarios/" + idTemporal, "PATCH",
+  { nombre: "Temporal Editado", rol: "administrador" }, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.usuario.nombre === "Temporal Editado" &&
+  r.datos.usuario.rol === "administrador",
+  "admin edita nombre y rol en una misma combinación");
+r = await llamar("/api/admin/usuarios/" + idTemporal, "PATCH", { rol: "usuario" }, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.usuario.rol === "usuario", "admin devuelve el rol usuario");
+comprobar(await totalActividad("admin_cambiar_rol", "temporal@ejemplo.es") >= 2,
+  "cambios de rol registrados en actividad");
+comprobar(await totalActividad("admin_editar_usuario", "temporal@ejemplo.es") >= 1,
+  "edición admin de nombre registrada en actividad");
+
+r = await llamar("/api/admin/usuarios/" + idEnlace, "PATCH",
+  { restablecer: "temporal" }, tokenAdmin);
+comprobar(r.estado === 200 && typeof r.datos.contrasenaTemporal === "string" &&
+  r.datos.usuario.debeCambiarContrasena === true,
+  "admin restablece con contraseña temporal");
+const contrasenaTemporalRestablecida = r.datos.contrasenaTemporal;
+secretosActividad.push(contrasenaTemporalRestablecida);
+r = await llamar("/api/perfil", "GET", undefined, tokenEnlace);
+comprobar(r.estado === 401, "restablecer revoca las sesiones anteriores");
+r = await llamar("/api/acceso", "POST",
+  { correo: "enlace@ejemplo.es", contrasena: "contrasena-enlace-cambiada" });
+comprobar(r.estado === 401, "la contraseña anterior no sirve tras restablecer");
+r = await llamar("/api/acceso", "POST",
+  { correo: "enlace@ejemplo.es", contrasena: contrasenaTemporalRestablecida });
+comprobar(r.estado === 200 && r.datos.usuario.debeCambiarContrasena === true,
+  "acceso con la temporal restablecida debe cambiarla");
+const tokenEnlaceTemporal = r.datos.sesion.token;
+secretosActividad.push(tokenEnlaceTemporal);
+r = await llamar("/api/sincronizacion", "GET", undefined, tokenEnlaceTemporal);
+comprobar(r.estado === 403 && r.datos.codigo === "cambio_contrasena_requerido",
+  "temporal restablecida bloquea sincronización hasta cambiarla");
+r = await llamar("/api/cambiar-contrasena", "POST",
+  { actual: contrasenaTemporalRestablecida, nueva: "contrasena-enlace-final" }, tokenEnlaceTemporal);
+comprobar(r.estado === 200, "cambiar la temporal restablecida la limpia");
+secretosActividad.push("contrasena-enlace-final");
+
+r = await llamar("/api/admin/usuarios/" + idTemporal, "PATCH",
+  { restablecer: "enlace" }, tokenAdmin);
+const coincidenciaEnlaceRestablecido = r.datos.enlaceRecuperacion &&
+  r.datos.enlaceRecuperacion.match(/^\/\?recuperacion=([a-f0-9]{64})$/);
+comprobar(r.estado === 200 && Boolean(coincidenciaEnlaceRestablecido) &&
+  r.datos.usuario.debeCambiarContrasena === true && Boolean(r.datos.caducaEn),
+  "admin restablece con enlace de recuperación");
+secretosActividad.push(coincidenciaEnlaceRestablecido[1]);
+r = await llamar("/api/perfil", "GET", undefined, tokenTemporal);
+comprobar(r.estado === 401, "restablecer con enlace revoca las sesiones anteriores");
+r = await llamar("/api/recuperacion/confirmar", "POST",
+  { token: coincidenciaEnlaceRestablecido[1], contrasenaNueva: "contrasena-temporal-final" });
+comprobar(r.estado === 200, "enlace de restablecimiento permite elegir contraseña");
+secretosActividad.push("contrasena-temporal-final");
+r = await llamar("/api/acceso", "POST",
+  { correo: "temporal@ejemplo.es", contrasena: "contrasena-temporal-final", dispositivo: "Web temporal" },
+  undefined, base, { ip: "198.51.100.7" });
+comprobar(r.estado === 200 && r.datos.usuario.debeCambiarContrasena === false,
+  "acceso tras restablecer con enlace ya sin debe cambiar");
+const tokenTemporalFinal = r.datos.sesion.token;
+secretosActividad.push(tokenTemporalFinal);
+comprobar(await totalActividad("admin_restablecer_contrasena") >= 2,
+  "restablecimientos admin registrados en actividad");
+comprobar(await totalActividad("admin_crear_usuario") >= 2,
+  "creaciones admin registradas en actividad");
+
+r = await llamar("/api/admin/usuarios", "POST",
+  { correo: "pendiente@ejemplo.es", nombre: "Pendiente", rol: "usuario", modo: "temporal" },
+  tokenAdmin);
+comprobar(r.estado === 201 && r.datos.usuario.debeCambiarContrasena === true,
+  "usuario pendiente de cambiar contraseña para filtrar");
+const idPendiente = r.datos.usuario.identificador;
+secretosActividad.push(r.datos.contrasenaTemporal);
+
+r = await llamar("/api/admin/usuarios?busqueda=temporal", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.usuarios.some(usuario => usuario.correo === "temporal@ejemplo.es") &&
+  !r.datos.usuarios.some(usuario => usuario.correo === "enlace@ejemplo.es"),
+  "lista admin filtra por búsqueda en correo y nombre");
+r = await llamar("/api/admin/usuarios?rol=administrador", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.total === 1 &&
+  r.datos.usuarios[0].correo === "admin@ejemplo.es",
+  "lista admin filtra por rol administrador");
+r = await llamar("/api/admin/usuarios?estado=debe_cambiar", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 &&
+  r.datos.usuarios.some(usuario => usuario.identificador === idPendiente) &&
+  !r.datos.usuarios.some(usuario => usuario.identificador === idTemporal) &&
+  r.datos.usuarios.every(usuario => usuario.debeCambiarContrasena),
+  "lista admin filtra por debe cambiar");
+r = await llamar("/api/admin/usuarios?estado=activos&porPagina=100", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.total >= 15 &&
+  r.datos.usuarios.every(usuario => !usuario.bloqueado),
+  "lista admin filtra por activos");
+r = await llamar("/api/admin/usuarios?orden=correo&porPagina=100", "GET", undefined, tokenAdmin);
+const correosOrdenados = r.datos.usuarios.map(usuario => usuario.correo);
+comprobar(r.estado === 200 && correosOrdenados.every(
+  (correo, indice) => indice === 0 || correosOrdenados[indice - 1] <= correo),
+  "lista admin ordena por correo");
+r = await llamar("/api/admin/usuarios?orden=recientes&porPagina=100", "GET", undefined, tokenAdmin);
+const fechasRecientes = r.datos.usuarios.map(usuario => usuario.creadoEn);
+comprobar(r.estado === 200 && fechasRecientes.every(
+  (fecha, indice) => indice === 0 || fechasRecientes[indice - 1] >= fecha),
+  "lista admin ordena por recientes");
+r = await llamar("/api/admin/usuarios?orden=ultimo_acceso&porPagina=100", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.usuarios[0].ultimoAccesoEn !== null,
+  "lista admin ordena por último acceso con acceso primero");
+const primeraPaginaUsuarios = await llamar(
+  "/api/admin/usuarios?pagina=1&porPagina=2", "GET", undefined, tokenAdmin);
+const segundaPaginaUsuarios = await llamar(
+  "/api/admin/usuarios?pagina=2&porPagina=2", "GET", undefined, tokenAdmin);
+comprobar(primeraPaginaUsuarios.estado === 200 && primeraPaginaUsuarios.datos.usuarios.length === 2 &&
+  primeraPaginaUsuarios.datos.total >= 15 && primeraPaginaUsuarios.datos.paginas >= 8 &&
+  segundaPaginaUsuarios.datos.usuarios.length === 2 &&
+  segundaPaginaUsuarios.datos.usuarios[0].identificador !==
+    primeraPaginaUsuarios.datos.usuarios[0].identificador,
+  "lista admin pagina con total y páginas");
+r = await llamar("/api/admin/usuarios?porPagina=500", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.porPagina === 100,
+  "lista admin recorta porPagina a 100 como máximo");
+r = await llamar("/api/admin/usuarios?estado=inventado", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 400, "lista admin rechaza estado no válido");
+r = await llamar("/api/admin/usuarios?orden=inventado", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 400, "lista admin rechaza orden no válido");
+
+r = await llamar("/api/admin/usuarios/" + idTemporal, "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.usuario.correo === "temporal@ejemplo.es" &&
+  typeof r.datos.usuario.sesionesActivas === "number" &&
+  typeof r.datos.usuario.canciones === "number" && typeof r.datos.usuario.meGusta === "number" &&
+  r.datos.usuario.ultimaActividadEn !== null,
+  "detalle admin con usuario enriquecido");
+comprobar(Array.isArray(r.datos.sesiones) && r.datos.sesiones.length === 1 &&
+  r.datos.sesiones[0].dispositivo === "Web temporal" &&
+  r.datos.sesiones[0].ip === "198.51.100.7" &&
+  r.datos.sesiones[0].creadoEn && r.datos.sesiones[0].ultimoUsoEn &&
+  r.datos.sesiones[0].caducaEn && r.datos.sesiones[0].actual === false,
+  "detalle admin con sesiones, IP, dispositivo y último uso");
+comprobar(Array.isArray(r.datos.actividad) && r.datos.actividad.length <= 30 &&
+  r.datos.actividad.some(evento => evento.tipo === "admin_crear_usuario") &&
+  r.datos.actividad.some(evento => evento.tipo === "acceso_correcto"),
+  "detalle admin con actividad reciente del usuario");
+r = await llamar("/api/admin/usuarios/" + idAdmin, "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.sesiones.some(sesion => sesion.actual === true),
+  "detalle admin marca la sesión actual del administrador");
+r = await llamar("/api/admin/usuarios/" + "2".repeat(32), "GET", undefined, tokenAdmin);
+comprobar(r.estado === 404, "detalle admin de usuario inexistente devuelve 404");
+
+bd.prepare("UPDATE sesiones SET ultimo_uso_en = ? WHERE usuario = ?")
+  .run(new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), idTemporal);
+r = await llamar("/api/perfil", "GET", undefined, tokenTemporalFinal);
+const ultimoUsoActualizado = bd.prepare(
+  "SELECT MAX(ultimo_uso_en) AS ultimo FROM sesiones WHERE usuario = ?").get(idTemporal).ultimo;
+comprobar(r.estado === 200 && Date.parse(ultimoUsoActualizado) > Date.now() - 60000,
+  "usar la sesión actualiza ultimo_uso_en si pasaron más de 10 minutos");
+
+r = await llamar("/api/registro", "POST",
+  { correo: "bloqueo@ejemplo.es", contrasena: "contrasena-bloqueo-larga", nombre: "Bloqueo" },
+  undefined, base, { ip: "198.51.100.20" });
+comprobar(r.estado === 201, "registro del usuario que será bloqueado");
+const idBloqueo = r.datos.usuario.identificador;
+const tokenBloqueo = r.datos.sesion.token;
+secretosActividad.push("contrasena-bloqueo-larga", tokenBloqueo);
+r = await llamar("/api/recuperacion", "POST", { correo: "bloqueo@ejemplo.es" },
+  undefined, base, { ip: "198.51.100.30" });
+comprobar(r.estado === 200 &&
+  bd.prepare("SELECT COUNT(*) AS n FROM recuperaciones WHERE usuario = ?").get(idBloqueo).n === 1,
+  "usuario a bloquear con recuperación pendiente");
+r = await llamar("/api/admin/usuarios/" + idBloqueo, "PATCH",
+  { bloqueado: true, motivoBloqueo: "Prueba de bloqueo" }, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.usuario.bloqueado === true &&
+  r.datos.usuario.motivoBloqueo === "Prueba de bloqueo" && r.datos.usuario.bloqueadoEn !== null,
+  "admin bloquea con motivo y fecha");
+comprobar(bd.prepare("SELECT COUNT(*) AS n FROM sesiones WHERE usuario = ?").get(idBloqueo).n === 0 &&
+  bd.prepare("SELECT COUNT(*) AS n FROM recuperaciones WHERE usuario = ?").get(idBloqueo).n === 0,
+  "bloquear revoca sesiones y recuperaciones");
+r = await llamar("/api/perfil", "GET", undefined, tokenBloqueo);
+comprobar(r.estado === 401, "sesión revocada al bloquear ya no sirve");
+r = await llamar("/api/acceso", "POST",
+  { correo: "bloqueo@ejemplo.es", contrasena: "contrasena-bloqueo-larga" },
+  undefined, base, { ip: "198.51.100.21" });
+comprobar(r.estado === 403 && r.datos.codigo === "cuenta_bloqueada" &&
+  r.datos.error === "Esta cuenta está bloqueada. Contacta con el administrador de KEBRAO." &&
+  !("sesion" in r.datos) &&
+  bd.prepare("SELECT COUNT(*) AS n FROM sesiones WHERE usuario = ?").get(idBloqueo).n === 0,
+  "acceso correcto de bloqueado devuelve 403 cuenta_bloqueada sin crear sesión");
+r = await llamar("/api/acceso", "POST",
+  { correo: "bloqueo@ejemplo.es", contrasena: "incorrecta-larga" },
+  undefined, base, { ip: "198.51.100.21" });
+comprobar(r.estado === 401 && !("codigo" in r.datos),
+  "contraseña mala de bloqueado sigue siendo 401 genérico");
+r = await llamar("/api/admin/usuarios?estado=bloqueados", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 &&
+  r.datos.usuarios.some(usuario => usuario.identificador === idBloqueo) &&
+  r.datos.usuarios.every(usuario => usuario.bloqueado),
+  "lista admin filtra por bloqueados");
+comprobar(await totalActividad("acceso_bloqueado", "bloqueo@ejemplo.es") === 1,
+  "acceso bloqueado registrado en actividad");
+comprobar(await totalActividad("admin_bloquear", "bloqueo@ejemplo.es") === 1,
+  "bloqueo admin registrado en actividad");
+r = await llamar("/api/admin/usuarios/" + idBloqueo, "PATCH",
+  { bloqueado: false }, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.usuario.bloqueado === false &&
+  r.datos.usuario.motivoBloqueo === "" && r.datos.usuario.bloqueadoEn === null,
+  "admin desbloquea y limpia motivo y fecha");
+r = await llamar("/api/acceso", "POST",
+  { correo: "bloqueo@ejemplo.es", contrasena: "contrasena-bloqueo-larga", dispositivo: "Sesión bloqueo" },
+  undefined, base, { ip: "198.51.100.22" });
+comprobar(r.estado === 200, "acceso permitido tras desbloquear");
+const tokenBloqueo2 = r.datos.sesion.token;
+secretosActividad.push(tokenBloqueo2);
+bd.prepare("UPDATE usuarios SET bloqueado = 1 WHERE identificador = ?").run(idBloqueo);
+r = await llamar("/api/perfil", "GET", undefined, tokenBloqueo2);
+comprobar(r.estado === 403 && r.datos.codigo === "cuenta_bloqueada",
+  "sesión existente de bloqueado rechazada en perfil");
+r = await llamar("/api/sincronizacion", "GET", undefined, tokenBloqueo2);
+comprobar(r.estado === 403 && r.datos.codigo === "cuenta_bloqueada",
+  "sesión existente de bloqueado rechazada en sincronización");
+r = await llamar("/api/salir", "POST", {}, tokenBloqueo2);
+comprobar(r.estado === 200, "bloqueado con sesión sí puede salir");
+r = await llamar("/api/perfil", "GET", undefined, tokenBloqueo2);
+comprobar(r.estado === 401, "salir de bloqueado cierra su sesión");
+r = await llamar("/api/admin/usuarios/" + idBloqueo, "PATCH",
+  { bloqueado: false }, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.usuario.bloqueado === false,
+  "admin desbloquea tras la sesión bloqueada");
+comprobar(await totalActividad("admin_desbloquear", "bloqueo@ejemplo.es") >= 1,
+  "desbloqueo admin registrado en actividad");
+
+r = await llamar("/api/acceso", "POST",
+  { correo: "bloqueo@ejemplo.es", contrasena: "contrasena-bloqueo-larga", dispositivo: "Sesión A" });
+const tokenBloqueoA = r.datos.sesion.token;
+r = await llamar("/api/acceso", "POST",
+  { correo: "bloqueo@ejemplo.es", contrasena: "contrasena-bloqueo-larga", dispositivo: "Sesión B" });
+const tokenBloqueoB = r.datos.sesion.token;
+secretosActividad.push(tokenBloqueoA, tokenBloqueoB);
+r = await llamar("/api/admin/usuarios/" + idBloqueo, "GET", undefined, tokenAdmin);
+const sesionBloqueoA = r.datos.sesiones.find(sesion => sesion.dispositivo === "Sesión A");
+comprobar(r.estado === 200 && r.datos.sesiones.length === 2 && Boolean(sesionBloqueoA),
+  "detalle admin lista las dos sesiones activas");
+r = await llamar("/api/admin/usuarios/" + idBloqueo + "/sesiones/" + sesionBloqueoA.identificador,
+  "DELETE", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.revocadas === 1, "admin revoca una sesión concreta");
+r = await llamar("/api/perfil", "GET", undefined, tokenBloqueoA);
+comprobar(r.estado === 401, "sesión revocada por admin ya no sirve");
+r = await llamar("/api/perfil", "GET", undefined, tokenBloqueoB);
+comprobar(r.estado === 200, "la otra sesión sigue viva tras revocar una");
+r = await llamar("/api/admin/usuarios/" + idBloqueo + "/sesiones/" + "3".repeat(32),
+  "DELETE", undefined, tokenAdmin);
+comprobar(r.estado === 404, "revocar sesión inexistente devuelve 404");
+r = await llamar("/api/admin/usuarios/" + idBloqueo + "/sesiones", "DELETE", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.revocadas >= 1, "admin revoca todas las sesiones");
+r = await llamar("/api/perfil", "GET", undefined, tokenBloqueoB);
+comprobar(r.estado === 401, "todas las sesiones revocadas por admin dejan de servir");
+comprobar(await totalActividad("admin_revocar_sesiones", "bloqueo@ejemplo.es") >= 2,
+  "revocaciones admin registradas en actividad");
+
+r = await llamar("/api/admin/usuarios/" + idAdmin, "PATCH", { bloqueado: true }, tokenAdmin);
+comprobar(r.estado === 403, "administrador no puede bloquearse a sí mismo");
+r = await llamar("/api/admin/usuarios/" + idAdmin, "PATCH",
+  { restablecer: "temporal" }, tokenAdmin);
+comprobar(r.estado === 403, "administrador no puede restablecerse a sí mismo");
+r = await llamar("/api/admin/usuarios/" + idAdmin + "/sesiones", "DELETE", undefined, tokenAdmin);
+comprobar(r.estado === 403, "administrador no puede revocarse todas sus sesiones");
+r = await llamar("/api/admin/usuarios/" + idAdmin, "GET", undefined, tokenAdmin);
+const sesionAdminActual = r.datos.sesiones.find(sesion => sesion.actual);
+r = await llamar("/api/admin/usuarios/" + idAdmin + "/sesiones/" + sesionAdminActual.identificador,
+  "DELETE", undefined, tokenAdmin);
+comprobar(r.estado === 403, "administrador no puede revocarse su sesión actual");
+r = await llamar("/api/perfil", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.usuario.rol === "administrador" &&
+  r.datos.usuario.bloqueado === false,
+  "la propia cuenta admin queda intacta tras los intentos protegidos");
+
+const primeraPaginaActividad = await llamar(
+  "/api/admin/actividad?tipo=admin_crear_usuario&pagina=1&porPagina=1", "GET", undefined, tokenAdmin);
+const segundaPaginaActividad = await llamar(
+  "/api/admin/actividad?tipo=admin_crear_usuario&pagina=2&porPagina=1", "GET", undefined, tokenAdmin);
+comprobar(primeraPaginaActividad.estado === 200 &&
+  primeraPaginaActividad.datos.eventos.length === 1 &&
+  primeraPaginaActividad.datos.total >= 3 && primeraPaginaActividad.datos.paginas >= 3 &&
+  segundaPaginaActividad.datos.eventos.length === 1 &&
+  segundaPaginaActividad.datos.eventos[0].identificador !==
+    primeraPaginaActividad.datos.eventos[0].identificador &&
+  JSON.stringify(primeraPaginaActividad.datos.tipos) === JSON.stringify(_pruebas.TIPOS_ACTIVIDAD) &&
+  primeraPaginaActividad.datos.tipos.length === 20,
+  "actividad admin pagina, filtra por tipo y devuelve los tipos");
+const actividadBloqueoCorreo = await llamar(
+  "/api/admin/actividad?usuario=" + encodeURIComponent("bloqueo@ejemplo.es") + "&porPagina=100",
+  "GET", undefined, tokenAdmin);
+const actividadBloqueoId = await llamar(
+  "/api/admin/actividad?usuario=" + idBloqueo + "&porPagina=100", "GET", undefined, tokenAdmin);
+comprobar(actividadBloqueoCorreo.estado === 200 && actividadBloqueoCorreo.datos.total > 0 &&
+  actividadBloqueoCorreo.datos.total === actividadBloqueoId.datos.total &&
+  actividadBloqueoCorreo.datos.eventos.every(evento =>
+    evento.actorCorreo === "bloqueo@ejemplo.es" || evento.objetivoCorreo === "bloqueo@ejemplo.es"),
+  "actividad admin filtra por usuario con correo o identificador");
+r = await llamar("/api/admin/actividad?busqueda=" + encodeURIComponent("Prueba de bloqueo"),
+  "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 &&
+  r.datos.eventos.some(evento => evento.tipo === "admin_bloquear" &&
+    evento.detalle.motivo === "Prueba de bloqueo"),
+  "actividad admin busca también dentro del detalle");
+const hoyUtc = new Date().toISOString().slice(0, 10);
+const ayerUtc = new Date(Date.now() - diaMs).toISOString().slice(0, 10);
+r = await llamar("/api/admin/actividad?desde=" + ayerUtc + "&hasta=" + hoyUtc + "&porPagina=100",
+  "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.total > 0 &&
+  r.datos.eventos.every(evento => evento.creadoEn.slice(0, 10) >= ayerUtc &&
+    evento.creadoEn.slice(0, 10) <= hoyUtc),
+  "actividad admin filtra por rango de fechas");
+r = await llamar("/api/admin/actividad?desde=2999-01-01", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.total === 0 && r.datos.eventos.length === 0,
+  "actividad admin sin eventos en un rango futuro");
+r = await llamar("/api/admin/actividad?desde=basura", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 400, "actividad admin rechaza fecha no válida");
+r = await llamar("/api/admin/actividad?porPagina=500", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.porPagina === 100,
+  "actividad admin recorta porPagina a 100 como máximo");
+
+bd.prepare(
+  "INSERT INTO actividad (identificador, creado_en, tipo, resultado, actor, actor_correo, " +
+  "objetivo, objetivo_correo, ip, dispositivo, detalle) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+).run(
+  "actividad-vieja-prueba", new Date(Date.now() - 91 * diaMs).toISOString(),
+  "registro", "correcto", "", "viejo@ejemplo.es", "", "viejo@ejemplo.es", "", "", "{}"
+);
+r = await llamar("/api/acceso", "POST",
+  { correo: "temporal@ejemplo.es", contrasena: "incorrecta-larga" },
+  undefined, base, { ip: "198.51.100.23", agente: "Agente IP pruebas" });
+comprobar(r.estado === 401, "acceso fallido para probar IP y poda de actividad");
+comprobar(bd.prepare(
+  "SELECT COUNT(*) AS n FROM actividad WHERE identificador = 'actividad-vieja-prueba'").get().n === 0,
+  "escribir actividad poda los eventos de más de 90 días");
+r = await llamar("/api/admin/actividad?tipo=acceso_fallido&usuario=" +
+  encodeURIComponent("temporal@ejemplo.es") + "&porPagina=100", "GET", undefined, tokenAdmin);
+const eventoIp = r.datos.eventos.find(evento => evento.ip === "198.51.100.23");
+comprobar(r.estado === 200 && Boolean(eventoIp) &&
+  eventoIp.dispositivo === "Agente IP pruebas" && eventoIp.resultado === "fallido" &&
+  eventoIp.objetivoCorreo === "temporal@ejemplo.es",
+  "actividad guarda IP de conexión y dispositivo o agente recortados");
+
+r = await llamar("/api/registro", "POST",
+  { correo: "sincro@ejemplo.es", contrasena: "contrasena-sincro-larga", nombre: "Sincro" },
+  undefined, base, { ip: "198.51.100.40" });
+comprobar(r.estado === 201, "registro para probar actividad de sincronización");
+const tokenSincro = r.datos.sesion.token;
+secretosActividad.push("contrasena-sincro-larga", tokenSincro);
+r = await llamar("/api/sincronizacion", "GET", undefined, tokenSincro);
+comprobar(r.estado === 200, "primera sincronización del usuario nuevo");
+r = await llamar("/api/sincronizacion", "GET", undefined, tokenSincro);
+comprobar(r.estado === 200, "segunda sincronización seguida del usuario nuevo");
+r = await llamar("/api/admin/actividad?tipo=sincronizacion&usuario=" +
+  encodeURIComponent("sincro@ejemplo.es"), "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.total === 1 &&
+  r.datos.eventos[0].detalle.metodo === "GET" &&
+  typeof r.datos.eventos[0].detalle.canciones === "number" &&
+  typeof r.datos.eventos[0].detalle.borradas === "number" &&
+  typeof r.datos.eventos[0].detalle.estadisticas === "number" &&
+  typeof r.datos.eventos[0].detalle.ajustes === "number",
+  "sincronización se registra una vez por hora con conteos");
+const solicitudesAntes = await totalActividad("recuperacion_solicitada");
+r = await llamar("/api/recuperacion", "POST", { correo: "nadie-nuevo@ejemplo.es" },
+  undefined, base, { ip: "198.51.100.41" });
+comprobar(r.estado === 200 &&
+  await totalActividad("recuperacion_solicitada") === solicitudesAntes,
+  "recuperación de cuenta inexistente no deja actividad");
+r = await llamar("/api/recuperacion", "POST", { correo: "sincro@ejemplo.es" },
+  undefined, base, { ip: "198.51.100.42" });
+comprobar(r.estado === 200 &&
+  await totalActividad("recuperacion_solicitada") === solicitudesAntes + 1,
+  "recuperación de cuenta existente sí deja actividad sin revelar nada fuera");
+r = await llamar("/api/cuenta", "DELETE", { contrasena: "contrasena-sincro-larga" }, tokenSincro);
+comprobar(r.estado === 200, "borrado de la propia cuenta para probar su actividad");
+r = await llamar("/api/admin/actividad?usuario=" + encodeURIComponent("sincro@ejemplo.es") +
+  "&porPagina=100", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 &&
+  r.datos.eventos.some(evento => evento.tipo === "cuenta_borrada" &&
+    evento.objetivoCorreo === "sincro@ejemplo.es") &&
+  r.datos.eventos.some(evento => evento.tipo === "registro") &&
+  bd.prepare("SELECT COUNT(*) AS n FROM usuarios WHERE correo = 'sincro@ejemplo.es'").get().n === 0,
+  "actividad con correo sobrevive al borrado de la cuenta");
+r = await llamar("/api/admin/actividad?usuario=" + encodeURIComponent("victima@ejemplo.es") +
+  "&porPagina=100", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 &&
+  r.datos.eventos.some(evento => evento.tipo === "admin_borrar_usuario" &&
+    evento.objetivoCorreo === "victima@ejemplo.es" && evento.actorCorreo === "admin@ejemplo.es"),
+  "actividad del borrado admin sobrevive con actor y objetivo");
+
+r = await llamar("/api/acceso", "POST",
+  { correo: "enlace@ejemplo.es", contrasena: "contrasena-enlace-final" });
+comprobar(r.estado === 200, "acceso para probar cierre de todas las sesiones");
+const tokenEnlaceFinal = r.datos.sesion.token;
+secretosActividad.push(tokenEnlaceFinal);
+r = await llamar("/api/salir-todas", "POST", {}, tokenEnlaceFinal);
+comprobar(r.estado === 200, "cierre de todas las sesiones");
+r = await llamar("/api/perfil", "GET", undefined, tokenEnlaceFinal);
+comprobar(r.estado === 401, "salir de todas revoca la sesión actual");
+for (const tipoEvento of [
+  "registro", "acceso_correcto", "acceso_fallido", "cierre_sesion",
+  "cierre_todas_sesiones", "cambio_contrasena", "cambio_nombre",
+  "recuperacion_completada", "admin_borrar_usuario"
+]) {
+  comprobar(await totalActividad(tipoEvento) >= 1, "evento registrado: " + tipoEvento);
+}
+
+const textoActividad = JSON.stringify(bd.prepare("SELECT * FROM actividad").all());
+comprobar(secretosActividad.every(secreto => secreto && !textoActividad.includes(secreto)),
+  "ninguna contraseña, temporal, enlace ni token de sesión aparece en actividad");
+r = await llamar("/api/admin/actividad?porPagina=100", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 &&
+  secretosActividad.every(secreto => !JSON.stringify(r.datos).includes(secreto)),
+  "la respuesta de actividad tampoco contiene secretos");
+
+bd.exec("DROP TABLE actividad");
+bd.exec("ALTER TABLE usuarios DROP COLUMN bloqueado");
+bd.exec("ALTER TABLE usuarios DROP COLUMN bloqueado_en");
+bd.exec("ALTER TABLE usuarios DROP COLUMN motivo_bloqueo");
+bd.exec("ALTER TABLE usuarios DROP COLUMN debe_cambiar_contrasena");
+bd.exec("ALTER TABLE sesiones DROP COLUMN ip");
+bd.exec("ALTER TABLE sesiones DROP COLUMN ultimo_uso_en");
+const baseSinActividad = { prepare: preparar, batch: base.batch };
+r = await llamar("/api/perfil", "GET", undefined, tokenAdmin, baseSinActividad);
+comprobar(r.estado === 200 && r.datos.usuario.bloqueado === false &&
+  r.datos.usuario.bloqueadoEn === null && r.datos.usuario.motivoBloqueo === "" &&
+  r.datos.usuario.debeCambiarContrasena === false &&
+  bd.prepare("SELECT COUNT(*) AS n FROM actividad").get().n === 0,
+  "migración automática crea actividad y columnas nuevas en una ruta con base");
+r = await llamar("/api/acceso", "POST",
+  { correo: "admin@ejemplo.es", contrasena: "incorrecta-larga" },
+  undefined, baseSinActividad, { ip: "198.51.100.50" });
+comprobar(r.estado === 401 &&
+  bd.prepare("SELECT COUNT(*) AS n FROM actividad WHERE tipo = 'acceso_fallido' AND ip = ?")
+    .get("198.51.100.50").n === 1,
+  "tras migrar, la actividad nueva registra con IP");
+r = await llamar("/api/admin/resumen", "GET", undefined, tokenAdmin, baseSinActividad);
+comprobar(r.estado === 200 && r.datos.serie.length === 14 &&
+  r.datos.resumen.usuarios >= 15,
+  "resumen admin funciona sobre la base recién migrada");
 
 console.log("Todas las pruebas locales han pasado.");

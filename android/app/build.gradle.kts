@@ -11,8 +11,8 @@ android {
         applicationId = "com.kebrao.radio"
         minSdk = 26
         targetSdk = 34
-        versionCode = 37
-        versionName = "2.0.3"
+        versionCode = 38
+        versionName = "2.0.4"
     }
 
     buildTypes {

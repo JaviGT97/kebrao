@@ -4,30 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>KEBRAO Gestión</title>
-<meta name="description" content="Panel de gestión de usuarios de KEBRAO. Acceso solo para administradores.">
+<meta name="description" content="Consola de administración de KEBRAO: resumen, usuarios y actividad. Acceso solo para administradores.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#070707">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
 <link rel="manifest" href="gestion.webmanifest">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/gestion-web.css?v=20261230-132">
+<link rel="stylesheet" href="assets/gestion-web.css?v=20261230-admin2">
 </head>
 <body>
 <div class="gestion-marco">
   <header class="gestion-cabecera">
-    <div class="gestion-marca"><i></i>KEBRAO</div>
+    <div class="gestion-marca"><i></i>KEBRAO<span class="gestion-marca-sub">GESTIÓN</span></div>
     <a class="gestion-volver" href="index.html">Volver a la radio</a>
   </header>
 
   <main>
     <section class="gestion-tarjeta gestion-acceso" id="gestionAcceso" aria-labelledby="gestionTituloAcceso">
-      <div class="gestion-etiqueta">GESTIÓN</div>
+      <div class="gestion-etiqueta">CONSOLA DE ADMINISTRACIÓN</div>
       <h1 class="gestion-titulo" id="gestionTituloAcceso">Panel de gestión</h1>
       <p class="gestion-texto">Acceso solo para administradores. Inicia sesión con tu cuenta KEBRAO; el servidor vuelve a comprobar tu rol antes de mostrar ningún dato.</p>
       <form class="gestion-formulario" id="gestionFormulario">
         <label class="gestion-campo">Correo electrónico
-          <input id="gestionCorreo" type="email" autocomplete="email" required>
+          <input id="gestionCorreo" type="email" autocomplete="email" autocapitalize="none" required>
         </label>
         <label class="gestion-campo">Contraseña
           <input id="gestionContrasena" type="password" autocomplete="current-password" required>
@@ -38,38 +38,180 @@
     </section>
 
     <section class="gestion-panel hidden" id="gestionPanel" aria-labelledby="gestionTituloPanel">
-      <div class="gestion-tarjeta">
+      <div class="gestion-tarjeta gestion-consola">
         <div class="gestion-panel-cabecera">
           <div class="gestion-perfil">
             <div class="gestion-etiqueta">ADMINISTRACIÓN</div>
-            <h1 class="gestion-titulo" id="gestionTituloPanel">Usuarios</h1>
-            <p class="gestion-texto gestion-perfil-linea"><span id="gestionPerfilNombre"></span> · <span id="gestionPerfilCorreo"></span></p>
+            <h1 class="gestion-titulo" id="gestionTituloPanel">Consola KEBRAO</h1>
+            <p class="gestion-perfil-linea">
+              <span class="gestion-avatar gestion-avatar-perfil" id="gestionPerfilAvatar" aria-hidden="true">K</span>
+              <span class="gestion-perfil-datos">
+                <strong id="gestionPerfilNombre"></strong>
+                <span id="gestionPerfilCorreo"></span>
+              </span>
+              <span class="gestion-insignia fuerte">Administrador</span>
+            </p>
           </div>
           <div class="gestion-botones">
-            <button class="gestion-boton" id="gestionActualizar" type="button" data-gestion-ocupable>Actualizar lista</button>
+            <button class="gestion-boton" id="gestionActualizar" type="button" data-gestion-ocupable>Actualizar</button>
             <button class="gestion-boton" id="gestionSalir" type="button" data-gestion-ocupable>Cerrar sesión</button>
           </div>
         </div>
-        <p class="gestion-texto">Puedes promover o quitar administradores y borrar usuarios con todos sus datos sincronizados. Tu propia cuenta está protegida: no tiene acciones en este panel.</p>
-        <div class="gestion-resumen">
-          <div class="gestion-dato"><strong id="gestionTotal">0</strong><span>Usuarios en total</span></div>
-          <div class="gestion-dato"><strong id="gestionAdministradores">0</strong><span>Administradores</span></div>
-        </div>
-        <div class="gestion-herramientas">
-          <label class="gestion-campo">Buscar por nombre o correo
-            <input id="gestionBuscar" type="search" autocomplete="off" placeholder="Escribe para filtrar la lista">
-          </label>
-          <label class="gestion-campo">Rol
-            <select id="gestionFiltro">
-              <option value="todos">Todos los roles</option>
-              <option value="administrador">Solo administradores</option>
-              <option value="usuario">Solo usuarios</option>
-            </select>
-          </label>
-        </div>
+
+        <nav class="gestion-navegacion" role="tablist" aria-label="Secciones de gestión">
+          <button class="gestion-pestana activa" id="gestionPestanaResumen" type="button" role="tab" aria-selected="true" aria-controls="gestionSeccionResumen" data-seccion="resumen">Resumen</button>
+          <button class="gestion-pestana" id="gestionPestanaUsuarios" type="button" role="tab" aria-selected="false" aria-controls="gestionSeccionUsuarios" data-seccion="usuarios" tabindex="-1">Usuarios</button>
+          <button class="gestion-pestana" id="gestionPestanaActividad" type="button" role="tab" aria-selected="false" aria-controls="gestionSeccionActividad" data-seccion="actividad" tabindex="-1">Actividad</button>
+        </nav>
+
         <p class="gestion-mensaje" id="gestionMensaje" role="status" aria-live="polite"></p>
-        <p class="gestion-visibles" id="gestionVisibles"></p>
-        <div class="gestion-lista" id="gestionLista"></div>
+
+        <section class="gestion-seccion" id="gestionSeccionResumen" role="tabpanel" aria-labelledby="gestionPestanaResumen">
+          <div class="gestion-cifras" id="gestionCifras">
+            <div class="gestion-dato destacada"><strong id="gestionTotal">0</strong><span>Usuarios en total</span><small>Cuentas registradas</small></div>
+            <div class="gestion-dato"><strong id="gestionAdministradores">0</strong><span>Administradores</span><small>Con acceso a esta consola</small></div>
+            <div class="gestion-dato"><strong id="gestionBloqueados">0</strong><span>Bloqueados</span><small>Cuentas sin acceso</small></div>
+            <div class="gestion-dato"><strong id="gestionSesionesActivas">0</strong><span>Sesiones activas</span><small>En todos los dispositivos</small></div>
+            <div class="gestion-dato"><strong id="gestionAltas7">0</strong><span>Altas en 7 días</span><small>Nuevas cuentas</small></div>
+            <div class="gestion-dato"><strong id="gestionAltas30">0</strong><span>Altas en 30 días</span><small>Nuevas cuentas</small></div>
+            <div class="gestion-dato"><strong id="gestionAccesos24">0</strong><span>Accesos en 24 horas</span><small>Inicios correctos</small></div>
+            <div class="gestion-dato"><strong id="gestionAccesos7">0</strong><span>Accesos en 7 días</span><small>Inicios correctos</small></div>
+            <div class="gestion-dato alerta"><strong id="gestionFallos24">0</strong><span>Fallos en 24 horas</span><small>Intentos rechazados</small></div>
+            <div class="gestion-dato"><strong id="gestionEventos24">0</strong><span>Eventos en 24 horas</span><small>Actividad registrada</small></div>
+          </div>
+
+          <div class="gestion-bloque">
+            <div class="gestion-bloque-cabecera">
+              <h2 class="gestion-subtitulo">Últimos 14 días</h2>
+              <ul class="gestion-leyenda">
+                <li><i class="gestion-punto altas"></i>Altas</li>
+                <li><i class="gestion-punto accesos"></i>Accesos</li>
+                <li><i class="gestion-punto fallos"></i>Fallos</li>
+              </ul>
+            </div>
+            <div class="gestion-grafica" id="gestionGrafica" role="group" aria-label="Gráfica de barras de altas, accesos y fallos por día"></div>
+            <details class="gestion-detalles-grafica">
+              <summary>Ver los valores de la gráfica en tabla</summary>
+              <div class="gestion-tabla-envoltura">
+                <table class="gestion-tabla-valores">
+                  <thead><tr><th scope="col">Día</th><th scope="col">Altas</th><th scope="col">Accesos</th><th scope="col">Fallos</th></tr></thead>
+                  <tbody id="gestionGraficaTabla"></tbody>
+                </table>
+              </div>
+            </details>
+          </div>
+
+          <div class="gestion-bloque">
+            <div class="gestion-bloque-cabecera">
+              <h2 class="gestion-subtitulo">Eventos recientes</h2>
+              <button class="gestion-boton pequeno" id="gestionVerActividad" type="button" data-gestion-ocupable>Ver toda la actividad</button>
+            </div>
+            <div class="gestion-eventos" id="gestionEventosRecientes"></div>
+          </div>
+        </section>
+
+        <section class="gestion-seccion hidden" id="gestionSeccionUsuarios" role="tabpanel" aria-labelledby="gestionPestanaUsuarios">
+          <div class="gestion-bloque-cabecera">
+            <div>
+              <h2 class="gestion-subtitulo">Usuarios</h2>
+              <p class="gestion-texto gestion-texto-corto">Pulsa un usuario para abrir su ficha: sesiones, actividad y acciones. Tu propia cuenta está protegida.</p>
+            </div>
+            <button class="gestion-boton principal ancho-auto" id="gestionCrearAbrir" type="button" data-gestion-ocupable>Crear usuario</button>
+          </div>
+          <div class="gestion-herramientas gestion-herramientas-usuarios">
+            <label class="gestion-campo gestion-campo-buscar">Buscar por nombre o correo
+              <input id="gestionBuscar" type="search" autocomplete="off" placeholder="Escribe para buscar en el servidor">
+            </label>
+            <label class="gestion-campo">Rol
+              <select id="gestionFiltro">
+                <option value="todos">Todos los roles</option>
+                <option value="administrador">Solo administradores</option>
+                <option value="usuario">Solo usuarios</option>
+              </select>
+            </label>
+            <label class="gestion-campo">Estado
+              <select id="gestionEstado">
+                <option value="todos">Todos los estados</option>
+                <option value="activos">Activos</option>
+                <option value="bloqueados">Bloqueados</option>
+                <option value="debe_cambiar">Deben cambiar contraseña</option>
+              </select>
+            </label>
+            <label class="gestion-campo">Orden
+              <select id="gestionOrden">
+                <option value="recientes">Altas más recientes</option>
+                <option value="antiguos">Altas más antiguas</option>
+                <option value="ultimo_acceso">Último acceso</option>
+                <option value="correo">Correo de la A a la Z</option>
+              </select>
+            </label>
+            <label class="gestion-campo">Por página
+              <select id="gestionPorPagina">
+                <option value="10">10</option>
+                <option value="20" selected>20</option>
+                <option value="50">50</option>
+              </select>
+            </label>
+          </div>
+          <p class="gestion-visibles" id="gestionVisibles" aria-live="polite"></p>
+          <div class="gestion-lista-cabecera" aria-hidden="true">
+            <span>Usuario</span><span>Sesiones</span><span>Canciones</span><span>Me gusta</span><span>Alta</span><span>Último acceso</span><span>Última actividad</span><span></span>
+          </div>
+          <div class="gestion-lista" id="gestionLista"></div>
+          <div class="gestion-paginacion">
+            <button class="gestion-boton" id="gestionPaginaAnterior" type="button" data-gestion-ocupable>Anterior</button>
+            <span class="gestion-pagina-info" id="gestionPaginaInfo">Página 1 de 1</span>
+            <button class="gestion-boton" id="gestionPaginaSiguiente" type="button" data-gestion-ocupable>Siguiente</button>
+          </div>
+        </section>
+
+        <section class="gestion-seccion hidden" id="gestionSeccionActividad" role="tabpanel" aria-labelledby="gestionPestanaActividad">
+          <div class="gestion-bloque-cabecera">
+            <div>
+              <h2 class="gestion-subtitulo">Actividad</h2>
+              <p class="gestion-texto gestion-texto-corto">Registro de eventos de cuentas y de administración, con IP y dispositivo.</p>
+            </div>
+            <button class="gestion-boton ancho-auto" id="gestionExportarCsv" type="button" data-gestion-ocupable>Exportar CSV</button>
+          </div>
+          <div class="gestion-herramientas gestion-herramientas-actividad">
+            <label class="gestion-campo">Tipo de evento
+              <select id="gestionActividadTipo">
+                <option value="">Todos los tipos</option>
+              </select>
+            </label>
+            <label class="gestion-campo gestion-campo-buscar">Buscar
+              <input id="gestionActividadBuscar" type="search" autocomplete="off" placeholder="Correo, IP, dispositivo…">
+            </label>
+            <label class="gestion-campo">Usuario
+              <input id="gestionActividadUsuario" type="text" autocomplete="off" autocapitalize="none" placeholder="Identificador o correo">
+            </label>
+            <label class="gestion-campo">Desde
+              <input id="gestionActividadDesde" type="date">
+            </label>
+            <label class="gestion-campo">Hasta
+              <input id="gestionActividadHasta" type="date">
+            </label>
+            <label class="gestion-campo">Por página
+              <select id="gestionActividadPorPagina">
+                <option value="10">10</option>
+                <option value="20" selected>20</option>
+                <option value="50">50</option>
+              </select>
+            </label>
+          </div>
+          <div class="gestion-filtros-botones">
+            <button class="gestion-boton principal ancho-auto" id="gestionActividadAplicar" type="button" data-gestion-ocupable>Aplicar filtros</button>
+            <button class="gestion-boton ancho-auto" id="gestionActividadLimpiar" type="button" data-gestion-ocupable>Limpiar filtros</button>
+            <span class="gestion-nota-filtro">El CSV exporta la página actual con los filtros aplicados.</span>
+          </div>
+          <p class="gestion-visibles" id="gestionActividadVisibles" aria-live="polite"></p>
+          <div class="gestion-eventos" id="gestionActividadLista"></div>
+          <div class="gestion-paginacion">
+            <button class="gestion-boton" id="gestionActividadAnterior" type="button" data-gestion-ocupable>Anterior</button>
+            <span class="gestion-pagina-info" id="gestionActividadPaginaInfo">Página 1 de 1</span>
+            <button class="gestion-boton" id="gestionActividadSiguiente" type="button" data-gestion-ocupable>Siguiente</button>
+          </div>
+        </section>
       </div>
     </section>
 
@@ -77,6 +219,82 @@
     <noscript><p class="gestion-nota">El panel de gestión necesita JavaScript para iniciar sesión de forma segura.</p></noscript>
   </main>
 </div>
-<script src="assets/gestion-web.js?v=20261230-132"></script>
+
+<dialog class="gestion-dialogo" id="gestionCrearDialogo" aria-labelledby="gestionCrearTitulo">
+  <div class="gestion-dialogo-cabecera">
+    <div>
+      <div class="gestion-etiqueta">USUARIOS</div>
+      <h2 class="gestion-dialogo-titulo" id="gestionCrearTitulo">Crear usuario</h2>
+    </div>
+    <button class="gestion-boton pequeno" id="gestionCrearCerrar" type="button">Cerrar</button>
+  </div>
+  <form class="gestion-formulario" id="gestionCrearFormulario">
+    <label class="gestion-campo">Correo electrónico
+      <input id="gestionCrearCorreo" type="email" autocomplete="off" autocapitalize="none" required>
+    </label>
+    <label class="gestion-campo">Nombre visible
+      <input id="gestionCrearNombre" type="text" autocomplete="off" maxlength="60">
+    </label>
+    <label class="gestion-campo">Rol
+      <select id="gestionCrearRol">
+        <option value="usuario" selected>Usuario</option>
+        <option value="administrador">Administrador</option>
+      </select>
+    </label>
+    <fieldset class="gestion-modos">
+      <legend>Cómo entra por primera vez</legend>
+      <label class="gestion-modo">
+        <input type="radio" name="gestionCrearModo" value="temporal" checked>
+        <span><strong>Contraseña temporal</strong><small>Se genera aquí y deberá cambiarla al entrar.</small></span>
+      </label>
+      <label class="gestion-modo">
+        <input type="radio" name="gestionCrearModo" value="enlace">
+        <span><strong>Enlace de recuperación</strong><small>Enlace de un solo uso para que cree su contraseña.</small></span>
+      </label>
+    </fieldset>
+    <button class="gestion-boton principal" id="gestionCrearEnviar" type="submit" data-gestion-ocupable>Crear usuario</button>
+  </form>
+  <div class="gestion-secreto hidden" id="gestionCrearResultado">
+    <h3 class="gestion-secreto-titulo" id="gestionCrearResultadoTitulo">Usuario creado</h3>
+    <p class="gestion-texto" id="gestionCrearResultadoTexto"></p>
+    <label class="gestion-campo"><span id="gestionCrearSecretoEtiqueta">Contraseña temporal</span>
+      <input id="gestionCrearSecreto" type="text" readonly autocomplete="off">
+    </label>
+    <div class="gestion-botones">
+      <button class="gestion-boton principal ancho-auto" id="gestionCrearCopiar" type="button">Copiar</button>
+      <button class="gestion-boton ancho-auto" id="gestionCrearTerminar" type="button">Hecho, cerrar</button>
+    </div>
+    <p class="gestion-aviso-secreto">Se muestra una sola vez y no queda guardado en este navegador. Entrégaselo a la persona por un canal seguro, fuera de banda, y no lo compartas con nadie más.</p>
+  </div>
+  <p class="gestion-mensaje" id="gestionCrearMensaje" role="status" aria-live="polite"></p>
+</dialog>
+
+<dialog class="gestion-dialogo gestion-dialogo-ancho" id="gestionFichaDialogo" aria-labelledby="gestionFichaTitulo">
+  <div class="gestion-dialogo-cabecera">
+    <div>
+      <div class="gestion-etiqueta">FICHA DE USUARIO</div>
+      <h2 class="gestion-dialogo-titulo" id="gestionFichaTitulo">Usuario</h2>
+    </div>
+    <button class="gestion-boton pequeno" id="gestionFichaCerrar" type="button">Cerrar</button>
+  </div>
+  <p class="gestion-mensaje" id="gestionFichaMensaje" role="status" aria-live="polite"></p>
+  <div id="gestionFichaContenido"></div>
+</dialog>
+
+<dialog class="gestion-dialogo" id="gestionConfirmarDialogo" aria-labelledby="gestionConfirmarTitulo">
+  <div class="gestion-etiqueta">CONFIRMAR</div>
+  <h2 class="gestion-dialogo-titulo" id="gestionConfirmarTitulo">¿Seguro?</h2>
+  <p class="gestion-texto" id="gestionConfirmarTexto"></p>
+  <label class="gestion-campo gestion-confirmar-campo hidden" id="gestionConfirmarCampoEnvoltura"><span id="gestionConfirmarCampoEtiqueta">Motivo</span>
+    <input id="gestionConfirmarCampo" type="text" autocomplete="off">
+  </label>
+  <p class="gestion-mensaje error" id="gestionConfirmarError" role="alert"></p>
+  <div class="gestion-botones gestion-confirmar-botones">
+    <button class="gestion-boton ancho-auto" id="gestionConfirmarCancelar" type="button">Cancelar</button>
+    <button class="gestion-boton principal ancho-auto" id="gestionConfirmarAceptar" type="button">Confirmar</button>
+  </div>
+</dialog>
+
+<script src="assets/gestion-web.js?v=20261230-admin2"></script>
 </body>
 </html>

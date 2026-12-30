@@ -91,7 +91,88 @@ assert.equal(logicaGestion.filtrarUsuarios(usuariosGestion, "", "administrador")
 assert.equal(logicaGestion.filtrarUsuarios(usuariosGestion, "javier", "usuario").length, 0);
 const usuarioLimpio = logicaGestion.limpiarUsuario(usuariosGestion[0]);
 assert.deepEqual(Object.keys(usuarioLimpio).sort(),
-  ["correo", "creadoEn", "identificador", "nombre", "rol", "ultimoAccesoEn"]);
+  ["bloqueado", "bloqueadoEn", "canciones", "correo", "creadoEn", "debeCambiarContrasena",
+    "identificador", "meGusta", "motivoBloqueo", "nombre", "rol", "sesionesActivas",
+    "ultimaActividadEn", "ultimoAccesoEn"]);
+assert.equal(usuarioLimpio.bloqueado, false);
+assert.equal(logicaGestion.limpiarUsuario({ identificador: "c".repeat(32), correo: "c@ejemplo.es",
+  bloqueado: true, motivoBloqueo: "Abuso", debeCambiarContrasena: true,
+  sesionesActivas: 2, canciones: 7, meGusta: 3 }).motivoBloqueo, "Abuso");
+assert.equal(logicaGestion.inicialAvatar("Lucía", "lucia@ejemplo.es"), "L");
+assert.equal(logicaGestion.inicialAvatar("", "ana@ejemplo.es"), "A");
+assert.equal(logicaGestion.inicialAvatar("", ""), "K");
+assert.equal(logicaGestion.numeroTexto(12345), "12.345");
+assert.match(logicaGestion.textoRelativo(Date.now() - 2 * 3600000), /hace 2 horas/);
+const resumenAdmin = logicaGestion.limpiarResumen({ usuarios: 9, administradores: 1,
+  bloqueados: "2", fallos24Horas: -3, sesionesActivas: 4.9 });
+assert.deepEqual([resumenAdmin.usuarios, resumenAdmin.bloqueados,
+  resumenAdmin.fallos24Horas, resumenAdmin.sesionesActivas], [9, 2, 0, 4]);
+const serieAdmin = logicaGestion.limpiarSerie([
+  { dia: "2026-12-30", altas: 2, accesos: 9, fallos: 1 },
+  { dia: "2026-12-29", altas: 1, accesos: 4, fallos: 0 }, null, { altas: 5 }]);
+assert.deepEqual(serieAdmin.map(punto => punto.dia), ["2026-12-29", "2026-12-30"]);
+assert.equal(logicaGestion.maximoSerie(serieAdmin), 9);
+assert.equal(logicaGestion.alturaBarra(9, 9), 100);
+assert.equal(logicaGestion.alturaBarra(0, 9), 0);
+assert.ok(logicaGestion.alturaBarra(1, 100) >= 4);
+for (const [tipo, etiqueta] of [["registro", "Registro de cuenta"],
+  ["acceso_correcto", "Acceso correcto"], ["acceso_fallido", "Acceso fallido"],
+  ["acceso_bloqueado", "Acceso bloqueado"], ["cierre_sesion", "Cierre de sesión"],
+  ["cierre_todas_sesiones", "Cierre de todas las sesiones"],
+  ["cambio_contrasena", "Cambio de contraseña"], ["cambio_nombre", "Cambio de nombre"],
+  ["sincronizacion", "Sincronización"],
+  ["recuperacion_solicitada", "Recuperación solicitada"],
+  ["recuperacion_completada", "Recuperación completada"],
+  ["cuenta_borrada", "Cuenta borrada"]]) {
+  assert.equal(logicaGestion.etiquetaEvento(tipo), etiqueta);
+}
+assert.match(logicaGestion.etiquetaEvento("admin_usuario_creado"), /^Admin: /);
+assert.equal(logicaGestion.etiquetaEvento("admin_algo_nuevo"), "Admin: algo nuevo");
+assert.equal(logicaGestion.tonoEvento("acceso_fallido", ""), "error");
+assert.equal(logicaGestion.tonoEvento("admin_usuario_borrado", ""), "admin");
+assert.equal(logicaGestion.tonoEvento("acceso_correcto", ""), "bien");
+assert.equal(logicaGestion.detalleTexto({ rolNuevo: "administrador", sesiones: 3 }),
+  "rol nuevo: administrador · sesiones: 3");
+assert.equal(logicaGestion.detalleTexto(null), "");
+const eventoLimpio = logicaGestion.limpiarEvento({ tipo: "acceso_fallido",
+  actorCorreo: "a@ejemplo.es", ip: "1.2.3.4", detalle: { motivo: "clave" }, token: "no" });
+assert.equal(eventoLimpio.token, undefined);
+assert.equal(logicaGestion.limpiarSesion({ identificador: "s1", actual: true }).actual, true);
+assert.equal(logicaGestion.limpiarSesion({ dispositivo: "Web" }), null);
+assert.equal(logicaGestion.enlaceAbsoluto("/?recuperacion=abc",
+  "https://kebrao-stream.pages.dev/gestion.html"),
+  "https://kebrao-stream.pages.dev/?recuperacion=abc");
+assert.equal(logicaGestion.enlaceAbsoluto("index.html?recuperacion=abc",
+  "https://kebrao-stream.pages.dev/gestion.html"),
+  "https://kebrao-stream.pages.dev/index.html?recuperacion=abc");
+assert.equal(logicaGestion.enlaceAbsoluto("tok en",
+  "https://kebrao-stream.pages.dev/gestion.html"),
+  "https://kebrao-stream.pages.dev/index.html?recuperacion=tok+en");
+assert.equal(logicaGestion.enlaceAbsoluto("https://ejemplo.es/x", "https://a.es/"),
+  "https://ejemplo.es/x");
+assert.deepEqual(logicaGestion.secretoDeRespuesta({ contrasenaTemporal: "clave-1" }, ""),
+  { tipo: "temporal", valor: "clave-1", caducaEn: null });
+assert.equal(logicaGestion.secretoDeRespuesta({}, ""), null);
+assert.match(logicaGestion.validarCrearUsuario({ correo: "mal" }), /Revisa el correo/);
+assert.equal(logicaGestion.validarCrearUsuario({ correo: "a@ejemplo.es", nombre: "Ana" }), "");
+assert.equal(logicaGestion.parametrosUsuarios({ busqueda: "ana maría", rol: "usuario",
+  estado: "bloqueados", orden: "correo", pagina: 2, porPagina: 50 }),
+  "?busqueda=ana%20mar%C3%ADa&rol=usuario&estado=bloqueados&orden=correo&pagina=2&porPagina=50");
+assert.equal(logicaGestion.parametrosUsuarios({ rol: "todos", estado: "todos" }),
+  "?estado=todos&orden=recientes&pagina=1&porPagina=20");
+assert.equal(logicaGestion.parametrosActividad({ tipo: "acceso_fallido",
+  desde: "2026-12-01", hasta: "2026-12-30", pagina: 3 }),
+  "?tipo=acceso_fallido&desde=2026-12-01&hasta=2026-12-30&pagina=3&porPagina=20");
+assert.equal(logicaGestion.escaparCsv('a"b;c'), '"a""b;c"');
+assert.equal(logicaGestion.escaparCsv("=SUMA(1)"), "\"'=SUMA(1)\"");
+const csvPrueba = logicaGestion.csvActividad([{ creadoEn: "2026-12-30T10:00:00.000Z",
+  tipo: "acceso_fallido", resultado: "rechazado", actorCorreo: "a@ejemplo.es",
+  ip: "1.2.3.4", dispositivo: "Web", detalle: { motivo: 'dijo "no"; vale' } }]);
+assert.ok(csvPrueba.startsWith("\uFEFF\"Fecha\";\"Tipo\""));
+assert.ok(csvPrueba.includes('"Acceso fallido"'));
+assert.ok(csvPrueba.includes('""no""'));
+assert.ok(csvPrueba.endsWith("\r\n"));
+assert.match(logicaGestion.paginacionTexto(2, 5, 87, "usuarios"), /Página 2 de 5/);
 
 const tokenPrueba = "0123456789abcdef".repeat(4);
 assert.equal(logica.tokenRecuperacionDesdeUrl("https://ejemplo.es/?recuperacion=" + tokenPrueba), tokenPrueba);
@@ -130,19 +211,57 @@ const estilosCuenta = readFileSync(new URL("../assets/cuenta-web.css", import.me
 assert.ok(!estilosCuenta.includes(".admin-"), "cuenta-web.css sin estilos del panel retirado");
 assert.match(paginaGestion, /name="robots" content="noindex, nofollow"/);
 assert.ok(paginaGestion.includes('rel="manifest" href="gestion.webmanifest"'));
-assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261230-132/);
-assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261230-132/);
+assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261230-admin2/);
+assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261230-admin2/);
 assert.ok(paginaGestion.includes("Añadir a pantalla de inicio"));
 for (const id of ["gestionAcceso", "gestionFormulario", "gestionCorreo", "gestionContrasena",
   "gestionEntrar", "gestionPanel", "gestionTotal", "gestionAdministradores", "gestionBuscar",
-  "gestionFiltro", "gestionActualizar", "gestionSalir", "gestionLista", "gestionMensaje"]) {
+  "gestionFiltro", "gestionActualizar", "gestionSalir", "gestionLista", "gestionMensaje",
+  "gestionPerfilNombre", "gestionPerfilCorreo", "gestionPerfilAvatar",
+  "gestionSeccionResumen", "gestionSeccionUsuarios", "gestionSeccionActividad",
+  "gestionBloqueados", "gestionSesionesActivas", "gestionAltas7", "gestionAltas30",
+  "gestionAccesos24", "gestionAccesos7", "gestionFallos24", "gestionEventos24",
+  "gestionGrafica", "gestionGraficaTabla", "gestionEventosRecientes", "gestionVerActividad",
+  "gestionEstado", "gestionOrden", "gestionPorPagina", "gestionVisibles",
+  "gestionPaginaAnterior", "gestionPaginaSiguiente", "gestionPaginaInfo", "gestionCrearAbrir",
+  "gestionActividadTipo", "gestionActividadBuscar", "gestionActividadUsuario",
+  "gestionActividadDesde", "gestionActividadHasta", "gestionActividadPorPagina",
+  "gestionActividadAplicar", "gestionActividadLimpiar", "gestionExportarCsv",
+  "gestionActividadLista", "gestionActividadVisibles", "gestionActividadAnterior",
+  "gestionActividadSiguiente", "gestionActividadPaginaInfo",
+  "gestionCrearDialogo", "gestionCrearFormulario", "gestionCrearCorreo", "gestionCrearNombre",
+  "gestionCrearRol", "gestionCrearEnviar", "gestionCrearCerrar", "gestionCrearResultado",
+  "gestionCrearSecreto", "gestionCrearCopiar", "gestionCrearTerminar", "gestionCrearMensaje",
+  "gestionFichaDialogo", "gestionFichaTitulo", "gestionFichaCerrar", "gestionFichaMensaje",
+  "gestionFichaContenido", "gestionConfirmarDialogo", "gestionConfirmarTitulo",
+  "gestionConfirmarTexto", "gestionConfirmarCampo", "gestionConfirmarCancelar",
+  "gestionConfirmarAceptar", "gestionConfirmarError"]) {
   assert.ok(paginaGestion.includes('id="' + id + '"'), "falta #" + id + " en gestión");
-  assert.ok(guionGestion.includes('$("' + id + '")') || id === "gestionEntrar",
+  assert.ok(guionGestion.includes('"' + id + '"') ||
+    ["gestionEntrar", "gestionCrearEnviar"].includes(id),
     "falta el enlace de #" + id + " en gestión");
 }
-for (const ruta of ['"/acceso"', '"/perfil"', '"/admin/usuarios"', '"/admin/usuarios/"', '"/salir"']) {
+for (const seccion of ["resumen", "usuarios", "actividad"]) {
+  assert.ok(paginaGestion.includes('data-seccion="' + seccion + '"'),
+    "falta la pestaña " + seccion);
+}
+assert.ok(paginaGestion.includes("Crear usuario") &&
+  paginaGestion.includes("Exportar CSV") &&
+  paginaGestion.includes("Se muestra una sola vez"));
+for (const ruta of ['"/acceso"', '"/perfil"', '"/admin/resumen"', '"/admin/usuarios"',
+  '"/admin/usuarios/"', '"/admin/actividad"', '"/sesiones"', '"/salir"']) {
   assert.ok(guionGestion.includes(ruta), "falta la ruta " + ruta + " en gestión");
 }
+assert.ok(guionGestion.includes('dispositivo: "Gestión web"'),
+  "el acceso de gestión se identifica como Gestión web");
+assert.ok(guionGestion.includes("setTimeout(reiniciarUsuarios, 350)"),
+  "buscador de usuarios con debounce");
+assert.ok(!estilosGestion.includes("text-overflow:ellipsis"),
+  "gestión sin truncados con puntos suspensivos");
+assert.ok(estilosGestion.includes("@media(max-width:380px)") &&
+  estilosGestion.includes("overflow-wrap:anywhere") &&
+  estilosGestion.includes("prefers-reduced-motion") &&
+  estilosGestion.includes(":focus-visible"));
 assert.ok(guionGestion.includes("kebrao_gestion_token_sesion") &&
   guionGestion.includes("kebrao_gestion_perfil_sesion"));
 assert.ok(!guionGestion.includes("localStorage"), "el token de gestión solo vive en sessionStorage");
@@ -197,8 +316,8 @@ const respuestaPrueba = logica.fusionarEstados(enviadoPrueba, cambiosPrueba);
 assert.equal(respuestaPrueba.canciones[0].favorito, true);
 assert.equal(respuestaPrueba.ajustes.ganancia_db.valor, "12");
 
-assert.match(pagina, /assets\/cuenta-web\.css\?v=20261230-202/);
-assert.match(pagina, /assets\/cuenta-web\.js\?v=20261230-202/);
+assert.match(pagina, /assets\/cuenta-web\.css\?v=20261230-204/);
+assert.match(pagina, /assets\/cuenta-web\.js\?v=20261230-204/);
 assert.ok(guion.includes("accediendo"));
 assert.ok(pagina.includes("Number.isInteger(oyentes)"));
 assert.ok(pagina.includes("enteroSaneado"));
@@ -424,5 +543,32 @@ assert.ok(pagina.includes('id="miniTitulo"'), "mini reproductor con la canción"
 assert.ok(guion.includes("function pintarCancion") && guion.includes("function abrirCancion"));
 assert.ok(estilosCuenta.includes(".vista-entrando"), "transición entre vistas");
 assert.ok(estilosCuenta.includes("prefers-reduced-motion"), "movimiento reducido");
+
+assert.equal(logica.estadoCuenta(null), "sinSesion");
+assert.equal(logica.estadoCuenta({ bloqueado: true, debeCambiarContrasena: true }), "bloqueada");
+assert.equal(logica.estadoCuenta({ bloqueado: false, debeCambiarContrasena: true }), "debeCambiar");
+assert.equal(logica.estadoCuenta({ bloqueado: false, debeCambiarContrasena: false }), "normal");
+assert.equal(logica.esCuentaBloqueada({ codigoApi: "cuenta_bloqueada" }), true);
+assert.equal(logica.esCuentaBloqueada({ codigoApi: "cambio_contrasena_requerido" }), false);
+assert.equal(logica.requiereCambioContrasena({ codigoApi: "cambio_contrasena_requerido" }), true);
+assert.equal(
+  logica.mensajeErrorAcceso(false, 403, "otro", "cuenta_bloqueada"),
+  "Esta cuenta está bloqueada. Contacta con el administrador de KEBRAO.");
+assert.match(logica.MENSAJE_CAMBIO_OBLIGATORIO, /biblioteca de este navegador no se pierde/);
+for (const id of ["cuentaCambioObligatorio", "cuentaCambioObligatorioIr"]) {
+  assert.ok(pagina.includes('id="' + id + '"'), "falta #" + id + " en cambio obligatorio");
+  assert.ok(guion.includes('$("' + id + '")'), "falta el enlace de #" + id);
+}
+assert.ok(pagina.includes("Cambia tu contraseña para seguir"));
+assert.ok(guion.includes('fallo.codigoApi = String(datos.codigo || "")'));
+assert.ok(guion.includes("function manejarFalloCuenta"));
+assert.ok(guion.includes("function mostrarCambioObligatorio"));
+assert.ok(guion.includes("function debeCambiarContrasena()"));
+assert.ok(guion.includes("perfil.debeCambiarContrasena = false"));
+assert.match(pagina, /registro de actividad con tu dirección IP, el dispositivo/);
+assert.match(pagina, /eventos de tu cuenta y de administración/);
+assert.match(pagina, /se borra solo a los 90 días y solo pueden verlo los administradores/);
+assert.match(pagina, /nunca se guardan contraseñas, tokens ni huellas/);
+assert.ok(estilosCuenta.includes(".cuenta-cambio-obligatorio"));
 
 console.log("Cuenta web y gestión: pruebas locales en verde");

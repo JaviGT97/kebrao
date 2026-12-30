@@ -580,6 +580,52 @@
                     android:textColor="@color/muted"
                     android:textSize="14sp" />
 
+                <LinearLayout
+                    android:id="@+id/avisoCambioObligatorio"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/enlace_bg"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="none"
+                        android:lineSpacingMultiplier="1.15"
+                        android:text="Cambia tu contraseña para seguir"
+                        android:textColor="@color/text"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:ellipsize="none"
+                        android:lineSpacingMultiplier="1.25"
+                        android:text="Por seguridad, tu cuenta pide una contraseña nueva antes de sincronizar o usar la cuenta. Tu biblioteca de este móvil no se pierde: seguirá aquí y se sincronizará en cuanto la cambies. También puedes cerrar sesión o borrar la cuenta."
+                        android:textColor="@color/muted"
+                        android:textSize="14sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/botonCambioObligatorio"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="52dp"
+                        android:maxLines="2"
+                        android:ellipsize="none"
+                        android:layout_marginTop="14dp"
+                        android:text="Cambiar contraseña ahora"
+                        android:textColor="@color/bg"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@color/accent"
+                        app:cornerRadius="16dp" />
+                </LinearLayout>
+
                 <TextView
                     android:id="@+id/textoUltimaSincronizacion"
                     android:layout_width="match_parent"
@@ -892,7 +938,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:lineSpacingMultiplier="1.25"
-                    android:text="Con cuenta se guardan tu correo, tu nombre si lo pones, tu biblioteca (historial y me gusta), tus estadísticas de escucha, tus ajustes y tus sesiones abiertas. Sirven para sincronizarlos entre tus dispositivos y para que puedas entrar en tu cuenta.\n\nTu contraseña no se guarda tal cual: se guarda una huella (hash) con la que se comprueba al entrar.\n\nComo invitado, todo queda solo en este móvil y no se envía al servidor.\n\nNo se venden tus datos ni se usan para seguimiento publicitario.\n\nPuedes borrar tu cuenta cuando quieras desde esta misma pantalla, con tu contraseña: se borran la cuenta y los datos sincronizados en el servidor.\n\nContacto: garridoterronjavier@gmail.com"
+                    android:text="Con cuenta se guardan tu correo, tu nombre si lo pones, tu biblioteca (historial y me gusta), tus estadísticas de escucha, tus ajustes y tus sesiones abiertas. Sirven para sincronizarlos entre tus dispositivos y para que puedas entrar en tu cuenta.\n\nTu contraseña no se guarda tal cual: se guarda una huella (hash) con la que se comprueba al entrar.\n\nComo invitado, todo queda solo en este móvil y no se envía al servidor.\n\nNo se venden tus datos ni se usan para seguimiento publicitario.\n\nPuedes borrar tu cuenta cuando quieras desde esta misma pantalla, con tu contraseña: se borran la cuenta y los datos sincronizados en el servidor.\n\nActividad y seguridad: el servidor guarda un registro de actividad con tu dirección IP, el dispositivo y los eventos de tu cuenta y de administración (por ejemplo, accesos, bloqueos y cambios de contraseña), para proteger las cuentas y revisar abusos. Ese registro se borra solo a los 90 días y solo pueden verlo los administradores de KEBRAO. En ese registro nunca se guardan contraseñas, tokens ni huellas.\n\nContacto: garridoterronjavier@gmail.com"
                     android:textColor="@color/muted"
                     android:textSize="14sp"
                     android:visibility="gone" />

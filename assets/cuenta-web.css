@@ -188,6 +188,8 @@
 .cuenta-mensaje.bien{color:var(--kebrao-lima)}
 .cuenta-separador{display:flex;align-items:center;gap:12px;color:var(--kebrao-atenuado);font:800 11px var(--mono);letter-spacing:.12em;margin:18px 0 2px}
 .cuenta-separador::before,.cuenta-separador::after{content:"";height:1px;background:var(--kebrao-borde);flex:1}
+.cuenta-cambio-obligatorio{border:1px solid var(--kebrao-lima);background:rgba(200,255,46,.08);border-radius:18px;padding:17px;margin-top:16px;overflow-wrap:anywhere}
+.cuenta-cambio-obligatorio h3{font-size:18px;line-height:1.25;color:var(--kebrao-hueso)}
 .cuenta-eleccion{border:1px solid rgba(200,255,46,.42);background:rgba(200,255,46,.06);border-radius:18px;padding:17px;margin-top:16px}
 .cuenta-eleccion h3{font-size:18px;line-height:1.25}
 .cuenta-acciones-acceso .cuenta-boton{flex:1 1 150px}

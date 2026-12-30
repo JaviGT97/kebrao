@@ -362,7 +362,29 @@
       return { nivel, texto: textos[nivel] };
     }
 
-    function mensajeErrorAcceso(crear, codigo, mensajeServidor) {
+    const MENSAJE_CUENTA_BLOQUEADA =
+      "Esta cuenta está bloqueada. Contacta con el administrador de KEBRAO.";
+    const MENSAJE_CAMBIO_OBLIGATORIO =
+      "Debes cambiar tu contraseña antes de seguir usando tu cuenta. " +
+      "Tu biblioteca de este navegador no se pierde.";
+
+    function esCuentaBloqueada(fallo) {
+      return Boolean(fallo && fallo.codigoApi === "cuenta_bloqueada");
+    }
+
+    function requiereCambioContrasena(fallo) {
+      return Boolean(fallo && fallo.codigoApi === "cambio_contrasena_requerido");
+    }
+
+    function estadoCuenta(perfil) {
+      if (!perfil || typeof perfil !== "object") return "sinSesion";
+      if (perfil.bloqueado === true) return "bloqueada";
+      if (perfil.debeCambiarContrasena === true) return "debeCambiar";
+      return "normal";
+    }
+
+    function mensajeErrorAcceso(crear, codigo, mensajeServidor, codigoApi) {
+      if (codigoApi === "cuenta_bloqueada") return MENSAJE_CUENTA_BLOQUEADA;
       if (codigo === 409) {
         return "No hemos podido crear la cuenta con esos datos. Revisa la información e inténtalo de nuevo.";
       }
@@ -467,7 +489,9 @@
       hayCambiosSincronizacion, fechaTexto, correoValido, errorCorreo,
       errorContrasena, errorNombre, fortalezaContrasena, mensajeErrorAcceso,
       debeMostrarBienvenida, inicialPerfil, rachaEscucha, buscarCanciones,
-      cancionesInicio, cancionDestacada
+      cancionesInicio, cancionDestacada, esCuentaBloqueada,
+      requiereCambioContrasena, estadoCuenta,
+      MENSAJE_CUENTA_BLOQUEADA, MENSAJE_CAMBIO_OBLIGATORIO
     };
   })();
 
@@ -699,7 +723,44 @@
     mostrarVista("privacidad", { enfocar: true });
   }
 
-  function manejarSesionCaducada(fallo) {
+  function debeCambiarContrasena() {
+    return haySesion() && logica.estadoCuenta(perfil) === "debeCambiar";
+  }
+
+  function mostrarCambioObligatorio(enfocar = true) {
+    pintarTodo();
+    ultimoEnfoqueAcceso = null;
+    cerrarAcceso(false);
+    ocultarBienvenida();
+    mostrarVista("cuenta", { desplazar: false });
+    const aviso = $("cuentaCambioObligatorio");
+    aviso.scrollIntoView({ behavior: comportamientoDesplazamiento(), block: "center" });
+    if (enfocar) $("cuentaContrasenaActual").focus({ preventScroll: true });
+  }
+
+  function manejarFalloCuenta(fallo) {
+    if (logica.esCuentaBloqueada(fallo)) {
+      limpiarSesion();
+      $("cuentaContrasena").value = "";
+      $("cuentaContrasenaActual").value = "";
+      $("cuentaContrasenaNueva").value = "";
+      $("cuentaContrasenaBorrar").value = "";
+      pintarTodo();
+      ultimoEnfoqueAcceso = null;
+      cerrarAcceso(false);
+      mostrarVista("inicio", { desplazar: false });
+      mostrarBienvenida();
+      mensaje(logica.MENSAJE_CUENTA_BLOQUEADA +
+        " Tu biblioteca sigue en este navegador.", "error", "bienvenida");
+      return true;
+    }
+    if (logica.requiereCambioContrasena(fallo) && haySesion()) {
+      perfil.debeCambiarContrasena = true;
+      guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
+      mostrarCambioObligatorio();
+      mensaje(logica.MENSAJE_CAMBIO_OBLIGATORIO, "error", "cuenta");
+      return true;
+    }
     if (!fallo || fallo.codigo !== 401) return false;
     limpiarSesion();
     pintarTodo();
@@ -718,6 +779,7 @@
       if (!valor) boton.classList.remove("cargando");
     });
     if (valor && elementoCargando) elementoCargando.classList.add("cargando");
+    if (!valor) aplicarRestriccionesCambioObligatorio();
     $("accesoDialogo").setAttribute("aria-busy", String(Boolean(valor && accediendo)));
   }
 
@@ -749,6 +811,7 @@
     if (!respuesta.ok) {
       const fallo = new Error(datos.error || "La cuenta no ha podido completar la operación.");
       fallo.codigo = respuesta.status;
+      fallo.codigoApi = String(datos.codigo || "");
       throw fallo;
     }
     return datos;
@@ -838,6 +901,13 @@
 
   async function sincronizar(modo = "fusionar", avisar = true, elementoCargando = null) {
     if (!haySesion() || sincronizando) return false;
+    if (debeCambiarContrasena()) {
+      if (avisar) {
+        mostrarCambioObligatorio();
+        mensaje(logica.MENSAJE_CAMBIO_OBLIGATORIO, "error", "cuenta");
+      }
+      return false;
+    }
     if (sincronizacionEnEspera && modo === "fusionar") return false;
     sincronizando = true;
     ocupados(true, elementoCargando);
@@ -873,7 +943,7 @@
       if (avisar) mensaje("Biblioteca sincronizada con tu cuenta.", "bien");
       return true;
     } catch (fallo) {
-      if (manejarSesionCaducada(fallo)) {
+      if (manejarFalloCuenta(fallo)) {
       } else if (avisar) {
         mensaje(fallo.message, "error");
       }
@@ -886,7 +956,7 @@
   }
 
   function programarSincronizacion() {
-    if (!haySesion() || sincronizacionEnEspera) return;
+    if (!haySesion() || sincronizacionEnEspera || debeCambiarContrasena()) return;
     clearTimeout(temporizadorSincronizacion);
     temporizadorSincronizacion = setTimeout(() => sincronizar("fusionar", false), 900);
   }
@@ -997,6 +1067,7 @@
 
   async function trasAcceso(cuentaNueva) {
     pintarTodo();
+    if (debeCambiarContrasena()) return "debeCambiar";
     const propietario = propietarioLocal();
     const correo = String(perfil.correo || "").toLowerCase();
     if (hayBibliotecaLocal() && propietario !== correo) {
@@ -1047,6 +1118,18 @@
       guardarSesion(datos);
       $("cuentaContrasena").value = "";
       accesoIntentado = false;
+      if (logica.estadoCuenta(perfil) === "bloqueada") {
+        limpiarSesion();
+        pintarTodo();
+        mensaje(logica.MENSAJE_CUENTA_BLOQUEADA, "error", "acceso");
+        $("cuentaEnviar").focus();
+        return;
+      }
+      if (debeCambiarContrasena()) {
+        mostrarCambioObligatorio();
+        mensaje(logica.MENSAJE_CAMBIO_OBLIGATORIO, "error", "cuenta");
+        return;
+      }
       const resultado = await trasAcceso(crear);
       if (!haySesion()) return;
       ultimoEnfoqueAcceso = null;
@@ -1081,9 +1164,13 @@
       bloquearAcceso(false);
       ocupados(false);
       pintarModoAcceso();
-      const textoError = logica.mensajeErrorAcceso(crear, fallo.codigo, fallo.message);
+      const textoError = logica.mensajeErrorAcceso(
+        crear, fallo.codigo, fallo.message, fallo.codigoApi);
       mensaje(textoError, "error", "acceso");
-      if (fallo.codigo === 401 || fallo.codigo === 409) {
+      if (logica.esCuentaBloqueada(fallo)) {
+        $("cuentaContrasena").value = "";
+        $("cuentaEnviar").focus();
+      } else if (fallo.codigo === 401 || fallo.codigo === 409) {
         $("cuentaCorreo").setAttribute("aria-invalid", "true");
         marcarErrorCampo("cuentaContrasena", "cuentaContrasenaError", textoError);
         $("cuentaContrasena").focus();
@@ -1161,28 +1248,65 @@
     }
     const actual = $("cuentaContrasenaActual").value;
     const nueva = $("cuentaContrasenaNueva").value;
+    const eraObligatorio = debeCambiarContrasena();
     ocupados(true, $("cuentaCambiarContrasena"));
     mensaje("Cambiando tu contraseña…", "", "cuenta");
     try {
-      await peticion("/cambiar-contrasena", {
+      const datos = await peticion("/cambiar-contrasena", {
         metodo: "POST", autenticada: true, cuerpo: { actual, nueva }
       });
       $("cuentaContrasenaActual").value = "";
       $("cuentaContrasenaNueva").value = "";
-      mensaje("Contraseña cambiada. Las demás sesiones se han cerrado.", "bien", "cuenta");
+      const tokenNuevo = datos.sesion?.token || datos.token || "";
+      if (tokenNuevo) {
+        try { sessionStorage.setItem(CLAVE_TOKEN, tokenNuevo); } catch {}
+      }
+      if (datos.usuario && typeof datos.usuario === "object") {
+        perfil = datos.usuario;
+      }
+      if (perfil) {
+        perfil.debeCambiarContrasena = false;
+        perfil.bloqueado = false;
+        guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
+      }
+      pintarTodo();
+      if (eraObligatorio) {
+        const resultado = await trasAcceso(false);
+        if (!haySesion()) return;
+        if (resultado === "eleccion") {
+          mensaje("Contraseña cambiada. Decide qué hacemos con la biblioteca de este navegador.",
+            "bien", "cuenta");
+          mostrarVista("cuenta", { desplazar: false });
+          $("cuentaPasarLocal").focus({ preventScroll: true });
+        } else if (resultado === "sinSincronizar") {
+          mensaje("Contraseña cambiada. La sincronización no ha podido completarse todavía; " +
+            "puedes reintentarla desde Cuenta.", "error", "cuenta");
+          mostrarVista("cuenta", { desplazar: false });
+          $("cuentaSincronizar").focus({ preventScroll: true });
+        } else {
+          mensaje("Contraseña cambiada. Tu cuenta ya está sincronizada.", "bien", "cuenta");
+          mostrarVista("cuenta", { desplazar: false });
+          $("cuentaSincronizar").focus({ preventScroll: true });
+        }
+      } else {
+        mensaje("Contraseña cambiada. Las demás sesiones se han cerrado.", "bien", "cuenta");
+        $("cuentaCambiarContrasena").focus({ preventScroll: true });
+      }
     } catch (fallo) {
-      if (!manejarSesionCaducada(fallo)) {
+      if (!manejarFalloCuenta(fallo)) {
         mensaje(fallo.codigo === 401
           ? "La contraseña actual no es correcta. Revisa los datos e inténtalo de nuevo."
           : fallo.message, "error", "cuenta");
         if (fallo.codigo === 401) {
           marcarErrorCampo("cuentaContrasenaActual", "cuentaContrasenaActualError",
             "La contraseña actual no es correcta.");
+          $("cuentaContrasenaActual").focus({ preventScroll: true });
+        } else if (haySesion()) {
+          $("cuentaCambiarContrasena").focus({ preventScroll: true });
         }
       }
     } finally {
       ocupados(false);
-      if (haySesion()) $("cuentaCambiarContrasena").focus({ preventScroll: true });
     }
   }
 
@@ -1218,7 +1342,7 @@
       mostrarVista("cuenta", { desplazar: false });
       $("cuentaInvitadoAcceder").focus({ preventScroll: true });
     } catch (fallo) {
-      if (!manejarSesionCaducada(fallo)) {
+      if (!manejarFalloCuenta(fallo)) {
         mensaje(fallo.codigo === 401
           ? "La contraseña no es correcta. Revisa los datos e inténtalo de nuevo."
           : fallo.message, "error", "cuenta");
@@ -1390,6 +1514,21 @@
       : esInvitado() ? " · Solo en este navegador." : ".");
   }
 
+  function aplicarRestriccionesCambioObligatorio() {
+    const obligatorio = debeCambiarContrasena();
+    const aviso = $("cuentaCambioObligatorio");
+    if (aviso) aviso.classList.toggle("hidden", !obligatorio);
+    if (!obligatorio) return;
+    for (const identificador of ["cuentaSincronizar", "cuentaCambiarCuenta",
+      "perfilNombreGuardar", "cuentaPasarLocal", "cuentaSoloCuenta"]) {
+      const elemento = $(identificador);
+      if (elemento) elemento.disabled = true;
+    }
+    $("perfilNombre").disabled = true;
+    $("cuentaEleccion").classList.add("hidden");
+    $("enlaceGestion").classList.add("hidden");
+  }
+
   function pintarCuenta() {
     const sesion = haySesion();
     const invitado = !sesion && esInvitado();
@@ -1403,7 +1542,8 @@
     $("cuentaInvitado").classList.toggle("hidden", !invitado);
     $("cuentaConSesion").classList.toggle("hidden", !sesion);
     if (!sesion) $("cuentaEleccion").classList.add("hidden");
-    const administrador = sesion && logica.esAdministrador(perfil);
+    const administrador = sesion && logica.esAdministrador(perfil) &&
+      !debeCambiarContrasena();
     $("enlaceGestion").classList.toggle("hidden", !administrador);
     const resumen = logica.resumenEstadisticas(estado);
     const racha = logica.rachaEscucha(estado);
@@ -1423,7 +1563,9 @@
       $("cuentaCorreoVisible").textContent = perfil.correo || "";
       $("cuentaRol").textContent = perfil.rol === "administrador" ? "Administrador" : "Usuario";
       const ultima = Number(localStorage.getItem(CLAVE_ULTIMA_SINCRONIZACION) || 0);
-      $("cuentaUltimaSincronizacion").textContent = sincronizacionEnEspera
+      $("cuentaUltimaSincronizacion").textContent = debeCambiarContrasena()
+        ? "Cambio de contraseña pendiente"
+        : sincronizacionEnEspera
         ? "Sincronización en espera"
         : ultima ? "Sincronizado " + fechaTexto(ultima) : "Sin sincronizar todavía";
       $("perfilRacha").textContent = String(racha);
@@ -1434,10 +1576,17 @@
         $("perfilNombre").value = perfil.nombre || "";
       }
     }
+    if (!debeCambiarContrasena()) $("perfilNombre").disabled = false;
+    aplicarRestriccionesCambioObligatorio();
   }
 
   async function guardarNombrePerfil() {
     if (!haySesion()) return;
+    if (debeCambiarContrasena()) {
+      mostrarCambioObligatorio();
+      mensaje(logica.MENSAJE_CAMBIO_OBLIGATORIO, "error", "cuenta");
+      return;
+    }
     const nombre = $("perfilNombre").value.trim();
     const error = logica.errorNombre(nombre);
     marcarErrorCampo("perfilNombre", "perfilNombreError", error);
@@ -1455,6 +1604,15 @@
       if (datos.usuario) {
         perfil = datos.usuario;
         guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
+        if (logica.estadoCuenta(perfil) === "bloqueada") {
+          manejarFalloCuenta({ codigoApi: "cuenta_bloqueada" });
+          return;
+        }
+        if (debeCambiarContrasena()) {
+          mostrarCambioObligatorio();
+          mensaje(logica.MENSAJE_CAMBIO_OBLIGATORIO, "error", "cuenta");
+          return;
+        }
       } else if (perfil) {
         perfil.nombre = nombre;
         guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
@@ -1462,7 +1620,7 @@
       pintarTodo();
       mensaje(nombre ? "Nombre guardado." : "Nombre quitado de tu cuenta.", "bien", "cuenta");
     } catch (fallo) {
-      if (!manejarSesionCaducada(fallo)) mensaje(fallo.message, "error", "cuenta");
+      if (!manejarFalloCuenta(fallo)) mensaje(fallo.message, "error", "cuenta");
     } finally {
       ocupados(false);
       if (haySesion()) $("perfilNombreGuardar").focus({ preventScroll: true });
@@ -2013,6 +2171,11 @@
       mensaje("Sincronización en espera. Pulsa Sincronizar ahora cuando quieras decidir.", "", "cuenta");
     });
     $("cuentaSincronizar").addEventListener("click", async () => {
+      if (debeCambiarContrasena()) {
+        mostrarCambioObligatorio();
+        mensaje(logica.MENSAJE_CAMBIO_OBLIGATORIO, "error", "cuenta");
+        return;
+      }
       if (sincronizacionEnEspera) {
         $("cuentaEleccion").classList.remove("hidden");
         $("cuentaEleccion").scrollIntoView({ behavior: comportamientoDesplazamiento(), block: "center" });
@@ -2022,6 +2185,11 @@
       await sincronizar("fusionar", true, $("cuentaSincronizar"));
     });
     $("cuentaSalir").addEventListener("click", cerrarSesion);
+    $("cuentaCambioObligatorioIr").addEventListener("click", () => {
+      $("cuentaCambiarFormulario").scrollIntoView(
+        { behavior: comportamientoDesplazamiento(), block: "center" });
+      $("cuentaContrasenaActual").focus({ preventScroll: true });
+    });
     $("cuentaCambiarFormulario").addEventListener("submit", evento => {
       evento.preventDefault();
       cambiarContrasena();
@@ -2104,7 +2272,16 @@
         perfil = datos.usuario;
         guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
       }
+      if (logica.estadoCuenta(perfil) === "bloqueada") {
+        manejarFalloCuenta({ codigoApi: "cuenta_bloqueada" });
+        return;
+      }
       pintarTodo();
+      if (debeCambiarContrasena()) {
+        mostrarCambioObligatorio();
+        mensaje(logica.MENSAJE_CAMBIO_OBLIGATORIO, "error", "cuenta");
+        return;
+      }
       const propietario = propietarioLocal();
       if (hayBibliotecaLocal() && propietario &&
           propietario !== String(perfil.correo || "").toLowerCase()) {
@@ -2117,7 +2294,7 @@
       }
       await sincronizar("fusionar", false);
     } catch (fallo) {
-      manejarSesionCaducada(fallo);
+      manejarFalloCuenta(fallo);
     }
   }
 

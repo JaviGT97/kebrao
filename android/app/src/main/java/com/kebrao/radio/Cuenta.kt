@@ -23,13 +23,21 @@ import javax.crypto.spec.GCMParameterSpec
 data class UsuarioCuenta(
     val correo: String,
     val nombre: String,
-    val rol: String
+    val rol: String,
+    val bloqueado: Boolean = false,
+    val bloqueadoEn: String = "",
+    val motivoBloqueo: String = "",
+    val debeCambiarContrasena: Boolean = false
 )
 
 
 enum class ModoCuenta { SIN_SESION, INVITADO, CON_SESION }
 
-class ExcepcionCuenta(mensaje: String, val codigo: Int = 0) : Exception(mensaje)
+class ExcepcionCuenta(
+    mensaje: String,
+    val codigo: Int = 0,
+    val codigoApi: String = ""
+) : Exception(mensaje)
 
 object Cuenta {
     private const val BASE = "https://kebrao-stream.pages.dev/api"
@@ -39,6 +47,8 @@ object Cuenta {
     private const val CLAVE_CORREO = "correo"
     private const val CLAVE_NOMBRE = "nombre"
     private const val CLAVE_ROL = "rol"
+    private const val CLAVE_DEBE_CAMBIAR = "debe_cambiar_contrasena"
+    private const val CLAVE_AVISO_BLOQUEO = "aviso_cuenta_bloqueada"
     private const val CLAVE_CADUCA_EN = "caduca_en"
     private const val CLAVE_INVITADO = "invitado"
     private const val CLAVE_NOMBRE_LOCAL = "nombre_local"
@@ -79,13 +89,28 @@ object Cuenta {
 
     fun haySesion(contexto: Context): Boolean = estado(contexto) == ModoCuenta.CON_SESION
 
+    fun consumirAvisoBloqueo(contexto: Context): Boolean {
+        val preferencias = preferencias(contexto)
+        val pendiente = preferencias.getBoolean(CLAVE_AVISO_BLOQUEO, false)
+        if (pendiente) {
+            preferencias.edit().remove(CLAVE_AVISO_BLOQUEO).apply()
+        }
+        return pendiente
+    }
+
+    fun debeCambiarContrasena(contexto: Context): Boolean =
+        haySesion(contexto) &&
+            preferencias(contexto).getBoolean(CLAVE_DEBE_CAMBIAR, false)
+
     fun usuarioActual(contexto: Context): UsuarioCuenta? {
         if (tokenActual(contexto) == null) return null
         val preferencias = preferencias(contexto)
         return UsuarioCuenta(
             preferencias.getString(CLAVE_CORREO, "") ?: "",
             preferencias.getString(CLAVE_NOMBRE, "") ?: "",
-            preferencias.getString(CLAVE_ROL, "") ?: ""
+            preferencias.getString(CLAVE_ROL, "") ?: "",
+            debeCambiarContrasena =
+                preferencias.getBoolean(CLAVE_DEBE_CAMBIAR, false)
         )
     }
 
@@ -139,33 +164,81 @@ object Cuenta {
         return guardarSesion(contexto, respuesta, correo.trim())
     }
 
-    fun perfil(contexto: Context): UsuarioCuenta {
-        val respuesta = try {
-            peticion(contexto, "GET", "/perfil", null, true)
-        } catch (excepcion: ExcepcionCuenta) {
-            if (excepcion.codigo == 401) limpiarSesion(contexto)
-            throw excepcion
+    private fun usuarioDesdeObjeto(
+        objeto: JSONObject,
+        preferencias: SharedPreferences,
+        correoRespaldo: String = "",
+        nombreRespaldo: String? = null
+    ): UsuarioCuenta = UsuarioCuenta(
+        objeto.optString("correo").ifBlank {
+            correoRespaldo.ifBlank { preferencias.getString(CLAVE_CORREO, "") ?: "" }
+        },
+        if (objeto.has("nombre")) objeto.optString("nombre")
+        else nombreRespaldo ?: (preferencias.getString(CLAVE_NOMBRE, "") ?: ""),
+        if (objeto.has("rol")) objeto.optString("rol")
+        else preferencias.getString(CLAVE_ROL, "") ?: "",
+        bloqueado = objeto.optBoolean("bloqueado", false),
+        bloqueadoEn = objeto.optString("bloqueadoEn"),
+        motivoBloqueo = objeto.optString("motivoBloqueo"),
+        debeCambiarContrasena = if (objeto.has("debeCambiarContrasena")) {
+            objeto.optBoolean("debeCambiarContrasena", false)
+        } else {
+            preferencias.getBoolean(CLAVE_DEBE_CAMBIAR, false)
         }
-        val objeto = respuesta.optJSONObject("usuario") ?: respuesta
-        val preferencias = preferencias(contexto)
-        val usuario = UsuarioCuenta(
-            objeto.optString("correo").ifBlank {
-                preferencias.getString(CLAVE_CORREO, "") ?: ""
-            },
-            if (objeto.has("nombre")) objeto.optString("nombre")
-            else preferencias.getString(CLAVE_NOMBRE, "") ?: "",
-            if (objeto.has("rol")) objeto.optString("rol")
-            else preferencias.getString(CLAVE_ROL, "") ?: ""
-        )
+    )
+
+    private fun guardarDatosUsuario(
+        preferencias: SharedPreferences,
+        usuario: UsuarioCuenta
+    ) {
         preferencias.edit()
             .putString(CLAVE_CORREO, usuario.correo)
             .putString(CLAVE_NOMBRE, usuario.nombre)
             .putString(CLAVE_ROL, usuario.rol)
+            .putBoolean(CLAVE_DEBE_CAMBIAR, usuario.debeCambiarContrasena)
             .apply()
+    }
+
+    private fun comprobarNoBloqueado(contexto: Context, usuario: UsuarioCuenta) {
+        if (usuario.bloqueado) {
+            limpiarSesion(contexto)
+            throw ExcepcionCuenta(
+                EstadoCuenta.MENSAJE_BLOQUEADA, 403, EstadoCuenta.CODIGO_BLOQUEADA
+            )
+        }
+    }
+
+    fun perfil(contexto: Context): UsuarioCuenta {
+        val respuesta = try {
+            peticion(contexto, "GET", "/perfil", null, true)
+        } catch (excepcion: ExcepcionCuenta) {
+            if (excepcion.codigo == 401 ||
+                EstadoCuenta.esBloqueada(excepcion.codigoApi)
+            ) {
+                limpiarSesion(contexto)
+            }
+            if (EstadoCuenta.requiereCambio(excepcion.codigoApi)) {
+                preferencias(contexto).edit()
+                    .putBoolean(CLAVE_DEBE_CAMBIAR, true).apply()
+            }
+            throw excepcion
+        }
+        val objeto = respuesta.optJSONObject("usuario") ?: respuesta
+        val preferencias = preferencias(contexto)
+        val usuario = usuarioDesdeObjeto(objeto, preferencias)
+        comprobarNoBloqueado(contexto, usuario)
+        guardarDatosUsuario(preferencias, usuario)
         return usuario
     }
 
     fun actualizarNombre(contexto: Context, nombre: String): UsuarioCuenta {
+        if (debeCambiarContrasena(contexto)) {
+            throw ExcepcionCuenta(
+                EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO,
+                403,
+                EstadoCuenta.CODIGO_CAMBIO_REQUERIDO
+            )
+        }
         val nombreLimpio = nombre.trim()
         if (nombreLimpio.length > 60) {
             throw ExcepcionCuenta("El nombre es demasiado largo: máximo 60 caracteres.", 400)
@@ -173,24 +246,24 @@ object Cuenta {
         val respuesta = try {
             peticion(contexto, "PATCH", "/perfil", JSONObject().put("nombre", nombreLimpio), true)
         } catch (excepcion: ExcepcionCuenta) {
-            if (excepcion.codigo == 401) limpiarSesion(contexto)
+            if (excepcion.codigo == 401 ||
+                EstadoCuenta.esBloqueada(excepcion.codigoApi)
+            ) {
+                limpiarSesion(contexto)
+            }
+            if (EstadoCuenta.requiereCambio(excepcion.codigoApi)) {
+                preferencias(contexto).edit()
+                    .putBoolean(CLAVE_DEBE_CAMBIAR, true).apply()
+            }
             throw excepcion
         }
         val objeto = respuesta.optJSONObject("usuario") ?: respuesta
         val preferencias = preferencias(contexto)
-        val usuario = UsuarioCuenta(
-            objeto.optString("correo").ifBlank {
-                preferencias.getString(CLAVE_CORREO, "") ?: ""
-            },
-            if (objeto.has("nombre")) objeto.optString("nombre") else nombreLimpio,
-            if (objeto.has("rol")) objeto.optString("rol")
-            else preferencias.getString(CLAVE_ROL, "") ?: ""
+        val usuario = usuarioDesdeObjeto(
+            objeto, preferencias, nombreRespaldo = nombreLimpio
         )
-        preferencias.edit()
-            .putString(CLAVE_CORREO, usuario.correo)
-            .putString(CLAVE_NOMBRE, usuario.nombre)
-            .putString(CLAVE_ROL, usuario.rol)
-            .apply()
+        comprobarNoBloqueado(contexto, usuario)
+        guardarDatosUsuario(preferencias, usuario)
         return usuario
     }
 
@@ -239,6 +312,21 @@ object Cuenta {
                 editor.putString(CLAVE_CORREO_DATOS_LOCALES, correoDatosLocales)
             }
             editor.apply()
+            preferencias(contexto).edit()
+                .putBoolean(CLAVE_DEBE_CAMBIAR, false).apply()
+        } else {
+            val objeto = respuesta.optJSONObject("usuario")
+            if (objeto != null) {
+                val usuario = usuarioDesdeObjeto(objeto, preferencias(contexto))
+                comprobarNoBloqueado(contexto, usuario)
+                guardarDatosUsuario(
+                    preferencias(contexto),
+                    usuario.copy(debeCambiarContrasena = false)
+                )
+            } else {
+                preferencias(contexto).edit()
+                    .putBoolean(CLAVE_DEBE_CAMBIAR, false).apply()
+            }
         }
     }
 
@@ -309,7 +397,9 @@ object Cuenta {
         alTerminar: ((Boolean) -> Unit)? = null
     ) {
         val contextoAplicacion = contexto.applicationContext
-        if (!haySesion(contextoAplicacion)) {
+        if (!haySesion(contextoAplicacion) ||
+            debeCambiarContrasena(contextoAplicacion)
+        ) {
             alTerminar?.invoke(false)
             return
         }
@@ -351,6 +441,15 @@ object Cuenta {
 
     private fun sincronizarBloqueado(contexto: Context, forzado: Boolean): Boolean {
         if (tokenActual(contexto) == null) return false
+        if (debeCambiarContrasena(contexto)) {
+            preferencias(contexto).edit()
+                .putString(
+                    CLAVE_ULTIMO_ERROR,
+                    EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO
+                )
+                .apply()
+            return false
+        }
         val preferencias = preferencias(contexto)
         val ahora = System.currentTimeMillis()
         val ultimoIntento = preferencias.getLong(CLAVE_ULTIMO_INTENTO, 0L)
@@ -398,10 +497,28 @@ object Cuenta {
             cancelarSincronizacionProgramada()
             true
         } catch (excepcion: ExcepcionCuenta) {
-            preferencias.edit()
-                .putString(CLAVE_ULTIMO_ERROR, excepcion.message ?: "")
-                .apply()
-            if (excepcion.codigo == 401) limpiarSesion(contexto)
+            if (EstadoCuenta.requiereCambio(excepcion.codigoApi)) {
+                preferencias.edit()
+                    .putBoolean(CLAVE_DEBE_CAMBIAR, true)
+                    .putString(
+                        CLAVE_ULTIMO_ERROR,
+                        EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO
+                    )
+                    .apply()
+            } else {
+                preferencias.edit()
+                    .putString(CLAVE_ULTIMO_ERROR, excepcion.message ?: "")
+                    .apply()
+            }
+            if (excepcion.codigo == 401 ||
+                EstadoCuenta.esBloqueada(excepcion.codigoApi)
+            ) {
+                limpiarSesion(contexto)
+                if (EstadoCuenta.esBloqueada(excepcion.codigoApi)) {
+                    preferencias.edit()
+                        .putBoolean(CLAVE_AVISO_BLOQUEO, true).apply()
+                }
+            }
             false
         } catch (_: Exception) {
             preferencias.edit()
@@ -880,11 +997,17 @@ object Cuenta {
             ?: throw ExcepcionCuenta(
                 "El servidor no ha devuelto una sesión válida. Inténtalo de nuevo."
             )
-        val usuario = UsuarioCuenta(
-            objetoUsuario.optString("correo").ifBlank { correoRespaldo },
-            objetoUsuario.optString("nombre"),
-            objetoUsuario.optString("rol")
+        val usuario = usuarioDesdeObjeto(
+            objetoUsuario,
+            preferencias(contexto),
+            correoRespaldo = correoRespaldo,
+            nombreRespaldo = ""
         )
+        if (usuario.bloqueado) {
+            throw ExcepcionCuenta(
+                EstadoCuenta.MENSAJE_BLOQUEADA, 403, EstadoCuenta.CODIGO_BLOQUEADA
+            )
+        }
         val caducaEn = analizarCaducidad(sesion?.opt("caducaEn") ?: respuesta.opt("caducaEn"))
         cifrarToken(contexto, token)
         val preferencias = preferencias(contexto)
@@ -894,6 +1017,7 @@ object Cuenta {
             .putString(CLAVE_CORREO, usuario.correo)
             .putString(CLAVE_NOMBRE, usuario.nombre)
             .putString(CLAVE_ROL, usuario.rol)
+            .putBoolean(CLAVE_DEBE_CAMBIAR, usuario.debeCambiarContrasena)
             .putLong(CLAVE_CADUCA_EN, caducaEn)
             .putBoolean(CLAVE_INVITADO, false)
             .putString(CLAVE_ULTIMO_ERROR, "")
@@ -916,6 +1040,7 @@ object Cuenta {
             .remove(CLAVE_CORREO)
             .remove(CLAVE_NOMBRE)
             .remove(CLAVE_ROL)
+            .remove(CLAVE_DEBE_CAMBIAR)
             .remove(CLAVE_CADUCA_EN)
             .remove(CLAVE_ULTIMA_SINCRONIZACION)
             .remove(CLAVE_ULTIMO_INTENTO)
@@ -1076,8 +1201,24 @@ object Cuenta {
                 }
             }
             if (codigo !in 200..299) {
-                val mensaje = objeto.optString("error").ifBlank { mensajeGenerico(codigo) }
-                throw ExcepcionCuenta(mensaje, codigo)
+                val codigoApi = objeto.optString("codigo")
+                val mensaje = when {
+                    EstadoCuenta.esBloqueada(codigoApi) ->
+                        EstadoCuenta.MENSAJE_BLOQUEADA
+                    EstadoCuenta.requiereCambio(codigoApi) ->
+                        EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO
+                    else -> objeto.optString("error").ifBlank { mensajeGenerico(codigo) }
+                }
+                if (conSesion && ruta != "/salir" &&
+                    EstadoCuenta.esBloqueada(codigoApi)
+                ) {
+                    limpiarSesion(contexto)
+                }
+                if (conSesion && EstadoCuenta.requiereCambio(codigoApi)) {
+                    preferencias(contexto).edit()
+                        .putBoolean(CLAVE_DEBE_CAMBIAR, true).apply()
+                }
+                throw ExcepcionCuenta(mensaje, codigo, codigoApi)
             }
             return objeto
         } catch (excepcion: ExcepcionCuenta) {

@@ -48,3 +48,24 @@ object EstadoExterno {
     fun fresco(momento: Long, ahora: Long, caducidadMs: Long): Boolean =
         momento > 0L && ahora - momento in 0..caducidadMs
 }
+
+object EstadoCuenta {
+    const val CODIGO_BLOQUEADA = "cuenta_bloqueada"
+    const val CODIGO_CAMBIO_REQUERIDO = "cambio_contrasena_requerido"
+    const val MENSAJE_BLOQUEADA =
+        "Esta cuenta está bloqueada. Contacta con el administrador de KEBRAO."
+    const val MENSAJE_CAMBIO_OBLIGATORIO =
+        "Debes cambiar tu contraseña antes de seguir usando tu cuenta. " +
+            "Tu biblioteca de este móvil no se pierde."
+
+    fun esBloqueada(codigoApi: String): Boolean = codigoApi == CODIGO_BLOQUEADA
+
+    fun requiereCambio(codigoApi: String): Boolean =
+        codigoApi == CODIGO_CAMBIO_REQUERIDO
+
+    fun clasificar(bloqueado: Boolean, debeCambiarContrasena: Boolean): String = when {
+        bloqueado -> "bloqueada"
+        debeCambiarContrasena -> "debeCambiar"
+        else -> "normal"
+    }
+}

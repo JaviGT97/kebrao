@@ -1,4 +1,4 @@
-# Cuentas KEBRAO, fase 4
+# Cuentas KEBRAO y portal admin
 
 La API vive en `functions/api/[[ruta]].js` y responde bajo `/api/...` en el proyecto
 Cloudflare Pages `kebrao-stream`. No toca `/stream` ni `/oyentes`. Sin base de datos
@@ -16,12 +16,15 @@ devuelve 503, así que desplegar este código no rompe la radio.
 4. Volver a desplegar el proyecto y comprobar `https://kebrao-stream.pages.dev/api/salud`:
    debe responder `{"estado":"ok","cuentas":true}`.
 
-En producción la D1 `kebrao-usuarios` ya existe con el esquema de fase 1 y no hay que
-tocarla a mano: la primera sincronización, recuperación o borrado migra sola, creando
-las tablas `canciones_borradas` y `recuperaciones` si faltan y añadiendo a `canciones`
-las columnas `actualizado_en` y `letra` si faltan. El esquema versionado ya incluye
-todo para instalaciones nuevas. Las canciones antiguas sin `actualizado_en` se sirven con
-`actualizadoEn` igual a su `momento` hasta que una sincronización las actualice.
+En producción la D1 `kebrao-usuarios` ya existe con un esquema anterior y no hay que
+tocarla a mano: la primera petición con base de datos (todas salvo `GET /api/salud` y
+`OPTIONS`) migra sola de forma idempotente. Crea si faltan las tablas
+`canciones_borradas`, `recuperaciones` y `actividad` con sus índices, y añade si faltan
+las columnas `actualizado_en` y `letra` en `canciones`; `bloqueado`, `bloqueado_en`,
+`motivo_bloqueo` y `debe_cambiar_contrasena` en `usuarios`; e `ip` y `ultimo_uso_en` en
+`sesiones`. El esquema versionado ya incluye todo para instalaciones nuevas. Las
+canciones antiguas sin `actualizado_en` se sirven con `actualizadoEn` igual a su
+`momento` hasta que una sincronización las actualice.
 
 ## Cuenta administradora
 
@@ -47,15 +50,40 @@ UPDATE usuarios SET rol = 'administrador' WHERE correo = 'correo-de-javier';
 - `POST /api/recuperacion` con `correo` (sin sesión; respuesta genérica idéntica exista o no
   la cuenta, con `envioActivado` según la configuración de correo)
 - `POST /api/recuperacion/confirmar` con `token` y `contrasenaNueva` (sin sesión)
-- `GET /api/admin/usuarios` solo con rol administrador: `identificador`, `nombre`, `correo`,
-  `rol`, `creadoEn` y `ultimoAccesoEn`, nunca huellas ni tokens
-- `PATCH /api/admin/usuarios/:id` con `rol` (`usuario` o `administrador`), solo administrador
+- `GET /api/admin/resumen` solo administrador: conteos (`usuarios`, `administradores`,
+  `bloqueados`, altas de 7 y 30 días, accesos de 24 horas y 7 días, fallos de 24 horas,
+  `sesionesActivas`, eventos de 24 horas), `serie` de 14 días con `dia`, `altas`,
+  `accesos` y `fallos`, y `eventosRecientes` con los 20 últimos eventos de actividad
+- `GET /api/admin/usuarios` solo administrador, con `busqueda`, `rol`,
+  `estado` (`todos`, `activos`, `bloqueados`, `debe_cambiar`), `orden` (`recientes`,
+  `antiguos`, `ultimo_acceso`, `correo`), `pagina` y `porPagina` (25 por defecto, 100
+  máximo). Devuelve `usuarios` enriquecidos con `sesionesActivas`, `canciones`,
+  `meGusta` y `ultimaActividadEn`, más `total`, `pagina`, `porPagina` y `paginas`. Sin
+  parámetros sigue devolviendo `usuarios`, como antes
+- `POST /api/admin/usuarios` solo administrador, con `correo`, `nombre`, `rol` y `modo`
+  (`temporal` o `enlace`): 201 con `usuario` y, según el modo, `contrasenaTemporal` o
+  `enlaceRecuperacion` (`/?recuperacion=TOKEN`) con `caducaEn` a 7 días. Duplicado, 409
+- `GET /api/admin/usuarios/:id` solo administrador: `usuario` enriquecido, `sesiones`
+  activas (`identificador`, `dispositivo`, `ip`, `creadoEn`, `ultimoUsoEn`, `caducaEn`,
+  `actual`) y `actividad` con los 30 últimos eventos del usuario
+- `PATCH /api/admin/usuarios/:id` solo administrador, acepta combinaciones de `rol`,
+  `bloqueado`, `motivoBloqueo`, `nombre` y `restablecer` (`temporal` o `enlace`):
+  devuelve `usuario` y, si se restablece, `contrasenaTemporal` o `enlaceRecuperacion`
+  con `caducaEn`
 - `DELETE /api/admin/usuarios/:id` solo administrador, borra al usuario y todos sus datos
+- `DELETE /api/admin/usuarios/:id/sesiones` solo administrador, revoca todas sus sesiones
+- `DELETE /api/admin/usuarios/:id/sesiones/:sesion` solo administrador, revoca una sesión
+- `GET /api/admin/actividad` solo administrador, con `tipo`, `usuario` (identificador o
+  correo), `busqueda`, `desde`, `hasta`, `pagina` y `porPagina`: devuelve `eventos` con
+  `detalle` ya como objeto, `total`, `pagina`, `porPagina`, `paginas` y `tipos`
 - `GET /api/sincronizacion` baja el estado completo del usuario
 - `POST /api/sincronizacion` sube el estado del dispositivo y devuelve el estado ya fusionado
 
 Las rutas con sesión piden la cabecera `Authorization: Bearer <token>`. El token solo se
-devuelve al registrarse o iniciar sesión y en la base de datos se guarda su huella.
+devuelve al registrarse o iniciar sesión y en la base de datos se guarda su huella. El
+perfil público incluye `bloqueado`, `bloqueadoEn`, `motivoBloqueo` y
+`debeCambiarContrasena`, nunca huellas ni tokens. Todas las rutas admin vuelven a exigir
+el rol `administrador` en cada petición, leído de la base de datos en ese momento.
 
 Entrar como invitado no necesita API: la radio y la identificación siguen funcionando sin
 cuenta, con la biblioteca local en cada dispositivo, como hasta ahora.
@@ -66,12 +94,48 @@ cuenta, con la biblioteca local en cada dispositivo, como hasta ahora.
 La gestión vive en `gestion.html`, separada de la web pública y de la app. Pide iniciar
 sesión de nuevo, guarda el token solo en `sessionStorage` con claves propias y la API
 exige rol `administrador` en cada petición, así que separar la página no es la seguridad.
-Un administrador puede promover a otros, quitarles el rol y borrarlos con todos sus
-datos sincronizados (sesiones, recuperaciones, canciones, tumbas, estadísticas y
-ajustes). No puede cambiarse su propio rol ni borrarse a sí mismo desde el panel: la
-API responde 403 y la página no ofrece acciones en su fila. Para borrar su propia
-cuenta sigue existiendo `DELETE /api/cuenta` con su contraseña. Borrar o degradar a
-otro administrador sí está permitido, así que conviene tener claro quién tiene el rol.
+Un administrador puede ver el resumen y la actividad, buscar y filtrar usuarios, crear
+cuentas con contraseña temporal o enlace de recuperación, editar nombre y rol, bloquear
+y desbloquear con motivo, restablecer contraseñas, revocar sesiones y borrar usuarios
+con todos sus datos sincronizados (sesiones, recuperaciones, canciones, tumbas,
+estadísticas y ajustes). Su propia cuenta está protegida en el panel: no puede cambiarse
+el rol, bloquearse, restablecerse, revocarse las sesiones ni borrarse; la API responde
+403. Para borrar su propia cuenta sigue existiendo `DELETE /api/cuenta` con su
+contraseña. Borrar o degradar a otro administrador sí está permitido, así que conviene
+tener claro quién tiene el rol.
+
+Crear con modo `temporal` genera una contraseña fuerte y legible en bloques separados
+por guiones, que solo se devuelve esa vez en la respuesta; crear con modo `enlace` deja
+una contraseña aleatoria inutilizable y un enlace de recuperación de 7 días para que la
+persona elija la suya. En ambos casos, y también al restablecer, la cuenta queda con
+`debeCambiarContrasena`: puede iniciar sesión, ver su perfil, cambiar la contraseña,
+salir, salir de todas y borrar su cuenta, pero el resto de rutas responde 403 con
+`codigo: "cambio_contrasena_requerido"` hasta que la cambie. Cambiarla con sesión o
+confirmar un enlace de recuperación limpia esa marca. Restablecer revoca las sesiones y
+los enlaces anteriores.
+
+## Bloqueos y actividad
+
+Bloquear una cuenta revoca al momento sus sesiones y sus enlaces de recuperación y
+guarda fecha y motivo. Si intenta entrar con la contraseña correcta, la API responde 403
+con `codigo: "cuenta_bloqueada"` y el mensaje «Esta cuenta está bloqueada. Contacta con
+el administrador de KEBRAO.», sin crear sesión; con la contraseña mala sigue siendo el
+401 genérico de siempre, para no revelar nada a quien no conoce la contraseña. Una
+sesión que ya existiera de una cuenta bloqueada recibe ese mismo 403 en todo salvo en
+`POST /api/salir`. Desbloquear limpia fecha y motivo.
+
+La tabla `actividad` registra registro, accesos correctos, fallidos y bloqueados,
+cierres de sesión, cambios de contraseña y de nombre, sincronizaciones (como máximo una
+por usuario y hora, con conteos), recuperaciones solicitadas (solo si la cuenta existe,
+sin cambiar la respuesta genérica) y completadas, borrado de cuenta y todas las acciones
+admin: crear, bloquear, desbloquear, cambiar rol, borrar, revocar sesiones, restablecer
+y editar. Cada evento guarda actor y objetivo con su correo, para que el registro
+sobreviva aunque la cuenta se borre, el resultado, la IP de conexión
+(`CF-Connecting-IP`, recortada), el dispositivo o agente recortado y un detalle JSON
+seguro y truncado. Nunca se guardan contraseñas, contraseñas temporales, tokens ni
+huellas. La retención es de 90 días: cada escritura en `actividad` poda los eventos de
+más de 90 días. Las sesiones guardan también su IP y su último uso, que se actualiza
+cuando han pasado más de 10 minutos desde el anterior.
 
 ## Recuperación de contraseña
 
@@ -91,6 +155,11 @@ PBKDF2 y sal nueva, y revoca todas las sesiones y tokens de recuperación del us
 Después hay que iniciar sesión con la contraseña nueva; no se crea sesión automática.
 Cambiar la contraseña con sesión también revoca los enlaces de recuperación pendientes.
 Los fallos de confirmación tienen su propio límite por IP (10 en 15 minutos, 429).
+Confirmar un enlace limpia también `debeCambiarContrasena`. Los enlaces que crea un
+administrador al crear o restablecer una cuenta usan la misma tabla y el mismo flujo de
+confirmación, pero caducan en 7 días en vez de 30 minutos y se entregan en la respuesta
+del panel como `/?recuperacion=TOKEN`, sin enviar correo. Bloquear una cuenta revoca
+también estos enlaces.
 
 La web enlaza «¿Olvidaste tu contraseña?» en el acceso, muestra el mensaje genérico y
 dice con honestidad si el envío por correo aún no está activado (lo sabe por
@@ -144,8 +213,10 @@ acceso y el pie: qué se guarda con cuenta (correo, nombre, fechas, dispositivo 
 sesión, biblioteca, estadísticas y ajustes) y para sincronizar, invitado solo local,
 contraseñas y tokens como huella, sin venta ni seguimiento publicitario, que no es
 cifrado de extremo a extremo, borrado de cuenta desde la propia página y contacto de
-derechos en el correo público de Javier. Si cambia lo que se guarda, hay que actualizar
-esa sección a la vez que el código.
+derechos en el correo público de Javier. Con el portal admin se guardan además la IP y
+el último uso de cada sesión y el registro de actividad con IP y dispositivo, con
+retención de 90 días; el texto de privacidad de la web y de la app debe reflejarlo. Si
+cambia lo que se guarda, hay que actualizar esa sección a la vez que el código.
 
 ## Sincronización
 
@@ -231,16 +302,25 @@ con Google, no bajar las iteraciones a niveles inseguros.
 
 `node tools/probar-usuarios.mjs` levanta el esquema en SQLite en memoria y prueba registro,
 duplicado, acceso, perfil, cambio de contraseña, cierre de sesión, permisos de
-administrador y borrado de cuenta contra el código real de la API. De la fase 4 prueba la
-lista admin sin huellas, promover y quitar administrador, la protección de la propia
-cuenta, el borrado admin en cascada, la respuesta genérica de recuperación exista o no la
-cuenta, huella y caducidad de 30 minutos, invalidación del enlace anterior, un solo uso,
-caducidad, revocación de sesiones, el límite por IP y correo, el gancho de Resend con
-`fetch` simulado (sin variables no envía; con variables envía el enlace y el token nunca
-va en la respuesta) y la migración automática de `recuperaciones`. De sincronización
-prueba subida y bajada, fusión de duplicados con acentos y mayúsculas, `veces` máximo,
-favorito por fecha y en empate, tumba que no resucita ni con fecha igual, revival
-posterior, estadísticas por máximo sin doble conteo al resincronizar, ajustes por fecha,
-fusión de `estadisticas_detalle`, rechazos de validación sin tocar el estado, 401 sin
-sesión, la migración automática desde el esquema de fase 1 y que borrar la cuenta
+administrador y borrado de cuenta contra el código real de la API. Del portal admin
+prueba el resumen con su serie de 14 días, la lista sin parámetros y con búsqueda, rol,
+estado, orden y paginación, el detalle con sesiones y actividad, crear y restablecer
+con contraseña temporal y con enlace de 7 días, que `debeCambiarContrasena` bloquea la
+sincronización y se limpia al cambiarla, bloquear con motivo (403 `cuenta_bloqueada` con
+la contraseña correcta, 401 genérico con la mala, revocación de sesiones y
+recuperaciones), desbloquear, la sesión existente de un bloqueado, revocar una sesión y
+todas, la protección de la propia cuenta, el 403 de quien no es administrador, la
+actividad con IP y dispositivo, su poda de 90 días, sus filtros y paginación, que el
+registro sobrevive al borrado con los correos, que ningún secreto aparece en actividad y
+la migración automática de `actividad` y las columnas nuevas. De recuperación prueba la
+respuesta genérica exista o no la cuenta, huella y caducidad de 30 minutos, invalidación
+del enlace anterior, un solo uso, caducidad, revocación de sesiones, el límite por IP y
+correo, el gancho de Resend con `fetch` simulado (sin variables no envía; con variables
+envía el enlace y el token nunca va en la respuesta) y la migración automática de
+`recuperaciones`. De sincronización prueba subida y bajada, fusión de duplicados con
+acentos y mayúsculas, `veces` máximo, favorito por fecha y en empate, tumba que no
+resucita ni con fecha igual, revival posterior, estadísticas por máximo sin doble conteo
+al resincronizar, ajustes por fecha, fusión de `estadisticas_detalle`, rechazos de
+validación sin tocar el estado, 401 sin sesión, el registro de sincronización una vez
+por hora, la migración automática desde el esquema de fase 1 y que borrar la cuenta
 borra también canciones, tumbas, estadísticas y ajustes.

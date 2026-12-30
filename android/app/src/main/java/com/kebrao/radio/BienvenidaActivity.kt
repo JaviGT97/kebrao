@@ -11,6 +11,11 @@ class BienvenidaActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Cuenta.debeCambiarContrasena(this)) {
+            abrirCuenta(crearCuenta = false)
+            finish()
+            return
+        }
         if (Cuenta.estado(this) != ModoCuenta.SIN_SESION) {
             entrarALaRadio()
             return
@@ -32,6 +37,11 @@ class BienvenidaActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (pantallaMostrada && Cuenta.debeCambiarContrasena(this)) {
+            abrirCuenta(crearCuenta = false)
+            finish()
+            return
+        }
         if (pantallaMostrada && Cuenta.estado(this) != ModoCuenta.SIN_SESION) {
             entrarALaRadio()
         }

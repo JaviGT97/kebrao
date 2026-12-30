@@ -12,7 +12,7 @@
 <meta name="twitter:card" content="summary">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="assets/cuenta-web.css?v=20261230-202">
+<link rel="stylesheet" href="assets/cuenta-web.css?v=20261230-204">
 <script>
 (() => {
   "use strict";
@@ -338,6 +338,13 @@
             <div class="perfil-dato"><strong id="perfilDias">0</strong><span>Días con escucha</span></div>
             <div class="perfil-dato"><strong id="perfilMeGusta">0</strong><span>En Me gusta</span></div>
           </div>
+          <div class="cuenta-cambio-obligatorio hidden" id="cuentaCambioObligatorio" role="alert">
+            <h3>Cambia tu contraseña para seguir</h3>
+            <p class="cuenta-texto">Por seguridad, tu cuenta pide una contraseña nueva antes de sincronizar o usar la cuenta. Tu biblioteca de este navegador no se pierde: seguirá aquí y se sincronizará en cuanto la cambies. También puedes cerrar sesión o borrar la cuenta.</p>
+            <div class="cuenta-botones">
+              <button class="cuenta-boton principal" id="cuentaCambioObligatorioIr" type="button">Cambiar contraseña ahora</button>
+            </div>
+          </div>
           <form class="cuenta-formulario perfil-nombre-formulario" id="perfilNombreFormulario" novalidate>
             <div class="cuenta-campo">
               <label for="perfilNombre">Nombre visible</label>
@@ -544,6 +551,7 @@
           <li><b>Con cuenta</b> guardamos tu correo, tu nombre visible, la fecha de alta y de último acceso, el dispositivo de cada sesión, tu biblioteca (Historial y Me gusta, con sus datos de canción), tus estadísticas de escucha e identificación y tus ajustes de sonido. Sirve solo para que entres y para sincronizar todo eso entre la web y la app.</li>
           <li><b>Como invitado</b> no se crea cuenta ni se sube tu biblioteca: queda solo en este navegador o en tu móvil.</li>
           <li><b>Contraseñas y enlaces:</b> nunca guardamos tu contraseña tal cual, solo su huella con sal (PBKDF2). Los tokens de sesión y de recuperación también se guardan solo como huella; el de recuperación caduca en 30 minutos y sirve una sola vez. Para frenar ataques guardamos además huellas de intentos de acceso, registro y recuperación, que se borran solas en 24 horas.</li>
+          <li><b>Actividad y seguridad:</b> el servidor guarda un registro de actividad con tu dirección IP, el dispositivo y los eventos de tu cuenta y de administración (por ejemplo, accesos, bloqueos y cambios de contraseña), para proteger las cuentas y revisar abusos. Ese registro se borra solo a los 90 días y solo pueden verlo los administradores de KEBRAO. En ese registro nunca se guardan contraseñas, tokens ni huellas.</li>
           <li><b>Sin venta ni seguimiento publicitario:</b> no vendemos tus datos ni los usamos para publicidad. Esto no es cifrado de extremo a extremo: quien administra el servidor podría ver los datos sincronizados, así que no guardes en tu biblioteca nada que no quieras compartir con la administración de KEBRAO.</li>
           <li><b>Borrar es fácil:</b> con sesión iniciada puedes borrar tu cuenta y sus datos sincronizados desde esta misma página, en «Borrar cuenta». La copia local de este navegador se conserva hasta que la borres tú.</li>
           <li><b>Tus derechos:</b> para acceder, corregir o borrar tus datos, o para cualquier duda de privacidad, escribe a <a class="cuenta-enlace" href="mailto:garridoterronjavier@gmail.com">garridoterronjavier@gmail.com</a>.</li>
@@ -902,6 +910,6 @@
   });
 })();
 </script>
-<script src="assets/cuenta-web.js?v=20261230-202"></script>
+<script src="assets/cuenta-web.js?v=20261230-204"></script>
 </body>
 </html>

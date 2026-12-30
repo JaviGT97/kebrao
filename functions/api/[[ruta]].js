@@ -18,6 +18,17 @@ const MAXIMO_FALLOS_CONFIRMACION = 10;
 const MAXIMO_REGISTROS_POR_IP = 10;
 const VENTANA_REGISTRO_MS = 60 * 60 * 1000;
 const MAXIMO_CARACTERES_CUERPO = 16384;
+const DIAS_ACTIVIDAD = 90;
+const MINUTOS_SINCRONIZACION_ACTIVIDAD = 60;
+const DIAS_ENLACE_ADMIN = 7;
+const TIPOS_ACTIVIDAD = [
+  "registro", "acceso_correcto", "acceso_fallido", "acceso_bloqueado",
+  "cierre_sesion", "cierre_todas_sesiones", "cambio_contrasena", "cambio_nombre",
+  "sincronizacion", "recuperacion_solicitada", "recuperacion_completada",
+  "cuenta_borrada", "admin_crear_usuario", "admin_bloquear", "admin_desbloquear",
+  "admin_cambiar_rol", "admin_borrar_usuario", "admin_revocar_sesiones",
+  "admin_restablecer_contrasena", "admin_editar_usuario"
+];
 const basesMigradas = new WeakSet();
 const ORIGENES_PERMITIDOS = new Set([
   "https://javigt97.github.io",
@@ -101,6 +112,10 @@ function error(peticion, estado, mensaje) {
   return respuesta(peticion, estado, { error: mensaje });
 }
 
+function errorConCodigo(peticion, estado, mensaje, codigo) {
+  return respuesta(peticion, estado, { error: mensaje, codigo });
+}
+
 async function leerJson(peticion) {
   const longitud = Number(peticion.headers.get("Content-Length") || 0);
   if (longitud > MAXIMO_CARACTERES_CUERPO) return null;
@@ -121,20 +136,122 @@ function perfilPublico(usuario) {
     nombre: usuario.nombre_visible,
     rol: usuario.rol,
     creadoEn: usuario.creado_en,
-    ultimoAccesoEn: usuario.ultimo_acceso_en
+    ultimoAccesoEn: usuario.ultimo_acceso_en || null,
+    bloqueado: usuario.bloqueado === 1 || usuario.bloqueado === true,
+    bloqueadoEn: usuario.bloqueado_en || null,
+    motivoBloqueo: usuario.motivo_bloqueo || "",
+    debeCambiarContrasena: usuario.debe_cambiar_contrasena === 1 ||
+      usuario.debe_cambiar_contrasena === true
   };
 }
 
-async function crearSesion(base, usuario, dispositivo) {
+function perfilEnriquecido(fila) {
+  return {
+    ...perfilPublico(fila),
+    sesionesActivas: Number(fila.sesiones_activas) || 0,
+    canciones: Number(fila.canciones_total) || 0,
+    meGusta: Number(fila.me_gusta_total) || 0,
+    ultimaActividadEn: fila.ultima_actividad_en || null
+  };
+}
+
+function detalleSeguro(valor, profundidad = 0) {
+  if (valor === null || typeof valor === "boolean") return valor;
+  if (typeof valor === "number") return Number.isFinite(valor) ? valor : null;
+  if (typeof valor === "string") return valor.slice(0, 300);
+  if (profundidad >= 4) return "[recortado]";
+  if (Array.isArray(valor)) {
+    return valor.slice(0, 20).map(elemento => detalleSeguro(elemento, profundidad + 1));
+  }
+  if (valor && typeof valor === "object") {
+    const resultado = {};
+    for (const [clave, elemento] of Object.entries(valor).slice(0, 30)) {
+      if (/contrasena|token|huella|secreto|clave|autorizacion|cookie/i.test(clave) ||
+          /(^|_)sal(_|$)/i.test(clave)) continue;
+      resultado[clave.slice(0, 80)] = detalleSeguro(elemento, profundidad + 1);
+    }
+    return resultado;
+  }
+  return String(valor).slice(0, 300);
+}
+
+async function registrarActividad(base, peticion, datos = {}) {
+  const ahora = new Date();
+  const detalle = datos.detalle && typeof datos.detalle === "object" &&
+    !Array.isArray(datos.detalle) ? detalleSeguro(datos.detalle) : {};
+  let textoDetalle = JSON.stringify(detalle);
+  if (textoDetalle.length > 2000) textoDetalle = JSON.stringify({ truncado: true });
+  const dispositivo = typeof datos.dispositivo === "string" && datos.dispositivo.trim()
+    ? datos.dispositivo.trim()
+    : (peticion && peticion.headers.get("User-Agent") || "");
+  const ip = peticion ? (peticion.headers.get("CF-Connecting-IP") || "") : "";
+  await base.prepare(
+    "INSERT INTO actividad (identificador, creado_en, tipo, resultado, actor, actor_correo, " +
+    "objetivo, objetivo_correo, ip, dispositivo, detalle) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(
+    aleatorioHex(16), ahora.toISOString(),
+    String(datos.tipo || "").slice(0, 80),
+    String(datos.resultado || "correcto").slice(0, 40),
+    String(datos.actor || "").slice(0, 64),
+    normalizarCorreo(datos.actorCorreo).slice(0, 254),
+    String(datos.objetivo || "").slice(0, 64),
+    normalizarCorreo(datos.objetivoCorreo).slice(0, 254),
+    ip.trim().slice(0, 64), dispositivo.slice(0, 200), textoDetalle
+  ).run();
+  const limite = new Date(ahora.getTime() - DIAS_ACTIVIDAD * 24 * 60 * 60 * 1000).toISOString();
+  await base.prepare("DELETE FROM actividad WHERE creado_en < ?").bind(limite).run();
+}
+
+function eventoPublico(fila) {
+  let detalle = {};
+  try {
+    const analizado = JSON.parse(fila.detalle || "{}");
+    if (analizado && typeof analizado === "object" && !Array.isArray(analizado)) {
+      detalle = analizado;
+    }
+  } catch {
+    detalle = {};
+  }
+  return {
+    identificador: fila.identificador,
+    creadoEn: fila.creado_en,
+    tipo: fila.tipo,
+    resultado: fila.resultado || "",
+    actor: fila.actor || "",
+    actorCorreo: fila.actor_correo || "",
+    objetivo: fila.objetivo || "",
+    objetivoCorreo: fila.objetivo_correo || "",
+    ip: fila.ip || "",
+    dispositivo: fila.dispositivo || "",
+    detalle
+  };
+}
+
+function paginacionDeConsulta(parametros) {
+  const paginaBruta = Number(parametros.get("pagina"));
+  const porPaginaBruta = Number(parametros.get("porPagina"));
+  const pagina = Number.isInteger(paginaBruta) && paginaBruta >= 1 ? paginaBruta : 1;
+  const porPagina = Number.isInteger(porPaginaBruta) && porPaginaBruta >= 1
+    ? Math.min(porPaginaBruta, 100) : 25;
+  return { pagina, porPagina, desplazamiento: (pagina - 1) * porPagina };
+}
+
+function patronBusqueda(texto) {
+  return "%" + texto.toLowerCase().replace(/[\\%_]/g, caracter => "\\" + caracter) + "%";
+}
+
+async function crearSesion(base, usuario, dispositivo, peticion) {
   const token = aleatorioHex(32);
   const ahora = new Date();
   const caduca = new Date(ahora.getTime() + DIAS_SESION * 24 * 60 * 60 * 1000);
+  const ip = peticion ? (peticion.headers.get("CF-Connecting-IP") || "") : "";
   await base.prepare(
-    "INSERT INTO sesiones (identificador, usuario, huella_token, dispositivo, creado_en, caduca_en) VALUES (?, ?, ?, ?, ?, ?)"
+    "INSERT INTO sesiones (identificador, usuario, huella_token, dispositivo, creado_en, caduca_en, ip, ultimo_uso_en) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
   ).bind(
     aleatorioHex(16), usuario.identificador, await huellaTexto(token),
     typeof dispositivo === "string" ? dispositivo.slice(0, 80) : "",
-    ahora.toISOString(), caduca.toISOString()
+    ahora.toISOString(), caduca.toISOString(), ip.trim().slice(0, 64), ahora.toISOString()
   ).run();
   return { token, caducaEn: caduca.toISOString() };
 }
@@ -144,10 +261,22 @@ async function usuarioDeSesion(base, peticion) {
   const coincidencia = autorizacion.match(/^Bearer\s+([a-f0-9]{64})$/i);
   if (!coincidencia) return null;
   const huella = await huellaTexto(coincidencia[1].toLowerCase());
+  const ahora = new Date();
   const fila = await base.prepare(
-    "SELECT u.*, s.identificador AS sesion FROM sesiones s JOIN usuarios u ON u.identificador = s.usuario WHERE s.huella_token = ? AND s.caduca_en > ?"
-  ).bind(huella, new Date().toISOString()).first();
-  return fila || null;
+    "SELECT u.*, s.identificador AS sesion, s.dispositivo AS sesion_dispositivo, " +
+    "s.ip AS sesion_ip, s.creado_en AS sesion_creado_en, " +
+    "s.ultimo_uso_en AS sesion_ultimo_uso_en, s.caduca_en AS sesion_caduca_en " +
+    "FROM sesiones s JOIN usuarios u ON u.identificador = s.usuario " +
+    "WHERE s.huella_token = ? AND s.caduca_en > ?"
+  ).bind(huella, ahora.toISOString()).first();
+  if (!fila) return null;
+  const ultimoUso = fila.sesion_ultimo_uso_en ? Date.parse(fila.sesion_ultimo_uso_en) : 0;
+  if (!ultimoUso || ultimoUso < ahora.getTime() - 10 * 60 * 1000) {
+    fila.sesion_ultimo_uso_en = ahora.toISOString();
+    await base.prepare("UPDATE sesiones SET ultimo_uso_en = ? WHERE identificador = ?")
+      .bind(fila.sesion_ultimo_uso_en, fila.sesion).run();
+  }
+  return fila;
 }
 
 async function claveIntentos(peticion, correo) {
@@ -203,7 +332,13 @@ async function registrar(contexto, base, datos) {
     sal, ITERACIONES, nombre, "usuario", usuario.creado_en
   ).run();
   await registrarIntento(base, claveRegistro, false);
-  const sesion = await crearSesion(base, usuario, datos.dispositivo);
+  await registrarActividad(base, contexto.request, {
+    tipo: "registro", resultado: "correcto",
+    actor: usuario.identificador, actorCorreo: correo,
+    objetivo: usuario.identificador, objetivoCorreo: correo,
+    dispositivo: datos.dispositivo, detalle: { rol: "usuario" }
+  });
+  const sesion = await crearSesion(base, usuario, datos.dispositivo, contexto.request);
   return respuesta(contexto.request, 201, { usuario: perfilPublico(usuario), sesion });
 }
 
@@ -222,13 +357,37 @@ async function acceder(contexto, base, datos) {
   const huella = await huellaContrasena(datos.contrasena, sal, iteraciones);
   if (!usuario || !igualesSeguro(huella, usuario.huella_contrasena)) {
     await registrarIntento(base, clave, false);
+    await registrarActividad(base, contexto.request, {
+      tipo: "acceso_fallido", resultado: "fallido",
+      actor: "", actorCorreo: correo,
+      objetivo: usuario ? usuario.identificador : "", objetivoCorreo: correo,
+      dispositivo: datos.dispositivo, detalle: { motivo: "credenciales" }
+    });
     return error(contexto.request, 401, "Correo o contraseña incorrectos.");
+  }
+  if (usuario.bloqueado === 1 || usuario.bloqueado === true) {
+    await registrarActividad(base, contexto.request, {
+      tipo: "acceso_bloqueado", resultado: "bloqueado",
+      actor: usuario.identificador, actorCorreo: correo,
+      objetivo: usuario.identificador, objetivoCorreo: correo,
+      dispositivo: datos.dispositivo,
+      detalle: { motivoBloqueo: usuario.motivo_bloqueo || "" }
+    });
+    return errorConCodigo(contexto.request, 403,
+      "Esta cuenta está bloqueada. Contacta con el administrador de KEBRAO.",
+      "cuenta_bloqueada");
   }
   await registrarIntento(base, clave, true);
   usuario.ultimo_acceso_en = new Date().toISOString();
   await base.prepare("UPDATE usuarios SET ultimo_acceso_en = ? WHERE identificador = ?")
     .bind(usuario.ultimo_acceso_en, usuario.identificador).run();
-  const sesion = await crearSesion(base, usuario, datos.dispositivo);
+  const sesion = await crearSesion(base, usuario, datos.dispositivo, contexto.request);
+  await registrarActividad(base, contexto.request, {
+    tipo: "acceso_correcto", resultado: "correcto",
+    actor: usuario.identificador, actorCorreo: correo,
+    objetivo: usuario.identificador, objetivoCorreo: correo,
+    dispositivo: datos.dispositivo, detalle: {}
+  });
   return respuesta(contexto.request, 200, { usuario: perfilPublico(usuario), sesion });
 }
 
@@ -255,9 +414,41 @@ async function asegurarMigracion(base) {
   await base.prepare(
     "CREATE INDEX IF NOT EXISTS recuperaciones_por_caducidad ON recuperaciones(caduca_en)"
   ).run();
+  await base.prepare(
+    "CREATE TABLE IF NOT EXISTS actividad (" +
+    "identificador TEXT PRIMARY KEY, " +
+    "creado_en TEXT NOT NULL, " +
+    "tipo TEXT NOT NULL, " +
+    "resultado TEXT NOT NULL DEFAULT '', " +
+    "actor TEXT NOT NULL DEFAULT '', " +
+    "actor_correo TEXT NOT NULL DEFAULT '', " +
+    "objetivo TEXT NOT NULL DEFAULT '', " +
+    "objetivo_correo TEXT NOT NULL DEFAULT '', " +
+    "ip TEXT NOT NULL DEFAULT '', " +
+    "dispositivo TEXT NOT NULL DEFAULT '', " +
+    "detalle TEXT NOT NULL DEFAULT '{}')"
+  ).run();
+  await base.prepare(
+    "CREATE INDEX IF NOT EXISTS actividad_por_creado ON actividad(creado_en)"
+  ).run();
+  await base.prepare(
+    "CREATE INDEX IF NOT EXISTS actividad_por_tipo_creado ON actividad(tipo, creado_en)"
+  ).run();
+  await base.prepare(
+    "CREATE INDEX IF NOT EXISTS actividad_por_objetivo_creado ON actividad(objetivo, creado_en)"
+  ).run();
+  await base.prepare(
+    "CREATE INDEX IF NOT EXISTS actividad_por_actor_creado ON actividad(actor, creado_en)"
+  ).run();
   const columnas = [
     "ALTER TABLE canciones ADD COLUMN actualizado_en INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE canciones ADD COLUMN letra TEXT NOT NULL DEFAULT ''"
+    "ALTER TABLE canciones ADD COLUMN letra TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE usuarios ADD COLUMN bloqueado INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE usuarios ADD COLUMN bloqueado_en TEXT",
+    "ALTER TABLE usuarios ADD COLUMN motivo_bloqueo TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE usuarios ADD COLUMN debe_cambiar_contrasena INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE sesiones ADD COLUMN ip TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE sesiones ADD COLUMN ultimo_uso_en TEXT"
   ];
   for (const sentencia of columnas) {
     try {
@@ -736,7 +927,6 @@ function estadoPublico(estado) {
 }
 
 async function sincronizar(contexto, base, usuario, entrante) {
-  await asegurarMigracion(base);
   const estado = await cargarEstado(base, usuario.identificador);
   if (entrante) {
     const huellas = {
@@ -770,6 +960,34 @@ async function sincronizar(contexto, base, usuario, entrante) {
     await persistirEstado(base, usuario.identificador, estado, huellas);
   } else {
     resolverTumbas(estado);
+  }
+  const desdeActividad = new Date(
+    Date.now() - MINUTOS_SINCRONIZACION_ACTIVIDAD * 60 * 1000
+  ).toISOString();
+  const sincronizacionReciente = await base.prepare(
+    "SELECT identificador FROM actividad WHERE tipo = 'sincronizacion' " +
+    "AND (actor = ? OR objetivo = ?) AND creado_en > ? LIMIT 1"
+  ).bind(usuario.identificador, usuario.identificador, desdeActividad).first();
+  if (!sincronizacionReciente) {
+    const detalle = {
+      metodo: contexto.request.method,
+      canciones: estado.canciones.size,
+      borradas: estado.borradas.size,
+      estadisticas: estado.estadisticas.size,
+      ajustes: estado.ajustes.size
+    };
+    if (entrante) {
+      detalle.cancionesRecibidas = entrante.canciones.length;
+      detalle.borradasRecibidas = entrante.borradas.length;
+      detalle.estadisticasRecibidas = entrante.estadisticas.length;
+      detalle.ajustesRecibidos = entrante.ajustes.size;
+    }
+    await registrarActividad(base, contexto.request, {
+      tipo: "sincronizacion", resultado: "correcto",
+      actor: usuario.identificador, actorCorreo: usuario.correo,
+      objetivo: usuario.identificador, objetivoCorreo: usuario.correo,
+      dispositivo: usuario.sesion_dispositivo, detalle
+    });
   }
   return respuesta(contexto.request, 200, estadoPublico(estado));
 }
@@ -828,8 +1046,23 @@ async function enviarCorreoRecuperacion(entorno, correo, token) {
   return true;
 }
 
+async function crearRecuperacion(base, identificadorUsuario, duracionMs) {
+  const token = aleatorioHex(32);
+  const ahora = new Date();
+  const caduca = new Date(ahora.getTime() + duracionMs);
+  await base.prepare("DELETE FROM recuperaciones WHERE usuario = ?")
+    .bind(identificadorUsuario).run();
+  await base.prepare(
+    "INSERT INTO recuperaciones (identificador, usuario, huella_token, creado_en, caduca_en, usado_en) " +
+    "VALUES (?, ?, ?, ?, ?, NULL)"
+  ).bind(
+    aleatorioHex(16), identificadorUsuario, await huellaTexto(token),
+    ahora.toISOString(), caduca.toISOString()
+  ).run();
+  return { token, caducaEn: caduca.toISOString() };
+}
+
 async function solicitarRecuperacion(contexto, base, datos) {
-  await asegurarMigracion(base);
   const correo = normalizarCorreo(datos.correo);
   const envioActivado = configuracionCorreoRecuperacion(contexto.env).activa;
   const respuestaGenerica = () => respuesta(contexto.request, 200, {
@@ -849,20 +1082,19 @@ async function solicitarRecuperacion(contexto, base, datos) {
   if (bloqueadaIp || bloqueadaCorreo) return respuestaGenerica();
   await registrarIntento(base, claveIp, false);
   await registrarIntento(base, claveCorreo, false);
-  const token = aleatorioHex(32);
-  const huella = await huellaTexto(token);
   const usuario = correoValido(correo)
     ? await base.prepare("SELECT identificador, correo FROM usuarios WHERE correo = ?").bind(correo).first()
     : null;
   if (usuario) {
-    const ahora = new Date();
-    const caduca = new Date(ahora.getTime() + MINUTOS_RECUPERACION * 60 * 1000);
-    await base.prepare("DELETE FROM recuperaciones WHERE usuario = ?").bind(usuario.identificador).run();
-    await base.prepare(
-      "INSERT INTO recuperaciones (identificador, usuario, huella_token, creado_en, caduca_en, usado_en) " +
-      "VALUES (?, ?, ?, ?, ?, NULL)"
-    ).bind(aleatorioHex(16), usuario.identificador, huella, ahora.toISOString(), caduca.toISOString()).run();
-    const envio = enviarCorreoRecuperacion(contexto.env, usuario.correo, token).catch(() => {
+    const recuperacion = await crearRecuperacion(
+      base, usuario.identificador, MINUTOS_RECUPERACION * 60 * 1000);
+    await registrarActividad(base, contexto.request, {
+      tipo: "recuperacion_solicitada", resultado: "correcto",
+      actor: usuario.identificador, actorCorreo: usuario.correo,
+      objetivo: usuario.identificador, objetivoCorreo: usuario.correo,
+      detalle: { envioActivado }
+    });
+    const envio = enviarCorreoRecuperacion(contexto.env, usuario.correo, recuperacion.token).catch(() => {
       console.error("No se pudo enviar el correo de recuperación.");
     });
     if (typeof contexto.waitUntil === "function") contexto.waitUntil(envio);
@@ -886,11 +1118,11 @@ async function confirmarRecuperacion(contexto, base, datos) {
       "El enlace de recuperación no es válido o ha caducado. Pide uno nuevo.");
   };
   if (!/^[a-f0-9]{64}$/.test(token)) return enlaceInvalido();
-  await asegurarMigracion(base);
   const ahora = new Date().toISOString();
   const fila = await base.prepare(
-    "SELECT r.identificador AS recuperacion, r.usuario, r.caduca_en, r.usado_en " +
-    "FROM recuperaciones r WHERE r.huella_token = ?"
+    "SELECT r.identificador AS recuperacion, r.usuario, r.caduca_en, r.usado_en, u.correo " +
+    "FROM recuperaciones r JOIN usuarios u ON u.identificador = r.usuario " +
+    "WHERE r.huella_token = ?"
   ).bind(await huellaTexto(token)).first();
   if (!fila || fila.usado_en || fila.caduca_en <= ahora) return enlaceInvalido();
   const marca = await base.prepare(
@@ -900,21 +1132,533 @@ async function confirmarRecuperacion(contexto, base, datos) {
   const sal = aleatorioHex(16);
   const huella = await huellaContrasena(datos.contrasenaNueva, sal, ITERACIONES);
   await base.prepare(
-    "UPDATE usuarios SET huella_contrasena = ?, sal_contrasena = ?, iteraciones = ? WHERE identificador = ?"
+    "UPDATE usuarios SET huella_contrasena = ?, sal_contrasena = ?, iteraciones = ?, " +
+    "debe_cambiar_contrasena = 0 WHERE identificador = ?"
   ).bind(huella, sal, ITERACIONES, fila.usuario).run();
   await base.prepare("DELETE FROM sesiones WHERE usuario = ?").bind(fila.usuario).run();
   await base.prepare("DELETE FROM recuperaciones WHERE usuario = ?").bind(fila.usuario).run();
+  await registrarActividad(base, contexto.request, {
+    tipo: "recuperacion_completada", resultado: "correcto",
+    actor: fila.usuario, actorCorreo: fila.correo,
+    objetivo: fila.usuario, objetivoCorreo: fila.correo,
+    detalle: {}
+  });
   return respuesta(contexto.request, 200, {
     estado: "Contraseña cambiada. Inicia sesión con la nueva; las sesiones anteriores se han cerrado."
   });
 }
 
 async function borrarDatosUsuario(base, identificador) {
-  await asegurarMigracion(base);
   for (const tabla of ["sesiones", "recuperaciones", "canciones", "canciones_borradas", "estadisticas", "ajustes"]) {
     await base.prepare("DELETE FROM " + tabla + " WHERE usuario = ?").bind(identificador).run();
   }
   await base.prepare("DELETE FROM usuarios WHERE identificador = ?").bind(identificador).run();
+}
+
+function columnasUsuarioEnriquecido() {
+  return "u.*, " +
+    "(SELECT COUNT(*) FROM sesiones s WHERE s.usuario = u.identificador AND s.caduca_en > ?) AS sesiones_activas, " +
+    "(SELECT COUNT(*) FROM canciones c WHERE c.usuario = u.identificador) AS canciones_total, " +
+    "(SELECT COUNT(*) FROM canciones c WHERE c.usuario = u.identificador AND c.me_gusta = 1) AS me_gusta_total, " +
+    "(SELECT MAX(a.creado_en) FROM actividad a WHERE a.actor = u.identificador OR a.objetivo = u.identificador) " +
+    "AS ultima_actividad_en";
+}
+
+async function filaUsuarioEnriquecido(base, identificador) {
+  return base.prepare(
+    "SELECT " + columnasUsuarioEnriquecido() + " FROM usuarios u WHERE u.identificador = ?"
+  ).bind(new Date().toISOString(), identificador).first();
+}
+
+async function obtenerObjetivoAdmin(base, identificador) {
+  return base.prepare("SELECT * FROM usuarios WHERE identificador = ?")
+    .bind(identificador).first();
+}
+
+function generarContrasenaTemporal() {
+  const alfabeto = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  const limite = Math.floor(256 / alfabeto.length) * alfabeto.length;
+  let contrasena = "";
+  do {
+    const caracteres = [];
+    while (caracteres.length < 16) {
+      const byte = crypto.getRandomValues(new Uint8Array(1))[0];
+      if (byte < limite) caracteres.push(alfabeto[byte % alfabeto.length]);
+    }
+    contrasena = [0, 4, 8, 12]
+      .map(inicio => caracteres.slice(inicio, inicio + 4).join(""))
+      .join("-");
+  } while (!/[A-Z]/.test(contrasena) || !/[a-z]/.test(contrasena) || !/[0-9]/.test(contrasena));
+  return contrasena;
+}
+
+async function resumenAdmin(contexto, base) {
+  const ahora = new Date();
+  const limite = milisegundos => new Date(ahora.getTime() - milisegundos).toISOString();
+  const diaMs = 24 * 60 * 60 * 1000;
+  const fila = await base.prepare(
+    "SELECT " +
+    "(SELECT COUNT(*) FROM usuarios) AS usuarios, " +
+    "(SELECT COUNT(*) FROM usuarios WHERE rol = 'administrador') AS administradores, " +
+    "(SELECT COUNT(*) FROM usuarios WHERE bloqueado = 1) AS bloqueados, " +
+    "(SELECT COUNT(*) FROM usuarios WHERE creado_en >= ?) AS altas_7_dias, " +
+    "(SELECT COUNT(*) FROM usuarios WHERE creado_en >= ?) AS altas_30_dias, " +
+    "(SELECT COUNT(*) FROM actividad WHERE tipo = 'acceso_correcto' AND creado_en >= ?) AS accesos_24_horas, " +
+    "(SELECT COUNT(*) FROM actividad WHERE tipo = 'acceso_correcto' AND creado_en >= ?) AS accesos_7_dias, " +
+    "(SELECT COUNT(*) FROM actividad WHERE tipo = 'acceso_fallido' AND creado_en >= ?) AS fallos_24_horas, " +
+    "(SELECT COUNT(*) FROM sesiones WHERE caduca_en > ?) AS sesiones_activas, " +
+    "(SELECT COUNT(*) FROM actividad WHERE creado_en >= ?) AS eventos_24_horas"
+  ).bind(
+    limite(7 * diaMs), limite(30 * diaMs), limite(diaMs), limite(7 * diaMs),
+    limite(diaMs), ahora.toISOString(), limite(diaMs)
+  ).first();
+  const inicioSerie = new Date(Date.UTC(
+    ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate() - 13
+  ));
+  const serie = [];
+  const porDia = new Map();
+  for (let indice = 0; indice < 14; indice++) {
+    const dia = new Date(inicioSerie.getTime() + indice * diaMs).toISOString().slice(0, 10);
+    const entrada = { dia, altas: 0, accesos: 0, fallos: 0 };
+    serie.push(entrada);
+    porDia.set(dia, entrada);
+  }
+  const filasAltas = (await base.prepare(
+    "SELECT substr(creado_en, 1, 10) AS dia, COUNT(*) AS total FROM usuarios " +
+    "WHERE creado_en >= ? GROUP BY substr(creado_en, 1, 10)"
+  ).bind(inicioSerie.toISOString()).all()).results || [];
+  for (const filaAlta of filasAltas) {
+    const entrada = porDia.get(filaAlta.dia);
+    if (entrada) entrada.altas = Number(filaAlta.total) || 0;
+  }
+  const filasActividad = (await base.prepare(
+    "SELECT substr(creado_en, 1, 10) AS dia, tipo, COUNT(*) AS total FROM actividad " +
+    "WHERE creado_en >= ? AND tipo IN ('acceso_correcto', 'acceso_fallido') " +
+    "GROUP BY substr(creado_en, 1, 10), tipo"
+  ).bind(inicioSerie.toISOString()).all()).results || [];
+  for (const filaActividad of filasActividad) {
+    const entrada = porDia.get(filaActividad.dia);
+    if (!entrada) continue;
+    if (filaActividad.tipo === "acceso_correcto") entrada.accesos = Number(filaActividad.total) || 0;
+    if (filaActividad.tipo === "acceso_fallido") entrada.fallos = Number(filaActividad.total) || 0;
+  }
+  const eventosRecientes = (await base.prepare(
+    "SELECT * FROM actividad ORDER BY creado_en DESC, rowid DESC LIMIT 20"
+  ).all()).results || [];
+  return respuesta(contexto.request, 200, {
+    resumen: {
+      usuarios: Number(fila.usuarios) || 0,
+      administradores: Number(fila.administradores) || 0,
+      bloqueados: Number(fila.bloqueados) || 0,
+      altas7Dias: Number(fila.altas_7_dias) || 0,
+      altas30Dias: Number(fila.altas_30_dias) || 0,
+      accesos24Horas: Number(fila.accesos_24_horas) || 0,
+      accesos7Dias: Number(fila.accesos_7_dias) || 0,
+      fallos24Horas: Number(fila.fallos_24_horas) || 0,
+      sesionesActivas: Number(fila.sesiones_activas) || 0,
+      eventos24Horas: Number(fila.eventos_24_horas) || 0
+    },
+    serie,
+    eventosRecientes: eventosRecientes.map(eventoPublico)
+  });
+}
+
+async function listaUsuariosAdmin(contexto, base) {
+  const parametros = new URL(contexto.request.url).searchParams;
+  const busqueda = (parametros.get("busqueda") || "").trim().slice(0, 100);
+  const rol = parametros.get("rol") || "";
+  const estado = parametros.get("estado") || "todos";
+  const orden = parametros.get("orden") || "antiguos";
+  if (rol && rol !== "usuario" && rol !== "administrador") {
+    return error(contexto.request, 400, "El rol debe ser «usuario» o «administrador».");
+  }
+  if (!["todos", "activos", "bloqueados", "debe_cambiar"].includes(estado)) {
+    return error(contexto.request, 400, "Estado de usuario no válido.");
+  }
+  const ordenes = {
+    recientes: "u.creado_en DESC, u.rowid DESC",
+    antiguos: "u.creado_en ASC, u.rowid ASC",
+    ultimo_acceso: "(u.ultimo_acceso_en IS NULL) ASC, u.ultimo_acceso_en DESC, u.creado_en DESC",
+    correo: "u.correo ASC"
+  };
+  if (!ordenes[orden]) return error(contexto.request, 400, "Orden de usuarios no válido.");
+  const condiciones = [];
+  const valores = [];
+  if (busqueda) {
+    const patron = patronBusqueda(busqueda);
+    condiciones.push(
+      "(LOWER(u.correo) LIKE ? ESCAPE '\\' OR LOWER(u.nombre_visible) LIKE ? ESCAPE '\\' " +
+      "OR LOWER(u.identificador) LIKE ? ESCAPE '\\')"
+    );
+    valores.push(patron, patron, patron);
+  }
+  if (rol) {
+    condiciones.push("u.rol = ?");
+    valores.push(rol);
+  }
+  if (estado === "activos") condiciones.push("u.bloqueado = 0");
+  if (estado === "bloqueados") condiciones.push("u.bloqueado = 1");
+  if (estado === "debe_cambiar") condiciones.push("u.debe_cambiar_contrasena = 1");
+  const donde = condiciones.length ? " WHERE " + condiciones.join(" AND ") : "";
+  const filaTotal = await base.prepare(
+    "SELECT COUNT(*) AS total FROM usuarios u" + donde
+  ).bind(...valores).first();
+  const total = Number(filaTotal.total) || 0;
+  const { pagina, porPagina, desplazamiento } = paginacionDeConsulta(parametros);
+  const lista = (await base.prepare(
+    "SELECT " + columnasUsuarioEnriquecido() + " FROM usuarios u" + donde +
+    " ORDER BY " + ordenes[orden] + " LIMIT ? OFFSET ?"
+  ).bind(new Date().toISOString(), ...valores, porPagina, desplazamiento).all()).results || [];
+  return respuesta(contexto.request, 200, {
+    usuarios: lista.map(perfilEnriquecido),
+    total,
+    pagina,
+    porPagina,
+    paginas: Math.ceil(total / porPagina)
+  });
+}
+
+async function crearUsuarioAdmin(contexto, base, administrador) {
+  const datos = await leerJson(contexto.request);
+  if (!datos) return error(contexto.request, 400, "Datos no válidos.");
+  const correo = normalizarCorreo(datos.correo);
+  const nombre = datos.nombre === undefined ? "" :
+    (typeof datos.nombre === "string" ? datos.nombre.trim() : null);
+  const rol = datos.rol === undefined ? "usuario" : datos.rol;
+  const modo = datos.modo;
+  if (!correoValido(correo)) return error(contexto.request, 400, "Correo no válido.");
+  if (nombre === null || !nombreValido(nombre)) {
+    return error(contexto.request, 400, "Nombre no válido.");
+  }
+  if (rol !== "usuario" && rol !== "administrador") {
+    return error(contexto.request, 400, "El rol debe ser «usuario» o «administrador».");
+  }
+  if (modo !== "temporal" && modo !== "enlace") {
+    return error(contexto.request, 400, "El modo debe ser «temporal» o «enlace».");
+  }
+  const existente = await base.prepare("SELECT identificador FROM usuarios WHERE correo = ?")
+    .bind(correo).first();
+  if (existente) return error(contexto.request, 409, "Ese correo ya tiene una cuenta.");
+  const contrasenaTemporal = modo === "temporal" ? generarContrasenaTemporal() : null;
+  const contrasenaParaHuella = contrasenaTemporal || aleatorioHex(48);
+  const sal = aleatorioHex(16);
+  const usuario = {
+    identificador: aleatorioHex(16),
+    correo,
+    nombre_visible: nombre,
+    rol,
+    creado_en: new Date().toISOString(),
+    ultimo_acceso_en: null,
+    bloqueado: 0,
+    bloqueado_en: null,
+    motivo_bloqueo: "",
+    debe_cambiar_contrasena: 1
+  };
+  await base.prepare(
+    "INSERT INTO usuarios (identificador, correo, huella_contrasena, sal_contrasena, iteraciones, " +
+    "nombre_visible, rol, creado_en, bloqueado, bloqueado_en, motivo_bloqueo, debe_cambiar_contrasena) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, '', 1)"
+  ).bind(
+    usuario.identificador, correo,
+    await huellaContrasena(contrasenaParaHuella, sal, ITERACIONES),
+    sal, ITERACIONES, nombre, rol, usuario.creado_en
+  ).run();
+  let enlace = null;
+  if (modo === "enlace") {
+    enlace = await crearRecuperacion(
+      base, usuario.identificador, DIAS_ENLACE_ADMIN * 24 * 60 * 60 * 1000);
+  }
+  await registrarActividad(base, contexto.request, {
+    tipo: "admin_crear_usuario", resultado: "correcto",
+    actor: administrador.identificador, actorCorreo: administrador.correo,
+    objetivo: usuario.identificador, objetivoCorreo: correo,
+    dispositivo: administrador.sesion_dispositivo, detalle: { rol, modo }
+  });
+  const salida = { usuario: perfilPublico(usuario) };
+  if (contrasenaTemporal) salida.contrasenaTemporal = contrasenaTemporal;
+  if (enlace) {
+    salida.enlaceRecuperacion = "/?recuperacion=" + enlace.token;
+    salida.caducaEn = enlace.caducaEn;
+  }
+  return respuesta(contexto.request, 201, salida);
+}
+
+async function detalleUsuarioAdmin(contexto, base, administrador, identificador) {
+  const fila = await filaUsuarioEnriquecido(base, identificador);
+  if (!fila) return error(contexto.request, 404, "Usuario no encontrado.");
+  const sesiones = (await base.prepare(
+    "SELECT identificador, dispositivo, ip, creado_en, ultimo_uso_en, caduca_en FROM sesiones " +
+    "WHERE usuario = ? AND caduca_en > ? " +
+    "ORDER BY COALESCE(ultimo_uso_en, creado_en) DESC, creado_en DESC"
+  ).bind(identificador, new Date().toISOString()).all()).results || [];
+  const actividad = (await base.prepare(
+    "SELECT * FROM actividad WHERE actor = ? OR objetivo = ? " +
+    "ORDER BY creado_en DESC, rowid DESC LIMIT 30"
+  ).bind(identificador, identificador).all()).results || [];
+  return respuesta(contexto.request, 200, {
+    usuario: perfilEnriquecido(fila),
+    sesiones: sesiones.map(sesion => ({
+      identificador: sesion.identificador,
+      dispositivo: sesion.dispositivo || "",
+      ip: sesion.ip || "",
+      creadoEn: sesion.creado_en,
+      ultimoUsoEn: sesion.ultimo_uso_en || null,
+      caducaEn: sesion.caduca_en,
+      actual: sesion.identificador === administrador.sesion
+    })),
+    actividad: actividad.map(eventoPublico)
+  });
+}
+
+async function editarUsuarioAdmin(contexto, base, administrador, identificador) {
+  const datos = await leerJson(contexto.request);
+  if (!datos) return error(contexto.request, 400, "Datos no válidos.");
+  if (identificador === administrador.identificador) {
+    if ("rol" in datos) {
+      return error(contexto.request, 403, "No puedes cambiar tu propio rol desde el panel.");
+    }
+    if ("bloqueado" in datos || "motivoBloqueo" in datos) {
+      return error(contexto.request, 403,
+        "No puedes bloquear ni desbloquear tu propia cuenta desde el panel.");
+    }
+    if ("restablecer" in datos) {
+      return error(contexto.request, 403,
+        "No puedes restablecer tu propia contraseña desde el panel.");
+    }
+  }
+  const objetivo = await obtenerObjetivoAdmin(base, identificador);
+  if (!objetivo) return error(contexto.request, 404, "Usuario no encontrado.");
+  const campos = ["rol", "bloqueado", "motivoBloqueo", "nombre", "restablecer"];
+  if (!campos.some(campo => campo in datos)) {
+    return error(contexto.request, 400, "No hay ningún cambio que aplicar.");
+  }
+  if ("rol" in datos && datos.rol !== "usuario" && datos.rol !== "administrador") {
+    return error(contexto.request, 400, "El rol debe ser «usuario» o «administrador».");
+  }
+  if ("bloqueado" in datos && typeof datos.bloqueado !== "boolean") {
+    return error(contexto.request, 400, "El bloqueo debe ser verdadero o falso.");
+  }
+  if ("motivoBloqueo" in datos &&
+      (typeof datos.motivoBloqueo !== "string" || datos.motivoBloqueo.trim().length > 300)) {
+    return error(contexto.request, 400, "Motivo de bloqueo no válido.");
+  }
+  if ("nombre" in datos &&
+      (typeof datos.nombre !== "string" || !nombreValido(datos.nombre.trim()))) {
+    return error(contexto.request, 400, "Nombre no válido.");
+  }
+  if ("restablecer" in datos && datos.restablecer !== "temporal" && datos.restablecer !== "enlace") {
+    return error(contexto.request, 400, "El restablecimiento debe ser «temporal» o «enlace».");
+  }
+  const estabaBloqueado = objetivo.bloqueado === 1 || objetivo.bloqueado === true;
+  const bloqueadoFinal = "bloqueado" in datos ? datos.bloqueado : estabaBloqueado;
+  if ("motivoBloqueo" in datos && !bloqueadoFinal && datos.bloqueado !== false) {
+    return error(contexto.request, 400,
+      "El motivo de bloqueo solo se puede guardar en una cuenta bloqueada.");
+  }
+  const nombreFinal = "nombre" in datos ? datos.nombre.trim() : objetivo.nombre_visible;
+  const rolFinal = "rol" in datos ? datos.rol : objetivo.rol;
+  const motivoFinal = bloqueadoFinal
+    ? ("motivoBloqueo" in datos ? datos.motivoBloqueo.trim() : (objetivo.motivo_bloqueo || ""))
+    : "";
+  const ahora = new Date().toISOString();
+  const bloqueadoEnFinal = bloqueadoFinal
+    ? (estabaBloqueado && objetivo.bloqueado_en ? objetivo.bloqueado_en : ahora)
+    : null;
+  const contrasenaTemporal = datos.restablecer === "temporal" ? generarContrasenaTemporal() : null;
+  const asignaciones = [
+    "nombre_visible = ?", "rol = ?", "bloqueado = ?", "bloqueado_en = ?", "motivo_bloqueo = ?"
+  ];
+  const valores = [nombreFinal, rolFinal, bloqueadoFinal ? 1 : 0, bloqueadoEnFinal, motivoFinal];
+  if ("restablecer" in datos) {
+    const sal = aleatorioHex(16);
+    const contrasenaParaHuella = contrasenaTemporal || aleatorioHex(48);
+    asignaciones.push(
+      "huella_contrasena = ?", "sal_contrasena = ?", "iteraciones = ?",
+      "debe_cambiar_contrasena = 1"
+    );
+    valores.push(await huellaContrasena(contrasenaParaHuella, sal, ITERACIONES), sal, ITERACIONES);
+  }
+  valores.push(identificador);
+  await base.prepare(
+    "UPDATE usuarios SET " + asignaciones.join(", ") + " WHERE identificador = ?"
+  ).bind(...valores).run();
+  if (datos.bloqueado === true || "restablecer" in datos) {
+    await base.prepare("DELETE FROM sesiones WHERE usuario = ?").bind(identificador).run();
+    await base.prepare("DELETE FROM recuperaciones WHERE usuario = ?").bind(identificador).run();
+  }
+  let enlace = null;
+  if (datos.restablecer === "enlace") {
+    enlace = await crearRecuperacion(
+      base, identificador, DIAS_ENLACE_ADMIN * 24 * 60 * 60 * 1000);
+  }
+  const registrarAdmin = (tipo, detalle) => registrarActividad(base, contexto.request, {
+    tipo, resultado: "correcto",
+    actor: administrador.identificador, actorCorreo: administrador.correo,
+    objetivo: identificador, objetivoCorreo: objetivo.correo,
+    dispositivo: administrador.sesion_dispositivo, detalle
+  });
+  if (rolFinal !== objetivo.rol) {
+    await registrarAdmin("admin_cambiar_rol", { rolAnterior: objetivo.rol, rolNuevo: rolFinal });
+  }
+  const detalleEdicion = {};
+  if (nombreFinal !== objetivo.nombre_visible) {
+    detalleEdicion.nombreAnterior = objetivo.nombre_visible;
+    detalleEdicion.nombreNuevo = nombreFinal;
+  }
+  if (bloqueadoFinal && estabaBloqueado && motivoFinal !== (objetivo.motivo_bloqueo || "")) {
+    detalleEdicion.motivoBloqueo = motivoFinal;
+  }
+  if (Object.keys(detalleEdicion).length) {
+    await registrarAdmin("admin_editar_usuario", detalleEdicion);
+  }
+  if (bloqueadoFinal && !estabaBloqueado) {
+    await registrarAdmin("admin_bloquear", { motivo: motivoFinal });
+  }
+  if (!bloqueadoFinal && estabaBloqueado) {
+    await registrarAdmin("admin_desbloquear", {});
+  }
+  if ("restablecer" in datos) {
+    await registrarAdmin("admin_restablecer_contrasena", { modo: datos.restablecer });
+  }
+  objetivo.nombre_visible = nombreFinal;
+  objetivo.rol = rolFinal;
+  objetivo.bloqueado = bloqueadoFinal ? 1 : 0;
+  objetivo.bloqueado_en = bloqueadoEnFinal;
+  objetivo.motivo_bloqueo = motivoFinal;
+  if ("restablecer" in datos) objetivo.debe_cambiar_contrasena = 1;
+  const salida = { usuario: perfilPublico(objetivo) };
+  if (contrasenaTemporal) salida.contrasenaTemporal = contrasenaTemporal;
+  if (enlace) {
+    salida.enlaceRecuperacion = "/?recuperacion=" + enlace.token;
+    salida.caducaEn = enlace.caducaEn;
+  }
+  return respuesta(contexto.request, 200, salida);
+}
+
+async function borrarUsuarioAdmin(contexto, base, administrador, identificador) {
+  if (identificador === administrador.identificador) {
+    return error(contexto.request, 403, "No puedes borrar tu propia cuenta desde el panel.");
+  }
+  const objetivo = await obtenerObjetivoAdmin(base, identificador);
+  if (!objetivo) return error(contexto.request, 404, "Usuario no encontrado.");
+  await registrarActividad(base, contexto.request, {
+    tipo: "admin_borrar_usuario", resultado: "correcto",
+    actor: administrador.identificador, actorCorreo: administrador.correo,
+    objetivo: identificador, objetivoCorreo: objetivo.correo,
+    dispositivo: administrador.sesion_dispositivo, detalle: { rol: objetivo.rol }
+  });
+  await borrarDatosUsuario(base, identificador);
+  return respuesta(contexto.request, 200, { estado: "usuario borrado", identificador });
+}
+
+async function revocarSesionesAdmin(contexto, base, administrador, identificador, sesion) {
+  if (identificador === administrador.identificador) {
+    return error(contexto.request, 403, "No puedes revocar tus propias sesiones desde el panel.");
+  }
+  const objetivo = await obtenerObjetivoAdmin(base, identificador);
+  if (!objetivo) return error(contexto.request, 404, "Usuario no encontrado.");
+  let revocadas = 0;
+  if (sesion) {
+    const fila = await base.prepare(
+      "SELECT identificador FROM sesiones WHERE identificador = ? AND usuario = ?"
+    ).bind(sesion, identificador).first();
+    if (!fila) return error(contexto.request, 404, "Sesión no encontrada.");
+    await base.prepare("DELETE FROM sesiones WHERE identificador = ?").bind(sesion).run();
+    revocadas = 1;
+  } else {
+    const fila = await base.prepare(
+      "SELECT COUNT(*) AS total FROM sesiones WHERE usuario = ?"
+    ).bind(identificador).first();
+    revocadas = Number(fila.total) || 0;
+    await base.prepare("DELETE FROM sesiones WHERE usuario = ?").bind(identificador).run();
+  }
+  await registrarActividad(base, contexto.request, {
+    tipo: "admin_revocar_sesiones", resultado: "correcto",
+    actor: administrador.identificador, actorCorreo: administrador.correo,
+    objetivo: identificador, objetivoCorreo: objetivo.correo,
+    dispositivo: administrador.sesion_dispositivo,
+    detalle: { cantidad: revocadas, alcance: sesion ? "una" : "todas" }
+  });
+  return respuesta(contexto.request, 200, {
+    estado: sesion ? "sesión revocada" : "sesiones revocadas",
+    revocadas
+  });
+}
+
+function limiteActividad(valor, esHasta) {
+  if (!valor) return null;
+  const texto = valor.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) {
+    const fecha = new Date(texto + "T00:00:00.000Z");
+    if (!Number.isFinite(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== texto) {
+      return undefined;
+    }
+    if (esHasta) fecha.setUTCDate(fecha.getUTCDate() + 1);
+    return { fecha: fecha.toISOString(), exclusivo: esHasta };
+  }
+  const momento = Date.parse(texto);
+  if (!Number.isFinite(momento)) return undefined;
+  return { fecha: new Date(momento).toISOString(), exclusivo: false };
+}
+
+async function actividadAdmin(contexto, base) {
+  const parametros = new URL(contexto.request.url).searchParams;
+  const tipo = (parametros.get("tipo") || "").trim().slice(0, 80);
+  const usuarioBuscado = (parametros.get("usuario") || "").trim().slice(0, 254);
+  const busqueda = (parametros.get("busqueda") || "").trim().slice(0, 100);
+  const desde = limiteActividad(parametros.get("desde"), false);
+  const hasta = limiteActividad(parametros.get("hasta"), true);
+  if (desde === undefined || hasta === undefined) {
+    return error(contexto.request, 400, "Fecha de actividad no válida.");
+  }
+  const condiciones = [];
+  const valores = [];
+  if (tipo) {
+    condiciones.push("a.tipo = ?");
+    valores.push(tipo);
+  }
+  if (usuarioBuscado) {
+    condiciones.push("(a.actor = ? OR a.objetivo = ? OR a.actor_correo = ? OR a.objetivo_correo = ?)");
+    valores.push(
+      usuarioBuscado, usuarioBuscado,
+      usuarioBuscado.toLowerCase(), usuarioBuscado.toLowerCase()
+    );
+  }
+  if (busqueda) {
+    const patron = patronBusqueda(busqueda);
+    const campos = [
+      "a.tipo", "a.resultado", "a.actor_correo", "a.objetivo_correo",
+      "a.ip", "a.dispositivo", "a.detalle"
+    ];
+    condiciones.push("(" + campos.map(campo => "LOWER(" + campo + ") LIKE ? ESCAPE '\\'").join(" OR ") + ")");
+    for (let indice = 0; indice < campos.length; indice++) valores.push(patron);
+  }
+  if (desde) {
+    condiciones.push("a.creado_en >= ?");
+    valores.push(desde.fecha);
+  }
+  if (hasta) {
+    condiciones.push(hasta.exclusivo ? "a.creado_en < ?" : "a.creado_en <= ?");
+    valores.push(hasta.fecha);
+  }
+  const donde = condiciones.length ? " WHERE " + condiciones.join(" AND ") : "";
+  const filaTotal = await base.prepare(
+    "SELECT COUNT(*) AS total FROM actividad a" + donde
+  ).bind(...valores).first();
+  const total = Number(filaTotal.total) || 0;
+  const { pagina, porPagina, desplazamiento } = paginacionDeConsulta(parametros);
+  const eventos = (await base.prepare(
+    "SELECT a.* FROM actividad a" + donde +
+    " ORDER BY a.creado_en DESC, a.rowid DESC LIMIT ? OFFSET ?"
+  ).bind(...valores, porPagina, desplazamiento).all()).results || [];
+  return respuesta(contexto.request, 200, {
+    eventos: eventos.map(eventoPublico),
+    total,
+    pagina,
+    porPagina,
+    paginas: Math.ceil(total / porPagina),
+    tipos: TIPOS_ACTIVIDAD
+  });
 }
 
 export async function onRequest(contexto) {
@@ -932,6 +1676,7 @@ export async function onRequest(contexto) {
   }
   const base = contexto.env.BASE_USUARIOS;
   if (!base) return error(peticion, 503, "Las cuentas aún no están activadas.");
+  await asegurarMigracion(base);
 
   if (ruta === "/api/registro" && peticion.method === "POST") {
     const datos = await leerJson(peticion);
@@ -954,6 +1699,24 @@ export async function onRequest(contexto) {
 
   const usuario = await usuarioDeSesion(base, peticion);
   if (!usuario) return error(peticion, 401, "Sesión no válida o caducada.");
+  const esSalir = ruta === "/api/salir" && peticion.method === "POST";
+  if ((usuario.bloqueado === 1 || usuario.bloqueado === true) && !esSalir) {
+    return errorConCodigo(peticion, 403,
+      "Esta cuenta está bloqueada. Contacta con el administrador de KEBRAO.",
+      "cuenta_bloqueada");
+  }
+  const permitidoConCambioPendiente =
+    (ruta === "/api/perfil" && peticion.method === "GET") ||
+    (ruta === "/api/cambiar-contrasena" && peticion.method === "POST") ||
+    esSalir ||
+    (ruta === "/api/salir-todas" && peticion.method === "POST") ||
+    (ruta === "/api/cuenta" && peticion.method === "DELETE");
+  if ((usuario.debe_cambiar_contrasena === 1 || usuario.debe_cambiar_contrasena === true) &&
+      !permitidoConCambioPendiente) {
+    return errorConCodigo(peticion, 403,
+      "Debes cambiar tu contraseña antes de continuar.",
+      "cambio_contrasena_requerido");
+  }
 
   if (ruta === "/api/sincronizacion") {
     try {
@@ -975,17 +1738,43 @@ export async function onRequest(contexto) {
     const datos = await leerJson(peticion);
     const nombre = datos && typeof datos.nombre === "string" ? datos.nombre.trim() : null;
     if (nombre === null || !nombreValido(nombre)) return error(peticion, 400, "Nombre no válido.");
+    const nombreAnterior = usuario.nombre_visible;
     await base.prepare("UPDATE usuarios SET nombre_visible = ? WHERE identificador = ?")
       .bind(nombre, usuario.identificador).run();
     usuario.nombre_visible = nombre;
+    if (nombre !== nombreAnterior) {
+      await registrarActividad(base, peticion, {
+        tipo: "cambio_nombre", resultado: "correcto",
+        actor: usuario.identificador, actorCorreo: usuario.correo,
+        objetivo: usuario.identificador, objetivoCorreo: usuario.correo,
+        dispositivo: usuario.sesion_dispositivo,
+        detalle: { nombreAnterior, nombreNuevo: nombre }
+      });
+    }
     return respuesta(peticion, 200, { usuario: perfilPublico(usuario) });
   }
   if (ruta === "/api/salir" && peticion.method === "POST") {
     await base.prepare("DELETE FROM sesiones WHERE identificador = ?").bind(usuario.sesion).run();
+    await registrarActividad(base, peticion, {
+      tipo: "cierre_sesion", resultado: "correcto",
+      actor: usuario.identificador, actorCorreo: usuario.correo,
+      objetivo: usuario.identificador, objetivoCorreo: usuario.correo,
+      dispositivo: usuario.sesion_dispositivo, detalle: {}
+    });
     return respuesta(peticion, 200, { estado: "sesión cerrada" });
   }
   if (ruta === "/api/salir-todas" && peticion.method === "POST") {
+    const filaSesiones = await base.prepare(
+      "SELECT COUNT(*) AS total FROM sesiones WHERE usuario = ?"
+    ).bind(usuario.identificador).first();
     await base.prepare("DELETE FROM sesiones WHERE usuario = ?").bind(usuario.identificador).run();
+    await registrarActividad(base, peticion, {
+      tipo: "cierre_todas_sesiones", resultado: "correcto",
+      actor: usuario.identificador, actorCorreo: usuario.correo,
+      objetivo: usuario.identificador, objetivoCorreo: usuario.correo,
+      dispositivo: usuario.sesion_dispositivo,
+      detalle: { cantidad: Number(filaSesiones.total) || 0 }
+    });
     return respuesta(peticion, 200, { estado: "sesiones cerradas" });
   }
   if (ruta === "/api/cambiar-contrasena" && peticion.method === "POST") {
@@ -999,12 +1788,19 @@ export async function onRequest(contexto) {
       return error(peticion, 401, "La contraseña actual no es correcta.");
     }
     const sal = aleatorioHex(16);
-    await base.prepare("UPDATE usuarios SET huella_contrasena = ?, sal_contrasena = ?, iteraciones = ? WHERE identificador = ?")
-      .bind(await huellaContrasena(datos.nueva, sal, ITERACIONES), sal, ITERACIONES, usuario.identificador).run();
+    await base.prepare(
+      "UPDATE usuarios SET huella_contrasena = ?, sal_contrasena = ?, iteraciones = ?, " +
+      "debe_cambiar_contrasena = 0 WHERE identificador = ?"
+    ).bind(await huellaContrasena(datos.nueva, sal, ITERACIONES), sal, ITERACIONES, usuario.identificador).run();
     await base.prepare("DELETE FROM sesiones WHERE usuario = ? AND identificador <> ?")
       .bind(usuario.identificador, usuario.sesion).run();
-    await asegurarMigracion(base);
     await base.prepare("DELETE FROM recuperaciones WHERE usuario = ?").bind(usuario.identificador).run();
+    await registrarActividad(base, peticion, {
+      tipo: "cambio_contrasena", resultado: "correcto",
+      actor: usuario.identificador, actorCorreo: usuario.correo,
+      objetivo: usuario.identificador, objetivoCorreo: usuario.correo,
+      dispositivo: usuario.sesion_dispositivo, detalle: {}
+    });
     return respuesta(peticion, 200, { estado: "contraseña cambiada" });
   }
   if (ruta === "/api/cuenta" && peticion.method === "DELETE") {
@@ -1016,42 +1812,50 @@ export async function onRequest(contexto) {
     if (!igualesSeguro(huella, usuario.huella_contrasena)) {
       return error(peticion, 401, "La contraseña no es correcta.");
     }
+    await registrarActividad(base, peticion, {
+      tipo: "cuenta_borrada", resultado: "correcto",
+      actor: usuario.identificador, actorCorreo: usuario.correo,
+      objetivo: usuario.identificador, objetivoCorreo: usuario.correo,
+      dispositivo: usuario.sesion_dispositivo, detalle: { rol: usuario.rol }
+    });
     await borrarDatosUsuario(base, usuario.identificador);
     return respuesta(peticion, 200, { estado: "cuenta borrada" });
   }
-  if (ruta === "/api/admin/usuarios" && peticion.method === "GET") {
-    if (usuario.rol !== "administrador") return error(peticion, 403, "Sin permisos de administrador.");
-    const lista = await base.prepare(
-      "SELECT identificador, correo, nombre_visible, rol, creado_en, ultimo_acceso_en FROM usuarios ORDER BY creado_en"
-    ).all();
-    return respuesta(peticion, 200, { usuarios: (lista.results || []).map(perfilPublico) });
-  }
-  const coincidenciaAdmin = ruta.match(/^\/api\/admin\/usuarios\/([a-f0-9]{32})$/);
-  if (coincidenciaAdmin && (peticion.method === "PATCH" || peticion.method === "DELETE")) {
-    if (usuario.rol !== "administrador") return error(peticion, 403, "Sin permisos de administrador.");
-    const identificadorObjetivo = coincidenciaAdmin[1];
-    if (identificadorObjetivo === usuario.identificador) {
-      return error(peticion, 403, peticion.method === "PATCH"
-        ? "No puedes cambiar tu propio rol desde el panel."
-        : "No puedes borrar tu propia cuenta desde el panel.");
+  if (ruta === "/api/admin" || ruta.startsWith("/api/admin/")) {
+    if (usuario.rol !== "administrador") {
+      return error(peticion, 403, "Sin permisos de administrador.");
     }
-    const objetivo = await base.prepare(
-      "SELECT identificador, correo, nombre_visible, rol, creado_en, ultimo_acceso_en " +
-      "FROM usuarios WHERE identificador = ?"
-    ).bind(identificadorObjetivo).first();
-    if (!objetivo) return error(peticion, 404, "Usuario no encontrado.");
-    if (peticion.method === "PATCH") {
-      const datos = await leerJson(peticion);
-      if (!datos || (datos.rol !== "usuario" && datos.rol !== "administrador")) {
-        return error(peticion, 400, "El rol debe ser «usuario» o «administrador».");
-      }
-      await base.prepare("UPDATE usuarios SET rol = ? WHERE identificador = ?")
-        .bind(datos.rol, identificadorObjetivo).run();
-      objetivo.rol = datos.rol;
-      return respuesta(peticion, 200, { usuario: perfilPublico(objetivo) });
+    if (ruta === "/api/admin/resumen" && peticion.method === "GET") {
+      return resumenAdmin(contexto, base);
     }
-    await borrarDatosUsuario(base, identificadorObjetivo);
-    return respuesta(peticion, 200, { estado: "usuario borrado", identificador: identificadorObjetivo });
+    if (ruta === "/api/admin/usuarios" && peticion.method === "GET") {
+      return listaUsuariosAdmin(contexto, base);
+    }
+    if (ruta === "/api/admin/usuarios" && peticion.method === "POST") {
+      return crearUsuarioAdmin(contexto, base, usuario);
+    }
+    if (ruta === "/api/admin/actividad" && peticion.method === "GET") {
+      return actividadAdmin(contexto, base);
+    }
+    const coincidenciaSesiones = ruta.match(
+      /^\/api\/admin\/usuarios\/([a-f0-9]{32})\/sesiones(?:\/([a-f0-9]{32}))?$/
+    );
+    if (coincidenciaSesiones && peticion.method === "DELETE") {
+      return revocarSesionesAdmin(
+        contexto, base, usuario, coincidenciaSesiones[1], coincidenciaSesiones[2] || null
+      );
+    }
+    const coincidenciaAdmin = ruta.match(/^\/api\/admin\/usuarios\/([a-f0-9]{32})$/);
+    if (coincidenciaAdmin && peticion.method === "GET") {
+      return detalleUsuarioAdmin(contexto, base, usuario, coincidenciaAdmin[1]);
+    }
+    if (coincidenciaAdmin && peticion.method === "PATCH") {
+      return editarUsuarioAdmin(contexto, base, usuario, coincidenciaAdmin[1]);
+    }
+    if (coincidenciaAdmin && peticion.method === "DELETE") {
+      return borrarUsuarioAdmin(contexto, base, usuario, coincidenciaAdmin[1]);
+    }
+    return error(peticion, 404, "Ruta no encontrada.");
   }
   return error(peticion, 404, "Ruta no encontrada.");
 }
@@ -1060,5 +1864,6 @@ export const _pruebas = {
   ITERACIONES, correoValido, contrasenaValida, normalizarCorreo,
   huellaContrasena, huellaTexto, igualesSeguro, aleatorioHex,
   normalizarClave, fusionarDetalleEstadisticas, validarSincronizacion,
-  configuracionCorreoRecuperacion, MINUTOS_RECUPERACION
+  configuracionCorreoRecuperacion, MINUTOS_RECUPERACION, TIPOS_ACTIVIDAD,
+  registrarActividad, generarContrasenaTemporal
 };

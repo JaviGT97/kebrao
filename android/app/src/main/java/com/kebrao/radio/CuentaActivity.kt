@@ -76,6 +76,7 @@ class CuentaActivity : AppCompatActivity() {
     private lateinit var seccionBorrarCuenta: View
     private lateinit var contenedorContrasenaBorrar: TextInputLayout
     private lateinit var campoContrasenaBorrar: TextInputEditText
+    private lateinit var avisoCambioObligatorio: View
     private lateinit var textoPrivacidad: TextView
     private lateinit var botonPrivacidad: MaterialButton
     private var operando = false
@@ -146,6 +147,7 @@ class CuentaActivity : AppCompatActivity() {
         seccionBorrarCuenta = findViewById(R.id.seccionBorrarCuenta)
         contenedorContrasenaBorrar = findViewById(R.id.contenedorContrasenaBorrar)
         campoContrasenaBorrar = findViewById(R.id.campoContrasenaBorrar)
+        avisoCambioObligatorio = findViewById(R.id.avisoCambioObligatorio)
         textoPrivacidad = findViewById(R.id.textoPrivacidad)
         botonPrivacidad = findViewById(R.id.botonPrivacidad)
         avatarPerfil = findViewById(R.id.avatarPerfil)
@@ -211,14 +213,24 @@ class CuentaActivity : AppCompatActivity() {
             )
             finish()
         }
+        findViewById<MaterialButton>(R.id.botonCambioObligatorio).setOnClickListener {
+            mostrarCambioObligatorio()
+        }
         findViewById<MaterialButton>(R.id.botonSincronizar).setOnClickListener {
-            if (Cuenta.hayEleccionPendiente(this)) {
+            if (Cuenta.debeCambiarContrasena(this)) {
+                mostrarCambioObligatorio()
+                mostrarError(EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO)
+            } else if (Cuenta.hayEleccionPendiente(this)) {
                 mostrarEleccionFusion(eleccionCuentaNueva)
             } else {
                 sincronizarAhora()
             }
         }
         findViewById<MaterialButton>(R.id.botonMostrarCambiarContrasena).setOnClickListener {
+            if (Cuenta.debeCambiarContrasena(this)) {
+                mostrarCambioObligatorio()
+                return@setOnClickListener
+            }
             seccionCambiarContrasena.visibility =
                 if (seccionCambiarContrasena.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             seccionBorrarCuenta.visibility = View.GONE
@@ -257,6 +269,13 @@ class CuentaActivity : AppCompatActivity() {
         aplicarModoAcceso()
         Cuenta.observarAjustes(this)
         refrescarPantalla()
+        if (Cuenta.consumirAvisoBloqueo(this)) {
+            mostrarError(
+                EstadoCuenta.MENSAJE_BLOQUEADA +
+                    " Tu biblioteca sigue en este móvil.",
+                desplazarAlPrincipio = true
+            )
+        }
         if (Cuenta.haySesion(this)) cargarPerfil()
         if (savedInstanceState != null) {
             pendienteEntrarALaRadio =
@@ -392,6 +411,11 @@ class CuentaActivity : AppCompatActivity() {
         }
         mostrarErrorCampo(contenedorNombrePerfil, null)
         ocultarTeclado()
+        if (Cuenta.debeCambiarContrasena(this)) {
+            mostrarCambioObligatorio()
+            mostrarError(EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO)
+            return
+        }
         if (Cuenta.haySesion(this)) {
             operar(
                 accion = { Cuenta.actualizarNombre(this, nombre) },
@@ -433,6 +457,8 @@ class CuentaActivity : AppCompatActivity() {
             ModoCuenta.SIN_SESION -> "Tu escucha se guarda solo en este móvil"
         }
         estadoPerfil.text = when {
+            modo == ModoCuenta.CON_SESION && Cuenta.debeCambiarContrasena(this) ->
+                "Cambio de contraseña obligatorio"
             modo == ModoCuenta.CON_SESION && Cuenta.hayEleccionPendiente(this) ->
                 "Sesión iniciada · elección de datos pendiente"
             modo == ModoCuenta.CON_SESION -> "Sesión iniciada · sincronización activada"
@@ -513,6 +539,9 @@ class CuentaActivity : AppCompatActivity() {
                 val ultima = Cuenta.ultimaSincronizacion(this)
                 val error = Cuenta.ultimoErrorSincronizacion(this)
                 when {
+                    Cuenta.debeCambiarContrasena(this) ->
+                        "Sincronización en pausa: cambia tu contraseña para " +
+                            "volver a sincronizar. Tu biblioteca sigue en este móvil."
                     Cuenta.hayEleccionPendiente(this) ->
                         "Sincronización en pausa: no se subirá nada de este móvil " +
                             "hasta que elijas. Pulsa «Sincronizar ahora» para elegir."
@@ -575,12 +604,15 @@ class CuentaActivity : AppCompatActivity() {
         botonInvitado.visibility = if (mostrarInvitado) View.VISIBLE else View.GONE
         textoSeparadorInvitado.visibility = if (mostrarInvitado) View.VISIBLE else View.GONE
         textoNotaInvitado.visibility = if (mostrarInvitado) View.VISIBLE else View.GONE
-        subtitulo.text = when (modo) {
-            ModoCuenta.CON_SESION ->
+        subtitulo.text = when {
+            modo == ModoCuenta.CON_SESION && Cuenta.debeCambiarContrasena(this) ->
+                "Cambia tu contraseña para seguir usando tu cuenta. " +
+                    "Tu biblioteca de este móvil no se pierde."
+            modo == ModoCuenta.CON_SESION ->
                 "Tu biblioteca, tus estadísticas y tus ajustes se sincronizan con tu cuenta."
-            ModoCuenta.INVITADO ->
+            modo == ModoCuenta.INVITADO ->
                 "Estás como invitado. Crea una cuenta o inicia sesión cuando quieras sincronizar."
-            ModoCuenta.SIN_SESION ->
+            else ->
                 "Sincroniza tu biblioteca, tus estadísticas y tus ajustes, o entra como invitado."
         }
         if (modo == ModoCuenta.CON_SESION) {
@@ -596,6 +628,8 @@ class CuentaActivity : AppCompatActivity() {
             }
             val error = Cuenta.ultimoErrorSincronizacion(this)
             textoErrorSincronizacion.text = when {
+                Cuenta.debeCambiarContrasena(this) ->
+                    EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO
                 Cuenta.hayEleccionPendiente(this) ->
                     "Elección pendiente: no se subirá nada de este móvil hasta que " +
                         "elijas pasarlo a tu cuenta o empezar solo con la cuenta."
@@ -606,22 +640,63 @@ class CuentaActivity : AppCompatActivity() {
                 if (textoErrorSincronizacion.text.isBlank()) View.GONE else View.VISIBLE
         }
         refrescarPerfil()
+        aplicarRestriccionesCambioObligatorio()
+    }
+
+    private fun aplicarRestriccionesCambioObligatorio() {
+        val obligatorio = Cuenta.debeCambiarContrasena(this)
+        avisoCambioObligatorio.visibility = if (obligatorio) View.VISIBLE else View.GONE
+        if (!obligatorio) return
+        seccionCambiarContrasena.visibility = View.VISIBLE
+        seccionBorrarCuenta.visibility = View.GONE
+        listOf(
+            R.id.botonSincronizar,
+            R.id.botonCambiarCuenta,
+            R.id.botonGuardarNombre
+        ).forEach { identificador ->
+            findViewById<MaterialButton>(identificador).isEnabled = false
+        }
+        campoNombrePerfil.isEnabled = false
+        contenedorNombrePerfil.isEnabled = false
+    }
+
+    private fun mostrarCambioObligatorio() {
+        refrescarPantalla()
+        desplazamiento.post {
+            desplazamiento.smoothScrollTo(0, seccionSesion.top + avisoCambioObligatorio.top)
+            campoContrasenaActual.requestFocus()
+        }
     }
 
     private fun cargarPerfil() {
         Thread {
             var sesionCaducada = false
+            var cuentaBloqueada = false
             try {
                 Cuenta.perfil(this)
             } catch (excepcion: ExcepcionCuenta) {
                 sesionCaducada = excepcion.codigo == 401
+                cuentaBloqueada = EstadoCuenta.esBloqueada(excepcion.codigoApi)
             } catch (_: Exception) {
             }
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
                     refrescarPantalla()
-                    if (sesionCaducada) {
-                        mostrarError("Tu sesión ha caducado. Inicia sesión de nuevo.")
+                    when {
+                        cuentaBloqueada -> {
+                            campoContrasena.text?.clear()
+                            mostrarError(
+                                EstadoCuenta.MENSAJE_BLOQUEADA +
+                                    " Tu biblioteca sigue en este móvil.",
+                                desplazarAlPrincipio = true
+                            )
+                        }
+                        sesionCaducada ->
+                            mostrarError("Tu sesión ha caducado. Inicia sesión de nuevo.")
+                        Cuenta.debeCambiarContrasena(this) -> {
+                            mostrarCambioObligatorio()
+                            mostrarError(EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO)
+                        }
                     }
                 }
             }
@@ -844,6 +919,10 @@ class CuentaActivity : AppCompatActivity() {
     }
 
     private fun mensajeErrorAcceso(excepcion: ExcepcionCuenta, crear: Boolean): String = when {
+        EstadoCuenta.esBloqueada(excepcion.codigoApi) -> {
+            campoContrasena.text?.clear()
+            EstadoCuenta.MENSAJE_BLOQUEADA
+        }
         excepcion.codigo == 429 || excepcion.codigo >= 500 || excepcion.codigo == 0 ->
             excepcion.message ?: "No se ha podido completar la operación. Inténtalo de nuevo."
         crear ->
@@ -854,8 +933,14 @@ class CuentaActivity : AppCompatActivity() {
 
     private fun trasAcceso(cuentaNueva: Boolean) {
         refrescarPantalla()
-        pendienteEntrarALaRadio = desdeBienvenida
         eleccionCuentaNueva = cuentaNueva
+        if (Cuenta.debeCambiarContrasena(this)) {
+            pendienteEntrarALaRadio = false
+            mostrarCambioObligatorio()
+            mostrarError(EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO)
+            return
+        }
+        pendienteEntrarALaRadio = desdeBienvenida
         if (!Cuenta.hayDatosLocalesPrevios(this)) {
             Cuenta.autorizarPasarLocal(this)
             sincronizarAhora(
@@ -964,6 +1049,11 @@ class CuentaActivity : AppCompatActivity() {
     }
 
     private fun sincronizarAhora(mensajePrevio: String? = null) {
+        if (Cuenta.debeCambiarContrasena(this)) {
+            mostrarCambioObligatorio()
+            mostrarError(EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO)
+            return
+        }
         if (Cuenta.hayEleccionPendiente(this)) {
             mostrarEleccionFusion(eleccionCuentaNueva)
             return
@@ -978,13 +1068,27 @@ class CuentaActivity : AppCompatActivity() {
                     if (!exito) {
                         Toast.makeText(
                             this,
-                            "Sesión iniciada. La sincronización se reintentará más tarde.",
+                            if (!Cuenta.haySesion(this)) {
+                                EstadoCuenta.MENSAJE_BLOQUEADA
+                            } else {
+                                "Sesión iniciada. La sincronización se reintentará más tarde."
+                            },
                             Toast.LENGTH_LONG
                         ).show()
                     }
                     entrarALaRadio()
                 } else if (exito) {
                     mostrarMensaje("Sincronizado con tu cuenta.")
+                } else if (!Cuenta.haySesion(this)) {
+                    Cuenta.consumirAvisoBloqueo(this)
+                    mostrarError(
+                        EstadoCuenta.MENSAJE_BLOQUEADA +
+                            " Tu biblioteca sigue en este móvil.",
+                        desplazarAlPrincipio = true
+                    )
+                } else if (Cuenta.debeCambiarContrasena(this)) {
+                    mostrarCambioObligatorio()
+                    mostrarError(EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO)
                 } else {
                     mostrarError(
                         Cuenta.ultimoErrorSincronizacion(this).ifBlank {
@@ -1024,6 +1128,7 @@ class CuentaActivity : AppCompatActivity() {
             return
         }
         ocultarTeclado()
+        val eraObligatorio = Cuenta.debeCambiarContrasena(this)
         operar(
             accion = { Cuenta.cambiarContrasena(this, actual, nueva) },
             exito = {
@@ -1032,11 +1137,24 @@ class CuentaActivity : AppCompatActivity() {
                 campoContrasenaNuevaRepetida.text?.clear()
                 intentoCambioContrasena = false
                 seccionCambiarContrasena.visibility = View.GONE
-                mostrarMensaje("Contraseña cambiada.")
                 refrescarPantalla()
+                if (eraObligatorio) {
+                    mostrarMensaje(
+                        "Contraseña cambiada. Ya puedes usar tu cuenta y sincronizar."
+                    )
+                    trasAcceso(eleccionCuentaNueva)
+                } else {
+                    mostrarMensaje("Contraseña cambiada.")
+                }
             },
             mensajeError = { excepcion ->
-                if (excepcion.codigo == 400 || excepcion.codigo == 401) {
+                if (EstadoCuenta.esBloqueada(excepcion.codigoApi)) {
+                    campoContrasenaActual.text?.clear()
+                    campoContrasenaNueva.text?.clear()
+                    campoContrasenaNuevaRepetida.text?.clear()
+                    EstadoCuenta.MENSAJE_BLOQUEADA +
+                        " Tu biblioteca sigue en este móvil."
+                } else if (excepcion.codigo == 400 || excepcion.codigo == 401) {
                     "No se ha podido cambiar la contraseña. Revisa la actual y que la " +
                         "nueva tenga al menos 8 caracteres."
                 } else {
@@ -1251,6 +1369,11 @@ class CuentaActivity : AppCompatActivity() {
                     terminarOperacion()
                     if (!isFinishing && !isDestroyed) {
                         refrescarPantalla()
+                        if (Cuenta.debeCambiarContrasena(this) &&
+                            !EstadoCuenta.esBloqueada(excepcion.codigoApi)
+                        ) {
+                            seccionCambiarContrasena.visibility = View.VISIBLE
+                        }
                         mostrarError(
                             mensajeError?.invoke(excepcion)
                                 ?: excepcion.message
@@ -1279,6 +1402,7 @@ class CuentaActivity : AppCompatActivity() {
         progreso.visibility = View.GONE
         botonAccesoPrincipal.text = if (creandoCuenta) "Crear cuenta" else "Iniciar sesión"
         cambiarControlesActivos(true)
+        aplicarRestriccionesCambioObligatorio()
     }
 
     private fun cambiarControlesActivos(activos: Boolean) {
@@ -1298,6 +1422,7 @@ class CuentaActivity : AppCompatActivity() {
             R.id.botonBorrarCuenta,
             R.id.botonOlvidasteContrasena,
             R.id.botonPrivacidad,
+            R.id.botonCambioObligatorio,
             R.id.botonGuardarNombre,
             R.id.botonCrearCuentaPerfil
         ).forEach { identificador ->
