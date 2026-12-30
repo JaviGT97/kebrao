@@ -57,6 +57,8 @@ class RadioService : MediaSessionService() {
         const val PREF_ESCANEANDO = "escaneando_automatico"
         const val PREF_ULTIMO_RESULTADO = "ultimo_resultado_automatico"
         const val PREF_INTERVALO = "intervalo_escaneo_min"
+        const val PREF_SONANDO = "sonando"
+        const val PREF_TEMA_ACTUAL = "tema_actual"
         const val INTERVALO_POR_DEFECTO_MIN = 3
 
         const val DEFAULT_GAIN_DB = 9
@@ -426,6 +428,7 @@ class RadioService : MediaSessionService() {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) {
                     quiereSonar = true
+                    publicarEstadoExterno()
                     if (bajandoVolumen && prefs.getLong(PREF_SLEEP_END, 0L) <= System.currentTimeMillis()) {
                         cancelarBajadaSuave(true)
                     }
@@ -445,6 +448,7 @@ class RadioService : MediaSessionService() {
                     pausedAt = System.currentTimeMillis()
                     if (!pausedByFocus) {
                         quiereSonar = false
+                        publicarEstadoExterno()
                         handler.removeCallbacks(vigilante)
                         handler.removeCallbacks(automatico)
                         salirDelSilencioPorFoco()
@@ -501,8 +505,26 @@ class RadioService : MediaSessionService() {
             .build()
     }
 
+    private fun publicarEstadoExterno() {
+        val sonando = quiereSonar
+        if (prefs.getBoolean(PREF_SONANDO, false) != sonando) {
+            prefs.edit().putBoolean(PREF_SONANDO, sonando).apply()
+        }
+        WidgetKebrao.actualizarTodos(this)
+        try {
+            android.service.quicksettings.TileService.requestListeningState(
+                this,
+                android.content.ComponentName(this, BaldosaKebrao::class.java)
+            )
+        } catch (_: Exception) {
+        }
+    }
+
     private fun actualizarTemaReconocido(artista: String, titulo: String, caratula: String) {
         if (titulo.isBlank() && artista.isBlank()) return
+        val textoTema = listOf(artista, titulo).filter { it.isNotBlank() }.joinToString(" - ")
+        prefs.edit().putString(PREF_TEMA_ACTUAL, textoTema).apply()
+        publicarEstadoExterno()
         val metadatos = MediaMetadata.Builder()
             .setTitle(titulo.ifBlank { artista })
             .setArtist(artista)
@@ -555,6 +577,7 @@ class RadioService : MediaSessionService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         cerrarTramoEscucha()
         quiereSonar = false
+        publicarEstadoExterno()
         pausedByFocus = false
         player.stop()
         stopSelf()
@@ -562,6 +585,8 @@ class RadioService : MediaSessionService() {
 
     override fun onDestroy() {
         cerrarTramoEscucha()
+        quiereSonar = false
+        publicarEstadoExterno()
         prefs.unregisterOnSharedPreferenceChangeListener(oyentePreferencias)
         soltarFoco()
         handler.removeCallbacksAndMessages(null)

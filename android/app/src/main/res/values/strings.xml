@@ -4,4 +4,7 @@
     <string name="atajo_reproducir_largo">Reproducir KEBRAO</string>
     <string name="atajo_biblioteca">Biblioteca</string>
     <string name="atajo_biblioteca_largo">Abrir la biblioteca</string>
+    <string name="widget_nombre">KEBRAO</string>
+    <string name="widget_descripcion">Reproducir KEBRAO y ver la canción que suena</string>
+    <string name="baldosa_nombre">KEBRAO</string>
 </resources>

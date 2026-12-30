@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/raizWidget"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_fondo"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="14dp">
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-black"
+            android:text="KEBRAO"
+            android:textColor="#F4F1E8"
+            android:textSize="18sp" />
+        <TextView
+            android:id="@+id/estadoWidget"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="EN ESPERA"
+            android:textColor="#C8FF2E"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/temaWidget"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Breakbeat 24/7"
+            android:textColor="#C9C7BE"
+            android:textSize="13sp" />
+    </LinearLayout>
+    <ImageView
+        android:id="@+id/botonWidget"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:layout_marginStart="10dp"
+        android:background="@drawable/widget_boton_fondo"
+        android:contentDescription="Reproducir o detener KEBRAO"
+        android:padding="13dp"
+        android:src="@drawable/ic_play_negro" />
+</LinearLayout>

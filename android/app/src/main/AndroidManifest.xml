@@ -38,6 +38,40 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <receiver
+            android:name=".WidgetKebrao"
+            android:exported="true"
+            android:label="@string/widget_nombre">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_kebrao_info" />
+        </receiver>
+
+        <receiver
+            android:name=".ControlReproduccionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.kebrao.radio.ALTERNAR" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".BaldosaKebrao"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_kebrao"
+            android:label="@string/baldosa_nombre"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
         <service
             android:name=".RadioService"
             android:exported="true"
