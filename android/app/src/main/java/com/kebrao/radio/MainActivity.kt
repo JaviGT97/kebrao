@@ -218,7 +218,44 @@ class MainActivity : AppCompatActivity() {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
             alternarReproduccion()
         }
-        findViewById<View>(R.id.miniReproductor).setOnClickListener { mostrarSeccion("inicio") }
+        findViewById<View>(R.id.miniReproductor).setOnClickListener {
+            mostrarCancion(temaActual ?: HistorialTemas.leer(this).firstOrNull())
+        }
+        nowPlaying.setOnClickListener {
+            mostrarCancion(temaActual ?: HistorialTemas.leer(this).firstOrNull())
+        }
+        findViewById<View>(R.id.volverCancion).setOnClickListener { cerrarVentana() }
+        findViewById<MaterialButton>(R.id.cancionMeGusta).setOnClickListener {
+            val tema = temaVentana ?: return@setOnClickListener
+            HistorialTemas.alternarFavoritoTema(this, tema)
+            Cuenta.sincronizarEnSegundoPlano(this)
+            val actualizado = HistorialTemas.leer(this).firstOrNull {
+                it.artista == tema.artista && it.titulo == tema.titulo
+            }
+            if (actualizado != null) {
+                rellenarVentanaCancion(actualizado)
+                android.widget.Toast.makeText(
+                    this,
+                    if (actualizado.favorito) "Añadida a Me gusta" else "Eliminada de Me gusta",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+            refrescarTarjetasInicio()
+        }
+        findViewById<MaterialButton>(R.id.cancionYoutube).setOnClickListener {
+            temaVentana?.let { abrirBusqueda(it, baseBusquedaYoutubeMusic) }
+        }
+        findViewById<MaterialButton>(R.id.cancionSoundcloud).setOnClickListener {
+            temaVentana?.let { abrirBusqueda(it, baseBusquedaSoundCloud) }
+        }
+        findViewById<MaterialButton>(R.id.cancionLetra).setOnClickListener {
+            temaVentana?.let { mostrarDetalleTema(it) }
+        }
+        findViewById<MaterialButton>(R.id.cancionIdentificar).setOnClickListener {
+            cerrarVentana()
+            mostrarSeccion("identificar")
+            reconocerTema()
+        }
 
         findViewById<MaterialButton>(R.id.botonQueSuena).setOnClickListener { reconocerTema() }
         findViewById<View>(R.id.botonModoCoche).setOnClickListener {
@@ -390,10 +427,14 @@ class MainActivity : AppCompatActivity() {
 
     private var reconociendo = false
     private var temaActual: TemaReconocido? = null
+    private var temaVentana: TemaReconocido? = null
+    private var ultimaEtiquetaEstado = ""
 
     private fun refrescarUltimoTema() {
         val ultimoTema = HistorialTemas.leer(this).firstOrNull()
         if (ultimoTema != null) mostrarTemaReconocido(ultimoTema) else limpiarTemaReconocido()
+        findViewById<View>(R.id.pistaCancion).visibility =
+            if (ultimoTema == null) View.GONE else View.VISIBLE
         val textoUltimo = findViewById<TextView>(R.id.ultimoResultadoIdentificar)
         textoUltimo.text = if (ultimoTema == null) {
             "Todavía no has identificado ninguna canción."
@@ -435,7 +476,26 @@ class MainActivity : AppCompatActivity() {
         pintarNavegacion()
     }
 
+    private fun movimientoReducido(): Boolean =
+        android.provider.Settings.Global.getFloat(
+            contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+        ) == 0f
+
+    private fun animarEntrada(vista: View, desplazamientoDp: Int = 14) {
+        vista.animate().cancel()
+        if (movimientoReducido()) {
+            vista.alpha = 1f
+            vista.translationY = 0f
+            return
+        }
+        vista.alpha = 0f
+        vista.translationY = desplazamientoDp * resources.displayMetrics.density
+        vista.animate().alpha(1f).translationY(0f).setDuration(210)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+    }
+
     private fun mostrarSeccion(nombre: String, vistaMeGusta: Boolean = false) {
+        val cambiada = seccionActual != nombre
         seccionActual = nombre
         findViewById<View>(R.id.seccionInicio).visibility =
             if (nombre == "inicio") View.VISIBLE else View.GONE
@@ -446,6 +506,21 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.miniReproductor).visibility =
             if (nombre == "inicio") View.GONE else View.VISIBLE
         pintarNavegacion()
+        val vistaDestino = when (nombre) {
+            "biblioteca" -> findViewById<View>(R.id.seccionBiblioteca)
+            "identificar" -> findViewById<View>(R.id.seccionIdentificar)
+            else -> findViewById<View>(R.id.seccionInicio)
+        }
+        if (cambiada) {
+            animarEntrada(vistaDestino)
+            vistaDestino.announceForAccessibility(
+                when (nombre) {
+                    "biblioteca" -> "Biblioteca"
+                    "identificar" -> "Identificar"
+                    else -> "Inicio"
+                }
+            )
+        }
         when (nombre) {
             "inicio" -> {
                 refrescarTarjetasInicio()
@@ -474,10 +549,17 @@ class MainActivity : AppCompatActivity() {
             val activo = nombre == seccionActual
             destino.background = if (activo) fondoRedondeado("#1A2408", 16) else null
             destino.isSelected = activo
+            destino.contentDescription = when (nombre) {
+                "inicio" -> "Inicio"
+                "biblioteca" -> "Biblioteca"
+                "identificar" -> "Identificar"
+                else -> "Cuenta"
+            } + if (activo) ", sección actual" else ""
             for (indice in 0 until destino.childCount) {
-                (destino.getChildAt(indice) as? TextView)?.setTextColor(
-                    if (activo) colorActivo else colorInactivo
-                )
+                when (val hijo = destino.getChildAt(indice)) {
+                    is TextView -> hijo.setTextColor(if (activo) colorActivo else colorInactivo)
+                    is ImageView -> hijo.setColorFilter(if (activo) colorActivo else colorInactivo)
+                }
             }
         }
     }
@@ -487,13 +569,86 @@ class MainActivity : AppCompatActivity() {
         ventanaActual = ventana
         ventana.visibility = View.VISIBLE
         ventana.bringToFront()
+        animarEntrada(ventana, 22)
     }
 
     private fun cerrarVentana() {
-        ventanaActual?.visibility = View.GONE
+        val ventana = ventanaActual
         ventanaActual = null
+        if (ventana != null && !movimientoReducido()) {
+            ventana.animate().cancel()
+            ventana.animate().alpha(0f).translationY(14 * resources.displayMetrics.density)
+                .setDuration(160)
+                .withEndAction {
+                    ventana.visibility = View.GONE
+                    ventana.alpha = 1f
+                    ventana.translationY = 0f
+                }.start()
+        } else {
+            ventana?.visibility = View.GONE
+        }
         actualizarResumenes()
+        refrescarTarjetasInicio()
         updateSleepText()
+    }
+
+    private fun mostrarCancion(tema: TemaReconocido?) {
+        rellenarVentanaCancion(tema)
+        abrirVentana(findViewById(R.id.ventanaCancion))
+        findViewById<View>(R.id.ventanaCancion).announceForAccessibility(
+            if (tema == null) "Todavía no sabemos qué canción suena"
+            else "${tema.titulo}, de ${tema.artista}"
+        )
+    }
+
+    private fun rellenarVentanaCancion(tema: TemaReconocido?) {
+        temaVentana = tema
+        val etiqueta = findViewById<TextView>(R.id.cancionEtiqueta)
+        val caratula = findViewById<ImageView>(R.id.cancionCaratula)
+        val titulo = findViewById<TextView>(R.id.cancionTitulo)
+        val artista = findViewById<TextView>(R.id.cancionArtista)
+        val meta = findViewById<TextView>(R.id.cancionMeta)
+        val info = findViewById<TextView>(R.id.cancionInfo)
+        val meGusta = findViewById<MaterialButton>(R.id.cancionMeGusta)
+        val enlaces = findViewById<View>(R.id.cancionEnlaces)
+        val letra = findViewById<MaterialButton>(R.id.cancionLetra)
+        if (tema == null) {
+            etiqueta.text = "QUÉ ESTÁ SONANDO"
+            caratula.setImageResource(R.drawable.kebrao_cover)
+            caratula.contentDescription = "KEBRAO, breakbeat 24/7"
+            titulo.text = "Todavía no sabemos qué suena"
+            artista.text = "Identifica la canción y aparecerá aquí con su portada."
+            meta.text = "La radio suena igual sin cuenta. Tu biblioteca se guarda en este móvil" +
+                " y se sincroniza si inicias sesión."
+            info.text = ""
+            info.visibility = View.GONE
+            meGusta.visibility = View.GONE
+            enlaces.visibility = View.GONE
+            letra.visibility = View.GONE
+            return
+        }
+        etiqueta.text = "ÚLTIMA CANCIÓN IDENTIFICADA"
+        caratula.contentDescription = "Portada de ${tema.titulo}"
+        CargadorCaratulas.mostrar(this, caratula, tema.caratula)
+        titulo.text = tema.titulo.ifEmpty { tema.artista }
+        artista.text = tema.artista
+        meta.text = "Identificada " + formatearMomento(tema.momento) +
+            if (tema.veces > 1) " · Ha sonado ${tema.veces} veces" else ""
+        info.text = tema.infoBreve()
+        info.visibility = if (tema.infoBreve().isBlank()) View.GONE else View.VISIBLE
+        meGusta.visibility = View.VISIBLE
+        meGusta.text = if (tema.favorito) "En Me gusta" else "Añadir a Me gusta"
+        meGusta.setIconResource(
+            if (tema.favorito) R.drawable.ic_favorito else R.drawable.ic_favorito_borde
+        )
+        meGusta.iconTint = android.content.res.ColorStateList.valueOf(
+            Color.parseColor(if (tema.favorito) "#FF5C8A" else "#F4F1E8")
+        )
+        meGusta.contentDescription =
+            if (tema.favorito) "Quitar ${tema.titulo} de Me gusta"
+            else "Añadir ${tema.titulo} a Me gusta"
+        enlaces.visibility = View.VISIBLE
+        letra.visibility = if (tema.letra.isNotBlank()) View.VISIBLE else View.GONE
     }
 
     private fun prepararIdentificacionAutomatica() {
@@ -582,6 +737,22 @@ class MainActivity : AppCompatActivity() {
             minutosTotales % 60L == 0L -> "${minutosTotales / 60} h de escucha"
             else -> "${minutosTotales / 60} h ${minutosTotales % 60} min de escucha"
         }
+        val totalMeGusta = HistorialTemas.leer(this).count { it.favorito }
+        val resumenInicio = findViewById<View>(R.id.resumenInicio)
+        if (datos.escuchaTotalMs == 0L && totalMeGusta == 0 && racha == 0) {
+            resumenInicio.visibility = View.GONE
+        } else {
+            resumenInicio.visibility = View.VISIBLE
+            findViewById<TextView>(R.id.resumenRachaValor).text = racha.toString()
+            findViewById<TextView>(R.id.resumenEscuchaValor).text = if (minutosTotales < 60) {
+                "$minutosTotales min"
+            } else {
+                val horas = minutosTotales / 60.0
+                if (horas % 1.0 == 0.0) "${horas.toInt()} h"
+                else String.format(java.util.Locale("es", "ES"), "%.1f h", horas)
+            }
+            findViewById<TextView>(R.id.resumenMeGustaValor).text = totalMeGusta.toString()
+        }
         findViewById<TextView>(R.id.resumenEstadisticas).text = when {
             datos.escuchaTotalMs == 0L -> "Tu escucha y tus canciones"
             racha > 0 -> "Racha de ${if (racha == 1) "1 día" else "$racha días"} · $textoEscucha"
@@ -591,6 +762,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun refrescarTarjetasInicio() {
         val temas = HistorialTemas.leer(this)
+        val totalFavoritos = temas.count { it.favorito }
+        findViewById<TextView>(R.id.resumenFavoritos).text = when (totalFavoritos) {
+            0 -> "Aún no has guardado favoritos."
+            1 -> "1 canción en Me gusta"
+            else -> "$totalFavoritos canciones en Me gusta"
+        }
+        findViewById<TextView>(R.id.resumenRecientes).text = when (temas.size) {
+            0 -> "Todavía no hay canciones en tu biblioteca."
+            1 -> "1 canción en tu biblioteca"
+            else -> "${temas.size} canciones en tu biblioteca"
+        }
         val favoritos = temas.filter { it.favorito }.sortedByDescending { it.momento }.take(3)
         val recientes = temas.filter { !it.favorito }.sortedByDescending { it.momento }.take(3)
         rellenarTarjetaInicio(
@@ -638,7 +820,7 @@ class MainActivity : AppCompatActivity() {
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 })
                 addView(TextView(this@MainActivity).apply {
-                    text = tema.artista +
+                    text = tema.artista + "  ·  " + formatearMomento(tema.momento) +
                         if (tema.veces > 1) "  ·  \u00d7${tema.veces}" else ""
                     textSize = 13f
                     setTextColor(Color.parseColor("#9A998F"))
@@ -649,29 +831,46 @@ class MainActivity : AppCompatActivity() {
             lista.addView(android.widget.LinearLayout(this).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                minimumHeight = dp(52)
+                minimumHeight = dp(60)
                 setPadding(0, dp(6), 0, dp(6))
                 isClickable = true
                 isFocusable = true
-                addView(TextView(this@MainActivity).apply {
-                    text = if (esFavoritos) "\u2665" else "\u266b"
-                    textSize = 18f
-                    gravity = android.view.Gravity.CENTER
-                    setTextColor(
-                        if (esFavoritos) Color.parseColor("#E0245E")
-                        else Color.parseColor("#C8FF2E")
+                contentDescription = "Ver ${tema.titulo}, de ${tema.artista}"
+                background = android.util.TypedValue().let { valor ->
+                    theme.resolveAttribute(
+                        android.R.attr.selectableItemBackground, valor, true
                     )
-                    layoutParams = android.widget.LinearLayout.LayoutParams(dp(36), dp(44))
+                    androidx.core.content.ContextCompat.getDrawable(
+                        this@MainActivity, valor.resourceId
+                    )
+                }
+                addView(ImageView(this@MainActivity).apply {
+                    layoutParams = android.widget.LinearLayout.LayoutParams(dp(48), dp(48))
+                        .apply { marginEnd = dp(12) }
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    contentDescription = null
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    CargadorCaratulas.mostrar(this@MainActivity, this, tema.caratula)
                 })
                 addView(columna)
-                addView(TextView(this@MainActivity).apply {
-                    text = "›"
-                    textSize = 20f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setTextColor(Color.parseColor("#C8FF2E"))
-                    setPadding(dp(8), 0, 0, 0)
+                if (tema.favorito) {
+                    addView(ImageView(this@MainActivity).apply {
+                        setImageResource(R.drawable.ic_favorito)
+                        setColorFilter(Color.parseColor("#FF5C8A"))
+                        contentDescription = "En Me gusta"
+                        layoutParams = android.widget.LinearLayout.LayoutParams(dp(20), dp(20))
+                            .apply { marginStart = dp(8) }
+                    })
+                }
+                addView(ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_chevron)
+                    setColorFilter(Color.parseColor("#9A998F"))
+                    contentDescription = null
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    layoutParams = android.widget.LinearLayout.LayoutParams(dp(22), dp(22))
+                        .apply { marginStart = dp(4) }
                 })
-                setOnClickListener { mostrarSeccion("biblioteca", esFavoritos) }
+                setOnClickListener { mostrarCancion(tema) }
             })
         }
     }
@@ -766,9 +965,13 @@ class MainActivity : AppCompatActivity() {
     private fun reconocerTema() {
         if (reconociendo) return
         reconociendo = true
+        val boton = findViewById<MaterialButton>(R.id.botonQueSuena)
+        boton.isEnabled = false
+        boton.text = "Escuchando…"
         val texto = findViewById<TextView>(R.id.temaReconocido)
         texto.text = "Escuchando la canción…"
         texto.setTextColor(Color.parseColor("#F4F1E8"))
+        texto.announceForAccessibility("Escuchando la canción")
         findViewById<View>(R.id.enlacesTema).visibility = View.GONE
         Thread {
             val resultado = try {
@@ -778,6 +981,8 @@ class MainActivity : AppCompatActivity() {
             }
             runOnUiThread {
                 reconociendo = false
+                boton.isEnabled = true
+                boton.text = "Identificar canción"
                 when (resultado.estado) {
                     EstadoReconocimiento.RECONOCIDO -> {
                         val tema = resultado.tema!!
@@ -786,6 +991,9 @@ class MainActivity : AppCompatActivity() {
                             it.artista == tema.artista && it.titulo == tema.titulo
                         } ?: tema
                         mostrarTemaReconocido(guardado)
+                        texto.announceForAccessibility(
+                            "Canción identificada: ${guardado.titulo}, de ${guardado.artista}"
+                        )
                         refrescarUltimoTema()
                         refrescarTarjetasInicio()
                         val argumentos = Bundle().apply {
@@ -800,14 +1008,17 @@ class MainActivity : AppCompatActivity() {
                     }
                     EstadoReconocimiento.NO_RECONOCIDO -> {
                         texto.text = "No se ha podido identificar la canción. Inténtalo de nuevo en unos segundos."
+                        texto.announceForAccessibility(texto.text)
                         temaActual?.let { findViewById<View>(R.id.enlacesTema).visibility = View.VISIBLE }
                     }
                     EstadoReconocimiento.ERROR -> {
                         texto.text = "No se ha podido identificar. Comprueba tu conexión e inténtalo de nuevo."
+                        texto.announceForAccessibility(texto.text)
                         temaActual?.let { findViewById<View>(R.id.enlacesTema).visibility = View.VISIBLE }
                     }
                     EstadoReconocimiento.LIMITE_TEMPORAL -> {
                         texto.text = "El identificador ha alcanzado su límite temporal. Espera unos minutos e inténtalo de nuevo."
+                        texto.announceForAccessibility(texto.text)
                         temaActual?.let { findViewById<View>(R.id.enlacesTema).visibility = View.VISIBLE }
                     }
                 }
@@ -947,8 +1158,8 @@ class MainActivity : AppCompatActivity() {
             isSingleLine = true
             minWidth = 0
             minimumWidth = 0
-            minHeight = dp(40)
-            minimumHeight = dp(40)
+            minHeight = dp(48)
+            minimumHeight = dp(48)
             insetTop = 0
             insetBottom = 0
             setPadding(dp(2), 0, dp(2), 0)
@@ -959,7 +1170,7 @@ class MainActivity : AppCompatActivity() {
             strokeColor = estadosColor(colorAcento, colorBorde)
             strokeWidth = dp(1).coerceAtLeast(1)
             cornerRadius = dp(12)
-            layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(40), 1f)
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(48), 1f)
         }
 
         fun grupoSegmentado() = com.google.android.material.button.MaterialButtonToggleGroup(this).apply {
@@ -1088,19 +1299,28 @@ class MainActivity : AppCompatActivity() {
                     addView(textoMeta)
                     setOnClickListener { copiar() }
                 }
-                fun botonIcono(simbolo: String, tamano: Float, color: Int, descripcion: String, accion: () -> Unit): TextView =
-                    TextView(this@MainActivity).apply {
-                        text = simbolo
-                        textSize = tamano
-                        gravity = android.view.Gravity.CENTER
-                        setTextColor(color)
+                fun botonIcono(icono: Int, color: Int, descripcion: String, accion: () -> Unit): ImageView =
+                    ImageView(this@MainActivity).apply {
+                        setImageResource(icono)
+                        setColorFilter(color)
+                        setPadding(dp(12), dp(12), dp(12), dp(12))
+                        isClickable = true
+                        isFocusable = true
                         contentDescription = descripcion
-                        layoutParams = android.widget.LinearLayout.LayoutParams(dp(44), dp(44))
+                        background = android.util.TypedValue().let { valor ->
+                            theme.resolveAttribute(
+                                android.R.attr.selectableItemBackgroundBorderless, valor, true
+                            )
+                            androidx.core.content.ContextCompat.getDrawable(
+                                this@MainActivity, valor.resourceId
+                            )
+                        }
+                        layoutParams = android.widget.LinearLayout.LayoutParams(dp(48), dp(48))
                         setOnClickListener { accion() }
                     }
                 val botonMeGusta = botonIcono(
-                    if (tema.favorito) "\u2665" else "\u2661", 23f,
-                    if (tema.favorito) Color.parseColor("#E0245E") else colorApagado,
+                    if (tema.favorito) R.drawable.ic_favorito else R.drawable.ic_favorito_borde,
+                    if (tema.favorito) Color.parseColor("#FF5C8A") else colorApagado,
                     if (tema.favorito) "Eliminar de Me gusta" else "Añadir a Me gusta"
                 ) {
                     HistorialTemas.alternarFavoritoTema(this@MainActivity, tema)
@@ -1112,7 +1332,7 @@ class MainActivity : AppCompatActivity() {
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }
-                val botonBorrar = botonIcono("\u2715", 16f, colorApagado, "Eliminar canción") {
+                val botonBorrar = botonIcono(R.drawable.ic_borrar, colorApagado, "Eliminar canción") {
                     HistorialTemas.borrarTema(this@MainActivity, tema)
                     Cuenta.sincronizarEnSegundoPlano(this@MainActivity)
                     refrescar()
@@ -1177,7 +1397,7 @@ class MainActivity : AppCompatActivity() {
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(2) }
         }
-        val botonEstadisticas = botonContorno("Estadísticas", colorAcento, "#33450F", 40).apply {
+        val botonEstadisticas = botonContorno("Estadísticas", colorAcento, "#33450F", 48).apply {
             textSize = 12f
             setOnClickListener { mostrarEstadisticas() }
         }
@@ -1203,7 +1423,15 @@ class MainActivity : AppCompatActivity() {
             textSize = 15f
             setSingleLine(true)
             background = fondoRedondeado("#181818", 28, "#2B2B2B")
-            setPadding(dp(18), dp(12), dp(18), dp(12))
+            val iconoBuscar = androidx.core.content.ContextCompat.getDrawable(
+                this@MainActivity, R.drawable.ic_buscar
+            )?.mutate()
+            iconoBuscar?.setTint(colorApagado)
+            iconoBuscar?.setBounds(0, 0, dp(20), dp(20))
+            setCompoundDrawablesRelative(iconoBuscar, null, null, null)
+            compoundDrawablePadding = dp(8)
+            minHeight = dp(52)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f
             ).apply { marginEnd = dp(8) }
@@ -1234,7 +1462,7 @@ class MainActivity : AppCompatActivity() {
                 adaptador.refrescar()
             }
         }
-        val botonExportar = botonContorno("Exportar lista", colorAcento, "#33450F", 44).apply {
+        val botonExportar = botonContorno("Exportar lista", colorAcento, "#33450F", 48).apply {
             setOnClickListener {
                 val visibles = adaptador.visibles()
                 if (visibles.isEmpty()) {
@@ -1283,8 +1511,8 @@ class MainActivity : AppCompatActivity() {
             addView(vacio)
         }
 
-        val botonBorrarLista = botonContorno("Borrar historial", Color.parseColor("#FF5C8A"), "#4A1F2C", 44).apply {
-            layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(44), 1f)
+        val botonBorrarLista = botonContorno("Borrar historial", Color.parseColor("#FF5C8A"), "#4A1F2C", 48).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(48), 1f)
             setOnClickListener {
                 val (totalHistorial, totalMeGusta, _) = adaptador.totales()
                 when {
@@ -1498,7 +1726,7 @@ class MainActivity : AppCompatActivity() {
         val resumen = if (datos.escuchaTotalMs == 0L) {
             columna(
                 texto(
-                    "El tiempo de escucha empieza a contarse desde la 1.25 ($fechaInicio). Reproduce la radio y vuelve aquí para verlo.",
+                    "Reproduce la radio y vuelve aquí para ver tu tiempo de escucha. Contando desde el $fechaInicio.",
                     14f, colorApagado
                 )
             )
@@ -1529,7 +1757,7 @@ class MainActivity : AppCompatActivity() {
             filaDato("Días con escucha", "$diasEscuchaSemana de 7"),
             filaDato("Racha actual", if (racha == 1) "1 día" else "$racha días"),
             texto(
-                "Últimos 7 días. Estos datos se cuentan desde la 1.25.",
+                "Últimos 7 días.",
                 12f, colorApagado
             ).apply { setPadding(0, dp(6), 0, 0) }
         )
@@ -1537,7 +1765,7 @@ class MainActivity : AppCompatActivity() {
         val identificacion = if (datos.intentosIdentificacion == 0) {
             columna(
                 texto(
-                    "Todavía no hay intentos registrados. El acierto empieza a contarse desde la 1.25.",
+                    "Todavía no hay intentos registrados. Identifica una canción para empezar.",
                     14f, colorApagado
                 )
             )
@@ -1620,12 +1848,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         val botonCerrar = MaterialButton(this).apply {
-            text = "‹ Volver"
+            text = "Volver"
+            setIconResource(R.drawable.ic_volver)
+            iconTint = android.content.res.ColorStateList.valueOf(colorFondo)
+            iconSize = dp(18)
+            iconPadding = dp(6)
             isSingleLine = true
             minWidth = 0
             minimumWidth = 0
-            minHeight = dp(44)
-            minimumHeight = dp(44)
+            minHeight = dp(48)
+            minimumHeight = dp(48)
             insetTop = 0
             insetBottom = 0
             textSize = 13f
@@ -1634,14 +1866,14 @@ class MainActivity : AppCompatActivity() {
             backgroundTintList = android.content.res.ColorStateList.valueOf(colorAcento)
             cornerRadius = dp(12)
             layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(44)
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
             ).apply { topMargin = dp(16) }
         }
         val contenido = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
             addView(texto("Estadísticas", 22f, colorTexto, true))
-            addView(texto("Tu escucha en KEBRAO, guardada solo en este móvil.", 13f, colorApagado).apply {
+            addView(texto("Tu escucha en KEBRAO. El breakbeat no para. Tú tampoco.", 13f, colorApagado).apply {
                 setPadding(0, dp(2), 0, 0)
             })
             addView(seccion("Resumen de escucha", resumen))
@@ -1781,6 +2013,18 @@ class MainActivity : AppCompatActivity() {
             else -> { label = "EN ESPERA"; dotColor = Color.parseColor("#8C8B84") }
         }
         status.text = label
+        if (label != ultimaEtiquetaEstado) {
+            ultimaEtiquetaEstado = label
+            status.announceForAccessibility(
+                when (label) {
+                    "EN DIRECTO" -> "KEBRAO en directo"
+                    "CONECTANDO" -> "Conectando con KEBRAO"
+                    "RECONECTANDO" -> "Reconectando con KEBRAO"
+                    "EN PAUSA" -> "Radio en pausa"
+                    else -> "Radio en espera"
+                }
+            )
+        }
         liveDot.background.mutate().setTint(dotColor)
         playButton.text = if (wants) "Detener" else "Reproducir"
         playButton.setIconResource(if (wants) R.drawable.ic_pause else R.drawable.ic_play)

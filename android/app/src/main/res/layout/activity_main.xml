@@ -164,10 +164,25 @@
                                 android:ellipsize="marquee"
                                 android:marqueeRepeatLimit="marquee_forever"
                                 android:singleLine="true"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:contentDescription="Ver la canción"
+                                android:focusable="true"
+                                android:minHeight="48dp"
                                 android:text="Breakbeat 24/7"
                                 android:textColor="@color/text"
                                 android:textSize="18sp"
                                 android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/pistaCancion"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Toca el título para ver la canción"
+                                android:textColor="@color/accent"
+                                android:textSize="12sp"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
 
                             <com.kebrao.radio.EqualizerView
                                 android:id="@+id/equalizer"
@@ -202,6 +217,94 @@
                                 android:textColor="@color/muted"
                                 android:textSize="13sp"
                                 android:textStyle="bold" />
+
+                            <LinearLayout
+                                android:id="@+id/resumenInicio"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="16dp"
+                                android:background="@drawable/enlace_bg"
+                                android:gravity="center"
+                                android:orientation="horizontal"
+                                android:paddingTop="12dp"
+                                android:paddingBottom="12dp"
+                                android:visibility="gone">
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/resumenRachaValor"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:fontFamily="monospace"
+                                        android:textColor="@color/accent"
+                                        android:textSize="17sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:gravity="center"
+                                        android:text="Racha de días"
+                                        android:textColor="@color/muted"
+                                        android:textSize="11sp" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/resumenEscuchaValor"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:fontFamily="monospace"
+                                        android:textColor="@color/accent"
+                                        android:textSize="17sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:gravity="center"
+                                        android:text="De escucha"
+                                        android:textColor="@color/muted"
+                                        android:textSize="11sp" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/resumenMeGustaValor"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:fontFamily="monospace"
+                                        android:textColor="@color/accent"
+                                        android:textSize="17sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:gravity="center"
+                                        android:text="En Me gusta"
+                                        android:textColor="@color/muted"
+                                        android:textSize="11sp" />
+                                </LinearLayout>
+                            </LinearLayout>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 
@@ -236,19 +339,43 @@
                                     android:textSize="17sp"
                                     android:textStyle="bold" />
 
-                                <TextView
+                                <LinearLayout
                                     android:id="@+id/botonVerFavoritos"
                                     android:layout_width="wrap_content"
                                     android:layout_height="48dp"
                                     android:background="?attr/selectableItemBackgroundBorderless"
-                                    android:gravity="center"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center_vertical"
+                                    android:minWidth="48dp"
+                                    android:orientation="horizontal"
                                     android:paddingStart="10dp"
-                                    android:paddingEnd="2dp"
-                                    android:text="Ver todo ›"
-                                    android:textColor="@color/accent"
-                                    android:textSize="13sp"
-                                    android:textStyle="bold" />
+                                    android:paddingEnd="2dp">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Ver todo"
+                                        android:textColor="@color/accent"
+                                        android:textSize="13sp"
+                                        android:textStyle="bold" />
+
+                                    <ImageView
+                                        android:layout_width="18dp"
+                                        android:layout_height="18dp"
+                                        android:contentDescription="@null"
+                                        android:importantForAccessibility="no"
+                                        android:src="@drawable/ic_chevron"
+                                        app:tint="@color/accent" />
+                                </LinearLayout>
                             </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/resumenFavoritos"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/muted"
+                                android:textSize="13sp" />
 
                             <LinearLayout
                                 android:id="@+id/listaFavoritos"
@@ -289,19 +416,43 @@
                                     android:textSize="17sp"
                                     android:textStyle="bold" />
 
-                                <TextView
+                                <LinearLayout
                                     android:id="@+id/botonVerRecientes"
                                     android:layout_width="wrap_content"
                                     android:layout_height="48dp"
                                     android:background="?attr/selectableItemBackgroundBorderless"
-                                    android:gravity="center"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center_vertical"
+                                    android:minWidth="48dp"
+                                    android:orientation="horizontal"
                                     android:paddingStart="10dp"
-                                    android:paddingEnd="2dp"
-                                    android:text="Ver todo ›"
-                                    android:textColor="@color/accent"
-                                    android:textSize="13sp"
-                                    android:textStyle="bold" />
+                                    android:paddingEnd="2dp">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Ver todo"
+                                        android:textColor="@color/accent"
+                                        android:textSize="13sp"
+                                        android:textStyle="bold" />
+
+                                    <ImageView
+                                        android:layout_width="18dp"
+                                        android:layout_height="18dp"
+                                        android:contentDescription="@null"
+                                        android:importantForAccessibility="no"
+                                        android:src="@drawable/ic_chevron"
+                                        app:tint="@color/accent" />
+                                </LinearLayout>
                             </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/resumenRecientes"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/muted"
+                                android:textSize="13sp" />
 
                             <LinearLayout
                                 android:id="@+id/listaRecientes"
@@ -341,6 +492,15 @@
                                 android:paddingStart="18dp"
                                 android:paddingEnd="18dp">
 
+                                <ImageView
+                                    android:layout_width="26dp"
+                                    android:layout_height="26dp"
+                                    android:layout_marginEnd="14dp"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_ecualizador"
+                                    app:tint="@color/accent" />
+
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
@@ -363,13 +523,13 @@
                                         android:textSize="13sp" />
                                 </LinearLayout>
 
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="›"
-                                    android:textColor="@color/accent"
-                                    android:textSize="22sp"
-                                    android:textStyle="bold" />
+                                <ImageView
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_chevron"
+                                    app:tint="@color/muted" />
                             </LinearLayout>
 
                             <LinearLayout
@@ -384,6 +544,15 @@
                                 android:orientation="horizontal"
                                 android:paddingStart="18dp"
                                 android:paddingEnd="18dp">
+
+                                <ImageView
+                                    android:layout_width="26dp"
+                                    android:layout_height="26dp"
+                                    android:layout_marginEnd="14dp"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_audio"
+                                    app:tint="@color/accent" />
 
                                 <LinearLayout
                                     android:layout_width="0dp"
@@ -407,13 +576,13 @@
                                         android:textSize="13sp" />
                                 </LinearLayout>
 
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="›"
-                                    android:textColor="@color/accent"
-                                    android:textSize="22sp"
-                                    android:textStyle="bold" />
+                                <ImageView
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_chevron"
+                                    app:tint="@color/muted" />
                             </LinearLayout>
 
                             <LinearLayout
@@ -428,6 +597,15 @@
                                 android:orientation="horizontal"
                                 android:paddingStart="18dp"
                                 android:paddingEnd="18dp">
+
+                                <ImageView
+                                    android:layout_width="26dp"
+                                    android:layout_height="26dp"
+                                    android:layout_marginEnd="14dp"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_apagado"
+                                    app:tint="@color/accent" />
 
                                 <LinearLayout
                                     android:layout_width="0dp"
@@ -452,13 +630,13 @@
                                         android:textSize="13sp" />
                                 </LinearLayout>
 
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="›"
-                                    android:textColor="@color/accent"
-                                    android:textSize="22sp"
-                                    android:textStyle="bold" />
+                                <ImageView
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_chevron"
+                                    app:tint="@color/muted" />
                             </LinearLayout>
 
                             <LinearLayout
@@ -473,6 +651,15 @@
                                 android:orientation="horizontal"
                                 android:paddingStart="18dp"
                                 android:paddingEnd="18dp">
+
+                                <ImageView
+                                    android:layout_width="26dp"
+                                    android:layout_height="26dp"
+                                    android:layout_marginEnd="14dp"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_estadisticas"
+                                    app:tint="@color/accent" />
 
                                 <LinearLayout
                                     android:layout_width="0dp"
@@ -497,13 +684,13 @@
                                         android:textSize="13sp" />
                                 </LinearLayout>
 
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="›"
-                                    android:textColor="@color/accent"
-                                    android:textSize="22sp"
-                                    android:textStyle="bold" />
+                                <ImageView
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_chevron"
+                                    app:tint="@color/muted" />
                             </LinearLayout>
 
                             <LinearLayout
@@ -518,6 +705,15 @@
                                 android:orientation="horizontal"
                                 android:paddingStart="18dp"
                                 android:paddingEnd="18dp">
+
+                                <ImageView
+                                    android:layout_width="26dp"
+                                    android:layout_height="26dp"
+                                    android:layout_marginEnd="14dp"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_coche"
+                                    app:tint="@color/accent" />
 
                                 <LinearLayout
                                     android:layout_width="0dp"
@@ -541,13 +737,13 @@
                                         android:textSize="13sp" />
                                 </LinearLayout>
 
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="›"
-                                    android:textColor="@color/accent"
-                                    android:textSize="22sp"
-                                    android:textStyle="bold" />
+                                <ImageView
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:contentDescription="@null"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_chevron"
+                                    app:tint="@color/muted" />
                             </LinearLayout>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -674,30 +870,54 @@
                                 android:orientation="horizontal"
                                 android:visibility="gone">
 
-                                <TextView
+                                <com.google.android.material.button.MaterialButton
                                     android:id="@+id/enlaceYoutubeTema"
                                     android:layout_width="0dp"
                                     android:layout_height="48dp"
                                     android:layout_marginEnd="8dp"
                                     android:layout_weight="1"
-                                    android:background="@drawable/enlace_bg"
-                                    android:gravity="center"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minWidth="0dp"
+                                    android:paddingStart="8dp"
+                                    android:paddingEnd="8dp"
                                     android:text="YouTube Music"
                                     android:textColor="@color/accent"
-                                    android:textSize="13sp"
-                                    android:textStyle="bold" />
+                                    android:textSize="12sp"
+                                    android:textStyle="bold"
+                                    app:backgroundTint="#101408"
+                                    app:cornerRadius="14dp"
+                                    app:icon="@drawable/ic_enlace_externo"
+                                    app:iconGravity="textEnd"
+                                    app:iconPadding="6dp"
+                                    app:iconSize="16dp"
+                                    app:iconTint="@color/accent"
+                                    app:strokeColor="#33450F"
+                                    app:strokeWidth="1dp" />
 
-                                <TextView
+                                <com.google.android.material.button.MaterialButton
                                     android:id="@+id/enlaceSoundcloudTema"
                                     android:layout_width="0dp"
                                     android:layout_height="48dp"
                                     android:layout_weight="1"
-                                    android:background="@drawable/enlace_bg"
-                                    android:gravity="center"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minWidth="0dp"
+                                    android:paddingStart="8dp"
+                                    android:paddingEnd="8dp"
                                     android:text="SoundCloud"
                                     android:textColor="@color/accent"
-                                    android:textSize="13sp"
-                                    android:textStyle="bold" />
+                                    android:textSize="12sp"
+                                    android:textStyle="bold"
+                                    app:backgroundTint="#101408"
+                                    app:cornerRadius="14dp"
+                                    app:icon="@drawable/ic_enlace_externo"
+                                    app:iconGravity="textEnd"
+                                    app:iconPadding="6dp"
+                                    app:iconSize="16dp"
+                                    app:iconTint="@color/accent"
+                                    app:strokeColor="#33450F"
+                                    app:strokeWidth="1dp" />
                             </LinearLayout>
 
                             <com.google.android.material.button.MaterialButton
@@ -710,7 +930,12 @@
                                 android:textSize="15sp"
                                 android:textStyle="bold"
                                 app:backgroundTint="@color/accent"
-                                app:cornerRadius="16dp" />
+                                app:cornerRadius="16dp"
+                                app:icon="@drawable/ic_identificar"
+                                app:iconGravity="textStart"
+                                app:iconPadding="10dp"
+                                app:iconSize="22dp"
+                                app:iconTint="@color/bg" />
 
                             <TextView
                                 android:id="@+id/ultimoResultadoIdentificar"
@@ -844,6 +1069,7 @@
             android:layout_height="wrap_content"
             android:background="#111111"
             android:clickable="true"
+            android:contentDescription="Ver la canción"
             android:focusable="true"
             android:gravity="center_vertical"
             android:orientation="horizontal"
@@ -928,16 +1154,17 @@
                 android:gravity="center"
                 android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:text="⌂"
-                    android:textColor="@color/accent"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
+                <ImageView
+                    android:id="@+id/iconoNavInicio"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_inicio"
+                    app:tint="@color/accent" />
 
                 <TextView
+                    android:id="@+id/etiquetaNavInicio"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:gravity="center"
@@ -959,16 +1186,17 @@
                 android:gravity="center"
                 android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:text="♫"
-                    android:textColor="@color/muted"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
+                <ImageView
+                    android:id="@+id/iconoNavBiblioteca"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_biblioteca"
+                    app:tint="@color/muted" />
 
                 <TextView
+                    android:id="@+id/etiquetaNavBiblioteca"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:gravity="center"
@@ -990,16 +1218,17 @@
                 android:gravity="center"
                 android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:text="◎"
-                    android:textColor="@color/muted"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
+                <ImageView
+                    android:id="@+id/iconoNavIdentificar"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_identificar"
+                    app:tint="@color/muted" />
 
                 <TextView
+                    android:id="@+id/etiquetaNavIdentificar"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:gravity="center"
@@ -1021,16 +1250,17 @@
                 android:gravity="center"
                 android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:text="◉"
-                    android:textColor="@color/muted"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
+                <ImageView
+                    android:id="@+id/iconoNavCuenta"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_cuenta"
+                    app:tint="@color/muted" />
 
                 <TextView
+                    android:id="@+id/etiquetaNavCuenta"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:gravity="center"
@@ -1068,10 +1298,15 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:minWidth="0dp"
-                android:text="‹ Volver"
+                android:text="Volver"
                 android:textColor="@color/accent"
                 android:textSize="14sp"
                 android:textStyle="bold"
+                app:icon="@drawable/ic_volver"
+                app:iconGravity="textStart"
+                app:iconPadding="6dp"
+                app:iconSize="18dp"
+                app:iconTint="@color/accent"
                 app:backgroundTint="@android:color/transparent"
                 app:cornerRadius="14dp"
                 app:strokeColor="@color/stroke"
@@ -1210,10 +1445,15 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:minWidth="0dp"
-                android:text="‹ Volver"
+                android:text="Volver"
                 android:textColor="@color/accent"
                 android:textSize="14sp"
                 android:textStyle="bold"
+                app:icon="@drawable/ic_volver"
+                app:iconGravity="textStart"
+                app:iconPadding="6dp"
+                app:iconSize="18dp"
+                app:iconTint="@color/accent"
                 app:backgroundTint="@android:color/transparent"
                 app:cornerRadius="14dp"
                 app:strokeColor="@color/stroke"
@@ -1418,10 +1658,15 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
                 android:minWidth="0dp"
-                android:text="‹ Volver"
+                android:text="Volver"
                 android:textColor="@color/accent"
                 android:textSize="14sp"
                 android:textStyle="bold"
+                app:icon="@drawable/ic_volver"
+                app:iconGravity="textStart"
+                app:iconPadding="6dp"
+                app:iconSize="18dp"
+                app:iconTint="@color/accent"
                 app:backgroundTint="@android:color/transparent"
                 app:cornerRadius="14dp"
                 app:strokeColor="@color/stroke"
@@ -1547,6 +1792,248 @@
                         </com.google.android.material.chip.ChipGroup>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/ventanaCancion"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/bg"
+        android:clickable="true"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="18dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="18dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/volverCancion"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:minWidth="0dp"
+                android:text="Volver"
+                android:textColor="@color/accent"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:backgroundTint="@android:color/transparent"
+                app:cornerRadius="14dp"
+                app:icon="@drawable/ic_volver"
+                app:iconGravity="textStart"
+                app:iconPadding="6dp"
+                app:iconSize="18dp"
+                app:iconTint="@color/accent"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp" />
+        </LinearLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fillViewport="true"
+            android:overScrollMode="never"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="18dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="18dp"
+                android:paddingBottom="28dp">
+
+                <TextView
+                    android:id="@+id/cancionEtiqueta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:letterSpacing="0.15"
+                    android:text="ÚLTIMA CANCIÓN IDENTIFICADA"
+                    android:textColor="@color/accent"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/cancionCaratula"
+                    android:layout_width="match_parent"
+                    android:layout_height="300dp"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/card_bg"
+                    android:contentDescription="Portada de la canción"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/kebrao_cover" />
+
+                <TextView
+                    android:id="@+id/cancionTitulo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:ellipsize="end"
+                    android:maxLines="3"
+                    android:textColor="@color/text"
+                    android:textSize="27sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/cancionArtista"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textColor="@color/muted"
+                    android:textSize="17sp" />
+
+                <TextView
+                    android:id="@+id/cancionMeta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:lineSpacingMultiplier="1.3"
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/cancionInfo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingMultiplier="1.3"
+                    android:textColor="@color/accent"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/cancionMeGusta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:minHeight="54dp"
+                    android:text="Añadir a Me gusta"
+                    android:textColor="@color/text"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@android:color/transparent"
+                    app:cornerRadius="16dp"
+                    app:icon="@drawable/ic_favorito_borde"
+                    app:iconGravity="textStart"
+                    app:iconPadding="10dp"
+                    app:iconSize="22dp"
+                    app:iconTint="@color/text"
+                    app:strokeColor="@color/stroke"
+                    app:strokeWidth="1dp" />
+
+                <LinearLayout
+                    android:id="@+id/cancionEnlaces"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/cancionYoutube"
+                        android:layout_width="0dp"
+                        android:layout_height="52dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="YouTube Music"
+                        android:textColor="@color/accent"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#101408"
+                        app:cornerRadius="14dp"
+                        app:icon="@drawable/ic_enlace_externo"
+                        app:iconGravity="textEnd"
+                        app:iconPadding="6dp"
+                        app:iconSize="16dp"
+                        app:iconTint="@color/accent"
+                        app:strokeColor="#33450F"
+                        app:strokeWidth="1dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/cancionSoundcloud"
+                        android:layout_width="0dp"
+                        android:layout_height="52dp"
+                        android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="SoundCloud"
+                        android:textColor="@color/accent"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="#101408"
+                        app:cornerRadius="14dp"
+                        app:icon="@drawable/ic_enlace_externo"
+                        app:iconGravity="textEnd"
+                        app:iconPadding="6dp"
+                        app:iconSize="16dp"
+                        app:iconTint="@color/accent"
+                        app:strokeColor="#33450F"
+                        app:strokeWidth="1dp" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/cancionLetra"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:minHeight="52dp"
+                    android:text="Ver letra e información"
+                    android:textColor="@color/accent"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    app:backgroundTint="@android:color/transparent"
+                    app:cornerRadius="16dp"
+                    app:strokeColor="@color/stroke"
+                    app:strokeWidth="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/cancionIdentificar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:minHeight="58dp"
+                    android:text="Identificar la que suena ahora"
+                    android:textColor="@color/bg"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/accent"
+                    app:cornerRadius="16dp"
+                    app:icon="@drawable/ic_identificar"
+                    app:iconGravity="textStart"
+                    app:iconPadding="10dp"
+                    app:iconSize="22dp"
+                    app:iconTint="@color/bg" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center"
+                    android:text="El breakbeat no para. Tú tampoco."
+                    android:textColor="@color/muted"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </ScrollView>
     </LinearLayout>

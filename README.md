@@ -4,7 +4,7 @@
 
 **Breakbeat radio · 24/7**
 
-El ritmo kebrao del sur. Dale al play y a seguir a lo tuyo.
+El breakbeat no para. Tú tampoco.
 
 [![Escuchar en directo](https://img.shields.io/badge/▶_ESCUCHAR-EN_DIRECTO-C8FF2E?style=for-the-badge&labelColor=070707)](https://javigt97.github.io/kebrao/)
 
@@ -41,6 +41,7 @@ Está pensada para el móvil primero, pero funciona igual en el ordenador, la ta
 | **Gestión separada** | Panel web aparte, solo con rol administrador: ver usuarios, promoverlos o borrarlos |
 | **Privacidad** | Sección en la propia página: qué se guarda, para qué y cómo borrarlo |
 | **Biblioteca** | Historial y Me gusta sincronizados con la app, con búsqueda y exportación |
+| **Canción** | Pantalla completa de la última canción identificada: portada, información, Me gusta y enlaces a YouTube Music y SoundCloud |
 | **Estadísticas** | Tiempo de escucha, identificaciones, acierto, artistas y canciones más oídas |
 
 > Consejo de altavoz Bluetooth: pon el volumen del móvil al máximo y ajusta la amplificación según el altavoz. Si notas saturación, baja unos dB.
@@ -130,7 +131,7 @@ Y abre `http://localhost:8000`. El reproductor tirará del proxy público, así 
 
 ## Identidad
 
-Negro `#070707`, blanco hueso `#F4F1E8` y lima ácido `#C8FF2E`. Directo, sin adornos: como un cartel de rave pegado en una pared de Sevilla.
+Negro `#070707`, blanco hueso `#F4F1E8` y lima ácido `#C8FF2E`, con la A de KEBRAO en lima. Eslogan: «El breakbeat no para. Tú tampoco.». Iconos Material, textos directos y sin adornos: como un cartel de rave pegado en una pared de Sevilla.
 
 ---
 

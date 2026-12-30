@@ -197,8 +197,8 @@ const respuestaPrueba = logica.fusionarEstados(enviadoPrueba, cambiosPrueba);
 assert.equal(respuestaPrueba.canciones[0].favorito, true);
 assert.equal(respuestaPrueba.ajustes.ganancia_db.valor, "12");
 
-assert.match(pagina, /assets\/cuenta-web\.css\?v=20261230-201/);
-assert.match(pagina, /assets\/cuenta-web\.js\?v=20261230-201/);
+assert.match(pagina, /assets\/cuenta-web\.css\?v=20261230-202/);
+assert.match(pagina, /assets\/cuenta-web\.js\?v=20261230-202/);
 assert.ok(guion.includes("accediendo"));
 assert.ok(pagina.includes("Number.isInteger(oyentes)"));
 assert.ok(pagina.includes("enteroSaneado"));
@@ -410,5 +410,19 @@ assert.match(estilosCuenta, /@media\(max-width:879px\)[\s\S]*?\.navegacion-princ
   "barra inferior fija en móvil");
 assert.ok(estilosCuenta.includes("body.con-mini"), "hueco para el mini reproductor");
 assert.ok(estilosCuenta.includes("@media(max-width:380px)"), "sin truncados en pantallas estrechas");
+
+const destacada = logica.cancionDestacada([
+  { artista: "Ed Solo", titulo: "When I Was a Yout", momento: 1000, veces: 2 },
+  { artista: "Colombo", titulo: "Your Dream Will Go", momento: 3000, veces: 1 },
+  { artista: "", titulo: "", momento: 9000, veces: 1 }
+]);
+assert.equal(destacada.titulo, "Your Dream Will Go");
+assert.equal(logica.cancionDestacada([]), null);
+assert.equal(logica.cancionDestacada(null), null);
+assert.ok(pagina.includes('data-vista="cancion"'), "vista de canción");
+assert.ok(pagina.includes('id="miniTitulo"'), "mini reproductor con la canción");
+assert.ok(guion.includes("function pintarCancion") && guion.includes("function abrirCancion"));
+assert.ok(estilosCuenta.includes(".vista-entrando"), "transición entre vistas");
+assert.ok(estilosCuenta.includes("prefers-reduced-motion"), "movimiento reducido");
 
 console.log("Cuenta web y gestión: pruebas locales en verde");

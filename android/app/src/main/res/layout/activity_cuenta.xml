@@ -29,10 +29,15 @@
             android:layout_height="wrap_content"
             android:minHeight="48dp"
             android:minWidth="0dp"
-            android:text="‹ Volver"
+            android:text="Volver"
             android:textColor="@color/accent"
             android:textSize="14sp"
             android:textStyle="bold"
+            app:icon="@drawable/ic_volver"
+            app:iconGravity="textStart"
+            app:iconPadding="6dp"
+            app:iconSize="18dp"
+            app:iconTint="@color/accent"
             app:backgroundTint="@android:color/transparent"
             app:cornerRadius="14dp"
             app:strokeColor="@color/stroke"
@@ -121,7 +126,8 @@
                         android:layout_width="64dp"
                         android:layout_height="64dp"
                         android:background="@drawable/avatar_perfil"
-                        android:contentDescription="Avatar"
+                        android:contentDescription="@null"
+                        android:importantForAccessibility="no"
                         android:gravity="center"
                         android:text="K"
                         android:textColor="@color/bg"
@@ -207,7 +213,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:minHeight="52dp"
-                    android:text="Crear cuenta gratis"
+                    android:text="Crear cuenta"
                     android:textColor="@color/accent"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -985,14 +991,13 @@
             android:gravity="center"
             android:orientation="vertical">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="⌂"
-                android:textColor="@color/muted"
-                android:textSize="20sp"
-                android:textStyle="bold" />
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_inicio"
+                app:tint="@color/muted" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -1016,14 +1021,13 @@
             android:gravity="center"
             android:orientation="vertical">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="♫"
-                android:textColor="@color/muted"
-                android:textSize="20sp"
-                android:textStyle="bold" />
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_biblioteca"
+                app:tint="@color/muted" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -1047,14 +1051,13 @@
             android:gravity="center"
             android:orientation="vertical">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="◎"
-                android:textColor="@color/muted"
-                android:textSize="20sp"
-                android:textStyle="bold" />
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_identificar"
+                app:tint="@color/muted" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -1078,14 +1081,13 @@
             android:gravity="center"
             android:orientation="vertical">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="◉"
-                android:textColor="@color/accent"
-                android:textSize="20sp"
-                android:textStyle="bold" />
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_cuenta"
+                app:tint="@color/accent" />
 
             <TextView
                 android:layout_width="wrap_content"

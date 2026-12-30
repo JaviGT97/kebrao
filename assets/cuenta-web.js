@@ -446,6 +446,14 @@
       };
     }
 
+    function cancionDestacada(canciones) {
+      const limpias = (Array.isArray(canciones) ? canciones : [])
+        .map(limpiarCancion).filter(Boolean);
+      if (!limpias.length) return null;
+      return [...limpias].sort((a, b) => b.momento - a.momento ||
+        a.artista.localeCompare(b.artista, "es"))[0];
+    }
+
     function debeMostrarBienvenida(estadoAcceso) {
       const datos = estadoAcceso && typeof estadoAcceso === "object" ? estadoAcceso : {};
       return !datos.sesion && !datos.invitado && !datos.recuperacion && !datos.destino;
@@ -459,7 +467,7 @@
       hayCambiosSincronizacion, fechaTexto, correoValido, errorCorreo,
       errorContrasena, errorNombre, fortalezaContrasena, mensajeErrorAcceso,
       debeMostrarBienvenida, inicialPerfil, rachaEscucha, buscarCanciones,
-      cancionesInicio
+      cancionesInicio, cancionDestacada
     };
   })();
 
@@ -485,10 +493,11 @@
   let buscarFiltro = "todos";
   let buscarOrden = "recientes";
   let vistaActual = "inicio";
+  let cancionSeleccionadaClave = "";
   let ultimaVistaPrincipal = "inicio";
   let temporizadorAviso = 0;
   const VISTAS_PRINCIPALES = ["inicio", "biblioteca", "buscar", "cuenta"];
-  const VISTAS = [...VISTAS_PRINCIPALES, "audio", "apagado", "estadisticas", "privacidad"];
+  const VISTAS = [...VISTAS_PRINCIPALES, "audio", "apagado", "estadisticas", "privacidad", "cancion"];
   const TITULOS_VISTA = {
     inicio: "Kebrao · Breakbeat 24/7",
     biblioteca: "Biblioteca · Kebrao",
@@ -497,7 +506,8 @@
     audio: "Ecualizador y audio · Kebrao",
     apagado: "Apagado automático · Kebrao",
     estadisticas: "Estadísticas · Kebrao",
-    privacidad: "Privacidad · Kebrao"
+    privacidad: "Privacidad · Kebrao",
+    cancion: "Canción · Kebrao"
   };
   let sincronizacionEnEspera = false;
   let sincronizando = false;
@@ -606,6 +616,11 @@
     vistaActual = destino;
     document.querySelectorAll("[data-vista]").forEach(seccion => {
       seccion.hidden = seccion.dataset.vista !== destino;
+      if (seccion.dataset.vista === destino) {
+        seccion.classList.remove("vista-entrando");
+        void seccion.offsetWidth;
+        seccion.classList.add("vista-entrando");
+      }
     });
     const principal = VISTAS_PRINCIPALES.includes(destino) ? destino : ultimaVistaPrincipal;
     document.querySelectorAll("[data-navegacion]").forEach(enlace => {
@@ -1462,6 +1477,25 @@
     );
   }
 
+  const RUTAS_ICONO = {
+    favorito: "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z",
+    favoritoBorde: "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zM12 18.07l-.09-.08C7.17 13.72 4 10.63 4 8.5 4 6.52 5.52 5 7.5 5c1.22 0 2.38.58 3.08 1.56L12 8.58l1.42-2.02C14.12 5.58 15.28 5 16.5 5 18.48 5 20 6.52 20 8.5c0 2.13-3.17 5.22-7.91 9.49l-.09.08z",
+    borrar: "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
+    enlace: "M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z",
+    chevron: "M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"
+  };
+
+  function iconoSvg(nombre) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    const ruta = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    ruta.setAttribute("d", RUTAS_ICONO[nombre]);
+    svg.append(ruta);
+    return svg;
+  }
+
   function crearPortada(cancion) {
     const portadaUrl = logica.portadaSegura(cancion.caratula);
     if (!portadaUrl) return textoElemento("div", "cancion-portada", "K");
@@ -1476,9 +1510,10 @@
 
   function crearBotonMeGusta(cancion) {
     const corazon = textoElemento("button",
-      "cancion-accion" + (cancion.favorito ? " activa" : ""),
-      cancion.favorito ? "♥" : "♡");
+      "cancion-accion" + (cancion.favorito ? " activa" : ""), "");
     corazon.type = "button";
+    corazon.append(iconoSvg(cancion.favorito ? "favorito" : "favoritoBorde"));
+    corazon.setAttribute("aria-pressed", String(Boolean(cancion.favorito)));
     corazon.title = cancion.favorito ? "Quitar de Me gusta" : "Añadir a Me gusta";
     corazon.setAttribute("aria-label",
       corazon.title + ": " + cancion.artista + " - " + cancion.titulo);
@@ -1486,12 +1521,31 @@
     return corazon;
   }
 
+  function botonTituloCancion(cancion) {
+    const boton = textoElemento("button", "cancion-titulo cancion-titulo-boton", cancion.titulo);
+    boton.type = "button";
+    boton.setAttribute("aria-label",
+      "Ver canción: " + cancion.titulo + ", de " + cancion.artista);
+    boton.addEventListener("click", () => abrirCancion(cancion));
+    return boton;
+  }
+
+  function botonPortadaCancion(cancion) {
+    const boton = textoElemento("button", "cancion-portada-boton", "");
+    boton.type = "button";
+    boton.setAttribute("aria-label",
+      "Ver canción: " + cancion.titulo + ", de " + cancion.artista);
+    boton.append(crearPortada(cancion));
+    boton.addEventListener("click", () => abrirCancion(cancion));
+    return boton;
+  }
+
   function crearFilaCancion(cancion) {
     const fila = document.createElement("article");
     fila.className = "cancion";
-    fila.append(crearPortada(cancion));
+    fila.append(botonPortadaCancion(cancion));
     const centro = document.createElement("div");
-    centro.append(textoElemento("div", "cancion-titulo", cancion.titulo));
+    centro.append(botonTituloCancion(cancion));
     centro.append(textoElemento("div", "cancion-artista", cancion.artista));
     const datos = [fechaTexto(cancion.momento), "×" + cancion.veces,
       cancion.genero, cancion.album, cancion.sello, cancion.lanzamiento].filter(Boolean);
@@ -1504,6 +1558,7 @@
       ["SoundCloud", "https://soundcloud.com/search?q=" + consulta]
     ]) {
       const enlace = textoElemento("a", "", nombre);
+      enlace.append(iconoSvg("enlace"));
       enlace.href = url;
       enlace.target = "_blank";
       enlace.rel = "noopener noreferrer";
@@ -1513,8 +1568,9 @@
     fila.append(centro);
     const acciones = document.createElement("div");
     acciones.className = "cancion-acciones";
-    const borrar = textoElemento("button", "cancion-accion", "×");
+    const borrar = textoElemento("button", "cancion-accion", "");
     borrar.type = "button";
+    borrar.append(iconoSvg("borrar"));
     borrar.title = "Borrar canción";
     borrar.setAttribute("aria-label", "Borrar " + cancion.artista + " - " + cancion.titulo);
     borrar.addEventListener("click", () => borrarCancion(cancion));
@@ -1551,9 +1607,9 @@
   function crearFilaInicio(cancion) {
     const fila = document.createElement("article");
     fila.className = "inicio-cancion";
-    fila.append(crearPortada(cancion));
+    fila.append(botonPortadaCancion(cancion));
     const centro = document.createElement("div");
-    centro.append(textoElemento("div", "cancion-titulo", cancion.titulo));
+    centro.append(botonTituloCancion(cancion));
     centro.append(textoElemento("div", "cancion-artista", cancion.artista));
     const datos = [fechaTexto(cancion.momento), "×" + cancion.veces].filter(Boolean);
     centro.append(textoElemento("div", "cancion-meta", datos.join(" · ")));
@@ -1564,6 +1620,20 @@
 
   function pintarInicio() {
     const inicio = logica.cancionesInicio(estado.canciones, 4);
+    const resumen = logica.resumenEstadisticas(estado);
+    const racha = logica.rachaEscucha(estado);
+    const resumenInicio = $("resumenInicio");
+    if (resumen.segundos === 0 && inicio.totalFavoritos === 0 && racha === 0) {
+      resumenInicio.classList.add("hidden");
+    } else {
+      resumenInicio.classList.remove("hidden");
+      $("resumenRacha").textContent = String(racha);
+      $("resumenEscucha").textContent = resumen.segundos >= 3600
+        ? (resumen.segundos / 3600).toLocaleString("es-ES", {
+            minimumFractionDigits: 0, maximumFractionDigits: 1 }) + " h"
+        : duracionTexto(resumen.segundos);
+      $("resumenMeGusta").textContent = String(inicio.totalFavoritos);
+    }
     $("inicioFavoritosResumen").textContent = inicio.totalFavoritos
       ? inicio.totalFavoritos + (inicio.totalFavoritos === 1
         ? " canción en Me gusta" : " canciones en Me gusta")
@@ -1653,12 +1723,95 @@
     }
   }
 
+  function abrirCancion(cancion) {
+    cancionSeleccionadaClave = logica.claveCancion(cancion);
+    pintarCancion();
+    irVista("cancion");
+  }
+
+  function pintarCancion() {
+    const seleccionada = estado.canciones.find(cancion =>
+      logica.claveCancion(cancion) === cancionSeleccionadaClave);
+    const cancion = seleccionada || logica.cancionDestacada(estado.canciones);
+    const portada = $("cancionPortada");
+    portada.replaceChildren();
+    const meGusta = $("cancionMeGusta");
+    const youtube = $("cancionYoutube");
+    const soundcloud = $("cancionSoundcloud");
+    const letra = $("cancionLetra");
+    if (!cancion) {
+      $("cancionEtiqueta").textContent = "QUÉ ESTÁ SONANDO";
+      portada.append(textoElemento("div", "cancion-portada-vacia", "K"));
+      $("cancionTitulo").textContent = "Todavía no sabemos qué suena";
+      $("cancionArtista").textContent =
+        "La web no identifica canciones: eso lo hace la app. Cuando identifiques una, aparecerá aquí con su portada.";
+      $("cancionMeta").textContent = haySesion()
+        ? "Tu cuenta está sincronizada; en cuanto haya una canción en tu biblioteca, la verás aquí."
+        : "Como invitado, tu biblioteca queda solo en este navegador. Inicia sesión para ver la de tu cuenta.";
+      $("cancionInfo").textContent = "";
+      meGusta.classList.add("hidden");
+      youtube.classList.add("hidden");
+      soundcloud.classList.add("hidden");
+      letra.classList.add("hidden");
+      $("cancionNota").textContent = "";
+      $("miniTitulo").textContent = "KEBRAO · Breakbeat 24/7";
+      return;
+    }
+    $("cancionEtiqueta").textContent = seleccionada
+      ? "CANCIÓN DE TU BIBLIOTECA" : "ÚLTIMA CANCIÓN IDENTIFICADA";
+    const portadaUrl = logica.portadaSegura(cancion.caratula);
+    if (portadaUrl) {
+      const imagen = document.createElement("img");
+      imagen.src = portadaUrl;
+      imagen.alt = "Portada de " + cancion.titulo;
+      imagen.referrerPolicy = "no-referrer";
+      portada.append(imagen);
+    } else {
+      portada.append(textoElemento("div", "cancion-portada-vacia", "K"));
+    }
+    $("cancionTitulo").textContent = cancion.titulo;
+    $("cancionArtista").textContent = cancion.artista;
+    $("cancionMeta").textContent = "Identificada " + fechaTexto(cancion.momento) +
+      (cancion.veces > 1 ? " · Ha sonado " + cancion.veces + " veces" : "");
+    $("cancionInfo").textContent =
+      [cancion.genero, cancion.album, cancion.lanzamiento, cancion.sello]
+        .filter(Boolean).join(" · ");
+    meGusta.classList.remove("hidden");
+    meGusta.replaceChildren(
+      iconoSvg(cancion.favorito ? "favorito" : "favoritoBorde"),
+      document.createTextNode(cancion.favorito ? "En Me gusta" : "Añadir a Me gusta"));
+    meGusta.setAttribute("aria-pressed", String(Boolean(cancion.favorito)));
+    meGusta.setAttribute("aria-label",
+      (cancion.favorito ? "Quitar de Me gusta: " : "Añadir a Me gusta: ") +
+      cancion.titulo + ", de " + cancion.artista);
+    meGusta.onclick = () => alternarMeGusta(cancion);
+    const consulta = encodeURIComponent(cancion.artista + " " + cancion.titulo);
+    youtube.classList.remove("hidden");
+    youtube.href = "https://music.youtube.com/search?q=" + consulta;
+    soundcloud.classList.remove("hidden");
+    soundcloud.href = "https://soundcloud.com/search?q=" + consulta;
+    if (cancion.letra) {
+      letra.classList.remove("hidden");
+      $("cancionLetraTexto").textContent = cancion.letra;
+    } else {
+      letra.classList.add("hidden");
+      $("cancionLetraTexto").textContent = "";
+    }
+    $("cancionNota").textContent =
+      "Para saber qué suena ahora mismo, identifícala desde la app; aquí verás la última identificada.";
+    const destacada = logica.cancionDestacada(estado.canciones);
+    $("miniTitulo").textContent = destacada
+      ? destacada.titulo + " · " + destacada.artista
+      : "KEBRAO · Breakbeat 24/7";
+  }
+
   function pintarTodo() {
     pintarCuenta();
     pintarBiblioteca();
     pintarEstadisticas();
     pintarInicio();
     pintarBuscar();
+    pintarCancion();
   }
 
   function alternarMeGusta(objetivo) {
