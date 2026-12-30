@@ -15,6 +15,9 @@ const MAXIMO_SOLICITUDES_RECUPERACION_IP = 3;
 const MAXIMO_SOLICITUDES_RECUPERACION_CORREO = 5;
 const VENTANA_RECUPERACION_CORREO_MS = 60 * 60 * 1000;
 const MAXIMO_FALLOS_CONFIRMACION = 10;
+const MAXIMO_REGISTROS_POR_IP = 10;
+const VENTANA_REGISTRO_MS = 60 * 60 * 1000;
+const MAXIMO_CARACTERES_CUERPO = 16384;
 const basesMigradas = new WeakSet();
 const ORIGENES_PERMITIDOS = new Set([
   "https://javigt97.github.io",
@@ -99,9 +102,13 @@ function error(peticion, estado, mensaje) {
 }
 
 async function leerJson(peticion) {
+  const longitud = Number(peticion.headers.get("Content-Length") || 0);
+  if (longitud > MAXIMO_CARACTERES_CUERPO) return null;
   try {
-    const datos = await peticion.json();
-    return datos && typeof datos === "object" ? datos : {};
+    const texto = await peticion.text();
+    if (texto.length > MAXIMO_CARACTERES_CUERPO) return null;
+    const datos = JSON.parse(texto);
+    return datos && typeof datos === "object" && !Array.isArray(datos) ? datos : {};
   } catch {
     return null;
   }
@@ -172,6 +179,11 @@ async function registrar(contexto, base, datos) {
     return error(contexto.request, 400, "La contraseña debe tener al menos 10 caracteres.");
   }
   if (!nombreValido(nombre)) return error(contexto.request, 400, "Nombre no válido.");
+  const claveRegistro = await claveIntentos(contexto.request, "registro");
+  if (await bloqueadoPorIntentos(base, claveRegistro, VENTANA_REGISTRO_MS, MAXIMO_REGISTROS_POR_IP)) {
+    return error(contexto.request, 429,
+      "Demasiadas cuentas creadas desde esta conexión. Espera una hora e inténtalo de nuevo.");
+  }
   const existente = await base.prepare("SELECT identificador FROM usuarios WHERE correo = ?").bind(correo).first();
   if (existente) return error(contexto.request, 409, "Ese correo ya tiene una cuenta. Inicia sesión.");
   const sal = aleatorioHex(16);
@@ -190,13 +202,14 @@ async function registrar(contexto, base, datos) {
     await huellaContrasena(datos.contrasena, sal, ITERACIONES),
     sal, ITERACIONES, nombre, "usuario", usuario.creado_en
   ).run();
+  await registrarIntento(base, claveRegistro, false);
   const sesion = await crearSesion(base, usuario, datos.dispositivo);
   return respuesta(contexto.request, 201, { usuario: perfilPublico(usuario), sesion });
 }
 
 async function acceder(contexto, base, datos) {
   const correo = normalizarCorreo(datos.correo);
-  if (!correoValido(correo) || typeof datos.contrasena !== "string") {
+  if (!correoValido(correo) || typeof datos.contrasena !== "string" || datos.contrasena.length > 200) {
     return error(contexto.request, 400, "Datos de acceso no válidos.");
   }
   const clave = await claveIntentos(contexto.request, correo);
@@ -977,7 +990,8 @@ export async function onRequest(contexto) {
   }
   if (ruta === "/api/cambiar-contrasena" && peticion.method === "POST") {
     const datos = await leerJson(peticion);
-    if (!datos || typeof datos.actual !== "string" || !contrasenaValida(datos.nueva)) {
+    if (!datos || typeof datos.actual !== "string" || datos.actual.length > 200 ||
+        !contrasenaValida(datos.nueva)) {
       return error(peticion, 400, "La contraseña nueva debe tener al menos 10 caracteres.");
     }
     const huella = await huellaContrasena(datos.actual, usuario.sal_contrasena, usuario.iteraciones);
@@ -995,7 +1009,7 @@ export async function onRequest(contexto) {
   }
   if (ruta === "/api/cuenta" && peticion.method === "DELETE") {
     const datos = await leerJson(peticion);
-    if (!datos || typeof datos.contrasena !== "string") {
+    if (!datos || typeof datos.contrasena !== "string" || datos.contrasena.length > 200) {
       return error(peticion, 400, "Confirma tu contraseña para borrar la cuenta.");
     }
     const huella = await huellaContrasena(datos.contrasena, usuario.sal_contrasena, usuario.iteraciones);

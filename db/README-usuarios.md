@@ -218,8 +218,12 @@ Contraseñas con PBKDF2-SHA256 de Web Crypto, sal aleatoria de 16 bytes e iterac
 guardadas por usuario. Cloudflare Workers limita PBKDF2 a 100.000 iteraciones por llamada,
 por debajo de las 600.000 que recomienda OWASP, así que se usan 100.000, el máximo de la
 plataforma, compensado con límite de intentos por IP y correo y contraseña mínima de 10
-caracteres. En local, 100.000 iteraciones tardan unos 18 ms en Node; el plan gratuito de
-Workers da 10 ms de CPU por petición, así que hay que medir el acceso real una vez
+caracteres. El registro admite como máximo 10 cuentas nuevas por IP en una hora (429 al
+superarlo, contado como huella en `intentos_acceso`) y los cuerpos JSON que no son de
+sincronización se rechazan por encima de 16.384 caracteres, así ninguna petición de
+cuenta puede obligar a procesar un cuerpo enorme. En local, 100.000 iteraciones tardan
+unos 18 ms en Node; el plan gratuito de Workers da 10 ms de CPU por petición, así que
+hay que medir el acceso real una vez
 desplegado: si Cloudflare corta por CPU, las salidas honestas son Workers Paid o acceso
 con Google, no bajar las iteraciones a niveles inseguros.
 

@@ -511,4 +511,28 @@ comprobar(r.estado === 200 &&
   bd.prepare("SELECT COUNT(*) AS n FROM recuperaciones WHERE usuario = ?").get(idAdmin).n === 1,
   "migración automática crea recuperaciones sobre una base anterior a la fase 4");
 
+r = await llamar("/api/registro", "POST",
+  { correo: "enorme@ejemplo.es", contrasena: "contrasena-enorme-larga", nombre: "a".repeat(20000) });
+comprobar(r.estado === 400, "cuerpo JSON enorme rechazado sin procesarlo");
+r = await llamar("/api/acceso", "POST",
+  { correo: "admin@ejemplo.es", contrasena: "a".repeat(201) });
+comprobar(r.estado === 400, "contraseña de acceso de más de 200 caracteres rechazada sin huella");
+
+let registrosCreados = 0;
+for (let indice = 0; indice < 10; indice++) {
+  r = await llamar("/api/registro", "POST",
+    { correo: "limite" + indice + "@ejemplo.es", contrasena: "contrasena-limite-larga" },
+    undefined, base, { ip: "203.0.113.77" });
+  if (r.estado === 201) registrosCreados++;
+}
+comprobar(registrosCreados === 10, "diez registros desde una IP en una hora sí entran");
+r = await llamar("/api/registro", "POST",
+  { correo: "limite-extra@ejemplo.es", contrasena: "contrasena-limite-larga" },
+  undefined, base, { ip: "203.0.113.77" });
+comprobar(r.estado === 429, "el undécimo registro desde la misma IP en una hora devuelve 429");
+r = await llamar("/api/registro", "POST",
+  { correo: "limite-extra@ejemplo.es", contrasena: "contrasena-limite-larga" },
+  undefined, base, { ip: "203.0.113.78" });
+comprobar(r.estado === 201, "el límite de registro es por IP, no global");
+
 console.log("Todas las pruebas locales han pasado.");
