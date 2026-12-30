@@ -1,0 +1,440 @@
+package com.kebrao.radio
+
+import android.os.Bundle
+import android.view.View
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.textfield.TextInputEditText
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class CuentaActivity : AppCompatActivity() {
+
+    private lateinit var subtitulo: TextView
+    private lateinit var textoError: TextView
+    private lateinit var textoMensaje: TextView
+    private lateinit var progreso: ProgressBar
+    private lateinit var seccionInvitado: MaterialCardView
+    private lateinit var seccionAcceso: MaterialCardView
+    private lateinit var seccionSesion: MaterialCardView
+    private lateinit var campoCorreo: TextInputEditText
+    private lateinit var campoContrasena: TextInputEditText
+    private lateinit var campoNombre: TextInputEditText
+    private lateinit var botonInvitado: MaterialButton
+    private lateinit var textoNombreCuenta: TextView
+    private lateinit var textoCorreoCuenta: TextView
+    private lateinit var textoRolCuenta: TextView
+    private lateinit var textoUltimaSincronizacion: TextView
+    private lateinit var textoErrorSincronizacion: TextView
+    private lateinit var seccionCambiarContrasena: View
+    private lateinit var campoContrasenaActual: TextInputEditText
+    private lateinit var campoContrasenaNueva: TextInputEditText
+    private lateinit var campoContrasenaNuevaRepetida: TextInputEditText
+    private lateinit var seccionBorrarCuenta: View
+    private lateinit var campoContrasenaBorrar: TextInputEditText
+    private var operando = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_cuenta)
+        subtitulo = findViewById(R.id.subtituloCuenta)
+        textoError = findViewById(R.id.textoErrorCuenta)
+        textoMensaje = findViewById(R.id.textoMensajeCuenta)
+        progreso = findViewById(R.id.progresoCuenta)
+        seccionInvitado = findViewById(R.id.seccionInvitado)
+        seccionAcceso = findViewById(R.id.seccionAcceso)
+        seccionSesion = findViewById(R.id.seccionSesion)
+        campoCorreo = findViewById(R.id.campoCorreo)
+        campoContrasena = findViewById(R.id.campoContrasena)
+        campoNombre = findViewById(R.id.campoNombre)
+        botonInvitado = findViewById(R.id.botonInvitado)
+        textoNombreCuenta = findViewById(R.id.textoNombreCuenta)
+        textoCorreoCuenta = findViewById(R.id.textoCorreoCuenta)
+        textoRolCuenta = findViewById(R.id.textoRolCuenta)
+        textoUltimaSincronizacion = findViewById(R.id.textoUltimaSincronizacion)
+        textoErrorSincronizacion = findViewById(R.id.textoErrorSincronizacion)
+        seccionCambiarContrasena = findViewById(R.id.seccionCambiarContrasena)
+        campoContrasenaActual = findViewById(R.id.campoContrasenaActual)
+        campoContrasenaNueva = findViewById(R.id.campoContrasenaNueva)
+        campoContrasenaNuevaRepetida = findViewById(R.id.campoContrasenaNuevaRepetida)
+        seccionBorrarCuenta = findViewById(R.id.seccionBorrarCuenta)
+        campoContrasenaBorrar = findViewById(R.id.campoContrasenaBorrar)
+
+        findViewById<MaterialButton>(R.id.botonVolverCuenta).setOnClickListener { finish() }
+        findViewById<MaterialButton>(R.id.botonIniciarSesion).setOnClickListener {
+            acceder(false)
+        }
+        findViewById<MaterialButton>(R.id.botonCrearCuenta).setOnClickListener {
+            acceder(true)
+        }
+        botonInvitado.setOnClickListener {
+            Cuenta.entrarComoInvitado(this)
+            Toast.makeText(
+                this,
+                "Estás como invitado. Tu biblioteca quedará solo en este móvil.",
+                Toast.LENGTH_LONG
+            ).show()
+            finish()
+        }
+        findViewById<MaterialButton>(R.id.botonSincronizar).setOnClickListener {
+            sincronizarAhora()
+        }
+        findViewById<MaterialButton>(R.id.botonMostrarCambiarContrasena).setOnClickListener {
+            seccionCambiarContrasena.visibility =
+                if (seccionCambiarContrasena.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            seccionBorrarCuenta.visibility = View.GONE
+        }
+        findViewById<MaterialButton>(R.id.botonGuardarContrasena).setOnClickListener {
+            cambiarContrasena()
+        }
+        findViewById<MaterialButton>(R.id.botonCerrarSesion).setOnClickListener {
+            confirmarCerrarSesion()
+        }
+        findViewById<MaterialButton>(R.id.botonMostrarBorrarCuenta).setOnClickListener {
+            seccionBorrarCuenta.visibility =
+                if (seccionBorrarCuenta.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            seccionCambiarContrasena.visibility = View.GONE
+        }
+        findViewById<MaterialButton>(R.id.botonBorrarCuenta).setOnClickListener {
+            confirmarBorrarCuenta()
+        }
+        Cuenta.observarAjustes(this)
+        refrescarPantalla()
+        if (Cuenta.haySesion(this)) cargarPerfil()
+    }
+
+    private fun refrescarPantalla() {
+        val modo = Cuenta.estado(this)
+        seccionInvitado.visibility = if (modo == ModoCuenta.INVITADO) View.VISIBLE else View.GONE
+        seccionAcceso.visibility = if (modo == ModoCuenta.CON_SESION) View.GONE else View.VISIBLE
+        seccionSesion.visibility = if (modo == ModoCuenta.CON_SESION) View.VISIBLE else View.GONE
+        botonInvitado.visibility = if (modo == ModoCuenta.SIN_SESION) View.VISIBLE else View.GONE
+        subtitulo.text = when (modo) {
+            ModoCuenta.CON_SESION ->
+                "Tu biblioteca, tus estadísticas y tus ajustes se sincronizan con tu cuenta."
+            ModoCuenta.INVITADO ->
+                "Estás como invitado. Crea una cuenta o inicia sesión cuando quieras sincronizar."
+            ModoCuenta.SIN_SESION ->
+                "Sincroniza tu biblioteca, tus estadísticas y tus ajustes, o entra como invitado."
+        }
+        if (modo == ModoCuenta.CON_SESION) {
+            val usuario = Cuenta.usuarioActual(this)
+            textoNombreCuenta.text = usuario?.nombre?.ifBlank { usuario.correo } ?: ""
+            textoCorreoCuenta.text = usuario?.correo ?: ""
+            val rol = when (usuario?.rol?.trim()?.lowercase()) {
+                "admin", "administrador" -> "ADMINISTRADOR"
+                "usuario", "user" -> "USUARIO"
+                else -> usuario?.rol?.trim()?.uppercase(Locale("es", "ES")) ?: ""
+            }
+            textoRolCuenta.text = rol
+            textoRolCuenta.visibility = if (rol.isBlank()) View.GONE else View.VISIBLE
+            val ultima = Cuenta.ultimaSincronizacion(this)
+            textoUltimaSincronizacion.text = if (ultima > 0L) {
+                "Última sincronización: " +
+                    SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "ES")).format(Date(ultima))
+            } else {
+                "Todavía no se ha sincronizado."
+            }
+            val error = Cuenta.ultimoErrorSincronizacion(this)
+            textoErrorSincronizacion.text =
+                if (error.isBlank()) "" else "Última sincronización fallida: $error"
+            textoErrorSincronizacion.visibility =
+                if (error.isBlank()) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun cargarPerfil() {
+        Thread {
+            try {
+                Cuenta.perfil(this)
+            } catch (_: Exception) {
+            }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) refrescarPantalla()
+            }
+        }.start()
+    }
+
+    private fun acceder(crearCuenta: Boolean) {
+        val correo = campoCorreo.text?.toString()?.trim() ?: ""
+        val contrasena = campoContrasena.text?.toString() ?: ""
+        val nombre = campoNombre.text?.toString()?.trim() ?: ""
+        when {
+            correo.isBlank() || !correo.contains("@") -> {
+                mostrarError("Escribe un correo válido.")
+                campoCorreo.requestFocus()
+                return
+            }
+            contrasena.isEmpty() -> {
+                mostrarError("Escribe tu contraseña.")
+                campoContrasena.requestFocus()
+                return
+            }
+        }
+        operar(
+            accion = {
+                if (crearCuenta) {
+                    Cuenta.registrar(this, correo, contrasena, nombre)
+                } else {
+                    Cuenta.iniciarSesion(this, correo, contrasena)
+                }
+            },
+            exito = {
+                campoContrasena.text?.clear()
+                trasAcceso(crearCuenta)
+            }
+        )
+    }
+
+    private fun trasAcceso(cuentaNueva: Boolean) {
+        refrescarPantalla()
+        val totalLocal = HistorialTemas.leer(this).size
+        if (totalLocal == 0) {
+            sincronizarAhora(
+                if (cuentaNueva) "Cuenta creada. Sincronizando…" else "Sesión iniciada. Sincronizando…"
+            )
+            return
+        }
+        val nombreCanciones = if (totalLocal == 1) "canción guardada" else "canciones guardadas"
+        AlertDialog.Builder(this)
+            .setTitle(if (cuentaNueva) "Cuenta creada" else "Sesión iniciada")
+            .setMessage(
+                "En este móvil hay $totalLocal $nombreCanciones. " +
+                    "¿Las pasamos a tu cuenta o empiezas solo con lo que haya en la cuenta?"
+            )
+            .setPositiveButton("Pasar a mi cuenta") { _, _ ->
+                sincronizarAhora("Pasando tu biblioteca a tu cuenta…")
+            }
+            .setNegativeButton("Solo la cuenta") { _, _ ->
+                confirmarDescartarLocal(totalLocal)
+            }
+            .setNeutralButton("Ahora no") { _, _ ->
+                mostrarMensaje(
+                    "Sesión iniciada. Tu biblioteca se pasará a tu cuenta en la próxima sincronización."
+                )
+                refrescarPantalla()
+            }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun confirmarDescartarLocal(totalLocal: Int) {
+        val nombreCanciones = if (totalLocal == 1) "la canción" else "las $totalLocal canciones"
+        AlertDialog.Builder(this)
+            .setTitle("¿Empezar solo con la cuenta?")
+            .setMessage(
+                "Se borrará $nombreCanciones de la biblioteca de este móvil y se cargará la de tu cuenta. " +
+                    "Esto no se puede deshacer."
+            )
+            .setPositiveButton("Borrar y cargar la cuenta") { _, _ ->
+                operar(
+                    accion = { Cuenta.descargarSoloCuenta(this) },
+                    exito = { exito ->
+                        refrescarPantalla()
+                        if (exito) {
+                            mostrarMensaje("Biblioteca de tu cuenta cargada en este móvil.")
+                        } else {
+                            mostrarError(
+                                Cuenta.ultimoErrorSincronizacion(this).ifBlank {
+                                    "No se ha podido cargar tu cuenta. Se reintentará en la próxima sincronización."
+                                }
+                            )
+                        }
+                    }
+                )
+            }
+            .setNegativeButton("Cancelar") { _, _ ->
+                mostrarMensaje(
+                    "No se ha borrado nada. Tu biblioteca se pasará a tu cuenta en la próxima sincronización."
+                )
+            }
+            .show()
+    }
+
+    private fun sincronizarAhora(mensajePrevio: String? = null) {
+        if (mensajePrevio != null) mostrarMensaje(mensajePrevio)
+        operar(
+            accion = { Cuenta.sincronizar(this, true) },
+            exito = { exito ->
+                refrescarPantalla()
+                if (exito) {
+                    mostrarMensaje("Sincronizado con tu cuenta.")
+                } else {
+                    mostrarError(
+                        Cuenta.ultimoErrorSincronizacion(this).ifBlank {
+                            "No se ha podido sincronizar. Se reintentará más tarde."
+                        }
+                    )
+                }
+            }
+        )
+    }
+
+    private fun cambiarContrasena() {
+        val actual = campoContrasenaActual.text?.toString() ?: ""
+        val nueva = campoContrasenaNueva.text?.toString() ?: ""
+        val repetida = campoContrasenaNuevaRepetida.text?.toString() ?: ""
+        when {
+            actual.isEmpty() -> {
+                mostrarError("Escribe tu contraseña actual.")
+                campoContrasenaActual.requestFocus()
+                return
+            }
+            nueva.isEmpty() -> {
+                mostrarError("Escribe la contraseña nueva.")
+                campoContrasenaNueva.requestFocus()
+                return
+            }
+            nueva != repetida -> {
+                mostrarError("La contraseña nueva no coincide al repetirla.")
+                campoContrasenaNuevaRepetida.requestFocus()
+                return
+            }
+        }
+        operar(
+            accion = { Cuenta.cambiarContrasena(this, actual, nueva) },
+            exito = {
+                campoContrasenaActual.text?.clear()
+                campoContrasenaNueva.text?.clear()
+                campoContrasenaNuevaRepetida.text?.clear()
+                seccionCambiarContrasena.visibility = View.GONE
+                mostrarMensaje("Contraseña cambiada.")
+                refrescarPantalla()
+            }
+        )
+    }
+
+    private fun confirmarCerrarSesion() {
+        AlertDialog.Builder(this)
+            .setTitle("¿Cerrar sesión?")
+            .setMessage(
+                "Dejarás de sincronizar en este móvil. Tu biblioteca seguirá guardada aquí."
+            )
+            .setPositiveButton("Cerrar sesión") { _, _ ->
+                operar(
+                    accion = { Cuenta.cerrarSesion(this) },
+                    exito = { avisado ->
+                        campoContrasena.text?.clear()
+                        seccionCambiarContrasena.visibility = View.GONE
+                        seccionBorrarCuenta.visibility = View.GONE
+                        refrescarPantalla()
+                        mostrarMensaje(
+                            if (avisado) {
+                                "Sesión cerrada."
+                            } else {
+                                "Sesión cerrada en este móvil. No se ha podido avisar al servidor."
+                            }
+                        )
+                    }
+                )
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun confirmarBorrarCuenta() {
+        val contrasena = campoContrasenaBorrar.text?.toString() ?: ""
+        if (contrasena.isEmpty()) {
+            mostrarError("Escribe tu contraseña para borrar la cuenta.")
+            campoContrasenaBorrar.requestFocus()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("¿Borrar tu cuenta?")
+            .setMessage(
+                "Se borrará tu cuenta y los datos sincronizados en el servidor. " +
+                    "La biblioteca de este móvil se conservará. Esto no se puede deshacer."
+            )
+            .setPositiveButton("Borrar cuenta") { _, _ ->
+                operar(
+                    accion = { Cuenta.borrarCuenta(this, contrasena) },
+                    exito = {
+                        campoContrasenaBorrar.text?.clear()
+                        campoContrasena.text?.clear()
+                        seccionBorrarCuenta.visibility = View.GONE
+                        refrescarPantalla()
+                        mostrarMensaje(
+                            "Cuenta borrada. Tu biblioteca sigue guardada en este móvil."
+                        )
+                    }
+                )
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun <T> operar(accion: () -> T, exito: (T) -> Unit) {
+        if (operando) return
+        operando = true
+        textoError.visibility = View.GONE
+        progreso.visibility = View.VISIBLE
+        cambiarBotonesActivos(false)
+        Thread {
+            try {
+                val resultado = accion()
+                runOnUiThread {
+                    terminarOperacion()
+                    if (!isFinishing && !isDestroyed) exito(resultado)
+                }
+            } catch (excepcion: ExcepcionCuenta) {
+                runOnUiThread {
+                    terminarOperacion()
+                    if (!isFinishing && !isDestroyed) {
+                        refrescarPantalla()
+                        mostrarError(excepcion.message ?: "No se ha podido completar la operación.")
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    terminarOperacion()
+                    if (!isFinishing && !isDestroyed) {
+                        refrescarPantalla()
+                        mostrarError(
+                            "No se ha podido completar la operación. Comprueba tu conexión e inténtalo de nuevo."
+                        )
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun terminarOperacion() {
+        operando = false
+        progreso.visibility = View.GONE
+        cambiarBotonesActivos(true)
+    }
+
+    private fun cambiarBotonesActivos(activos: Boolean) {
+        listOf(
+            R.id.botonIniciarSesion,
+            R.id.botonCrearCuenta,
+            R.id.botonInvitado,
+            R.id.botonSincronizar,
+            R.id.botonMostrarCambiarContrasena,
+            R.id.botonGuardarContrasena,
+            R.id.botonCerrarSesion,
+            R.id.botonMostrarBorrarCuenta,
+            R.id.botonBorrarCuenta
+        ).forEach { identificador ->
+            findViewById<MaterialButton>(identificador).isEnabled = activos
+        }
+    }
+
+    private fun mostrarError(mensaje: String) {
+        textoMensaje.visibility = View.GONE
+        textoError.text = mensaje
+        textoError.visibility = View.VISIBLE
+    }
+
+    private fun mostrarMensaje(mensaje: String) {
+        textoError.visibility = View.GONE
+        textoMensaje.text = mensaje
+        textoMensaje.visibility = View.VISIBLE
+    }
+}

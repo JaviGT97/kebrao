@@ -42,10 +42,22 @@ CREATE TABLE IF NOT EXISTS canciones (
   album TEXT NOT NULL DEFAULT '',
   sello TEXT NOT NULL DEFAULT '',
   anio TEXT NOT NULL DEFAULT '',
+  letra TEXT NOT NULL DEFAULT '',
   me_gusta INTEGER NOT NULL DEFAULT 0,
   reproducciones INTEGER NOT NULL DEFAULT 1,
   primera_vez_en TEXT NOT NULL,
   ultima_vez_en TEXT NOT NULL,
+  actualizado_en INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (usuario, artista_normalizado, titulo_normalizado)
+);
+
+CREATE TABLE IF NOT EXISTS canciones_borradas (
+  usuario TEXT NOT NULL REFERENCES usuarios(identificador) ON DELETE CASCADE,
+  artista TEXT NOT NULL,
+  titulo TEXT NOT NULL,
+  artista_normalizado TEXT NOT NULL,
+  titulo_normalizado TEXT NOT NULL,
+  borrado_en INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (usuario, artista_normalizado, titulo_normalizado)
 );
 

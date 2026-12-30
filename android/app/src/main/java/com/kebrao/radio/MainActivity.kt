@@ -60,6 +60,7 @@ class MainActivity : AppCompatActivity() {
     private var reproducirPendiente = false
     private var claveSoundCloud: String? = null
     private var claveSoundCloudEn = 0L
+    private var aplicandoAjustesRemotos = false
 
     /** Momento en que se armó el temporizador; evita resetear el chip antes de que el servicio confirme. */
     private var sleepArmedAtMs = 0L
@@ -169,6 +170,8 @@ class MainActivity : AppCompatActivity() {
             if (fromUser) {
                 gainValue.text = "+${value.toInt()} dB"
                 sendFx()
+                Cuenta.observarAjustes(this)
+                Cuenta.sincronizarEnSegundoPlano(this)
             }
         }
         findViewById<Chip>(R.id.presetNormal).setOnClickListener { applyPreset(0) }
@@ -179,7 +182,13 @@ class MainActivity : AppCompatActivity() {
         // Modo de sonido
         val savedEq = prefs.getInt(RadioService.KEY_EQ, RadioService.EQ_NATURAL)
         eqGroup.check(eqChips.entries.firstOrNull { it.value == savedEq }?.key ?: R.id.eqNatural)
-        eqGroup.setOnCheckedStateChangeListener { _, _ -> sendFx() }
+        eqGroup.setOnCheckedStateChangeListener { _, _ ->
+            sendFx()
+            if (!aplicandoAjustesRemotos) {
+                Cuenta.observarAjustes(this)
+                Cuenta.sincronizarEnSegundoPlano(this)
+            }
+        }
 
         // Temporizador
         val savedMin = prefs.getInt(RadioService.PREF_SLEEP_MIN, 0)
@@ -206,6 +215,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.botonModoCoche).setOnClickListener {
             startActivity(Intent(this, ModoCocheActivity::class.java))
         }
+        findViewById<MaterialButton>(R.id.botonCuenta).setOnClickListener {
+            startActivity(Intent(this, CuentaActivity::class.java))
+        }
         findViewById<TextView>(R.id.infoTema).setOnClickListener {
             temaActual?.let { mostrarDetalleTema(it) }
         }
@@ -217,9 +229,19 @@ class MainActivity : AppCompatActivity() {
         }
         limpiarRestosCompartir()
         mostrarVersion()
-        val ultimoTema = HistorialTemas.leer(this).firstOrNull()
-        if (ultimoTema != null) mostrarTemaReconocido(ultimoTema) else limpiarTemaReconocido()
+        refrescarUltimoTema()
         actualizarContadorAutomatico()
+        Cuenta.sincronizarEnSegundoPlano(this) { exito ->
+            if (exito) {
+                ui.post {
+                    if (!isFinishing && !isDestroyed) {
+                        refrescarUltimoTema()
+                        refrescarAjustesDesdePreferencias()
+                        actualizarContadorAutomatico()
+                    }
+                }
+            }
+        }
 
         // Compartir
         findViewById<ImageButton>(R.id.shareButton).setOnClickListener {
@@ -301,6 +323,18 @@ class MainActivity : AppCompatActivity() {
         ui.post(tick)
     }
 
+    override fun onResume() {
+        super.onResume()
+        refrescarUltimoTema()
+        refrescarAjustesDesdePreferencias()
+        actualizarContadorAutomatico()
+    }
+
+    override fun onPause() {
+        Cuenta.observarAjustes(this)
+        super.onPause()
+    }
+
     override fun onStop() {
         actividadVisible = false
         ui.removeCallbacks(sondeoOyentes)
@@ -315,6 +349,25 @@ class MainActivity : AppCompatActivity() {
 
     private var reconociendo = false
     private var temaActual: TemaReconocido? = null
+
+    private fun refrescarUltimoTema() {
+        val ultimoTema = HistorialTemas.leer(this).firstOrNull()
+        if (ultimoTema != null) mostrarTemaReconocido(ultimoTema) else limpiarTemaReconocido()
+    }
+
+    private fun refrescarAjustesDesdePreferencias() {
+        aplicandoAjustesRemotos = true
+        try {
+            setGainUi(prefs.getInt(RadioService.KEY_GAIN_DB, RadioService.DEFAULT_GAIN_DB))
+            val eqGuardado = prefs.getInt(RadioService.KEY_EQ, RadioService.EQ_NATURAL)
+            val identificadorEq =
+                eqChips.entries.firstOrNull { it.value == eqGuardado }?.key ?: R.id.eqNatural
+            if (eqGroup.checkedChipId != identificadorEq) eqGroup.check(identificadorEq)
+        } finally {
+            aplicandoAjustesRemotos = false
+        }
+        sendFx()
+    }
 
     private fun mostrarTemaReconocido(tema: TemaReconocido) {
         temaActual = tema
@@ -420,6 +473,7 @@ class MainActivity : AppCompatActivity() {
                         controller?.sendCustomCommand(
                             SessionCommand(RadioService.CMD_TEMA_RECONOCIDO, Bundle.EMPTY), argumentos
                         )
+                        Cuenta.sincronizarEnSegundoPlano(this)
                     }
                     EstadoReconocimiento.NO_RECONOCIDO -> {
                         texto.text = "No se ha podido identificar la canción. Inténtalo de nuevo en unos segundos."
@@ -722,6 +776,7 @@ class MainActivity : AppCompatActivity() {
                     if (tema.favorito) "Eliminar de Me gusta" else "Añadir a Me gusta"
                 ) {
                     HistorialTemas.alternarFavoritoTema(this@MainActivity, tema)
+                    Cuenta.sincronizarEnSegundoPlano(this@MainActivity)
                     refrescar()
                     android.widget.Toast.makeText(
                         this@MainActivity,
@@ -731,6 +786,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val botonBorrar = botonIcono("\u2715", 16f, colorApagado, "Eliminar canción") {
                     HistorialTemas.borrarTema(this@MainActivity, tema)
+                    Cuenta.sincronizarEnSegundoPlano(this@MainActivity)
                     refrescar()
                     android.widget.Toast.makeText(this@MainActivity, "Canción eliminada", android.widget.Toast.LENGTH_SHORT).show()
                 }
@@ -914,6 +970,8 @@ class MainActivity : AppCompatActivity() {
             isChecked = prefs.getBoolean(RadioService.PREF_AUTOMATICO, false)
             setOnCheckedChangeListener { _, marcado ->
                 prefs.edit().putBoolean(RadioService.PREF_AUTOMATICO, marcado).apply()
+                Cuenta.observarAjustes(this@MainActivity)
+                Cuenta.sincronizarEnSegundoPlano(this@MainActivity)
                 actualizarContadorAutomatico()
                 android.widget.Toast.makeText(
                     this@MainActivity,
@@ -957,6 +1015,8 @@ class MainActivity : AppCompatActivity() {
                     ?: RadioService.INTERVALO_POR_DEFECTO_MIN
                 if (minutos != prefs.getInt(RadioService.PREF_INTERVALO, RadioService.INTERVALO_POR_DEFECTO_MIN)) {
                     prefs.edit().putInt(RadioService.PREF_INTERVALO, minutos).apply()
+                    Cuenta.observarAjustes(this@MainActivity)
+                    Cuenta.sincronizarEnSegundoPlano(this@MainActivity)
                     actualizarContadorAutomatico()
                     android.widget.Toast.makeText(
                         this@MainActivity,
@@ -995,6 +1055,7 @@ class MainActivity : AppCompatActivity() {
                         .setMessage("Se eliminarán las $totalMeGusta canciones de Me gusta. El historial no se modificará.")
                         .setPositiveButton("Borrar") { _, _ ->
                             HistorialTemas.vaciarFavoritos(this@MainActivity)
+                            Cuenta.sincronizarEnSegundoPlano(this@MainActivity)
                             adaptador.refrescar()
                             android.widget.Toast.makeText(this@MainActivity, "Me gusta borrado", android.widget.Toast.LENGTH_SHORT).show()
                         }
@@ -1008,6 +1069,7 @@ class MainActivity : AppCompatActivity() {
                         .setMessage("Se eliminarán las $totalHistorial canciones del historial. Las canciones de Me gusta se conservarán.")
                         .setPositiveButton("Borrar") { _, _ ->
                             HistorialTemas.vaciarSinFavoritos(this@MainActivity)
+                            Cuenta.sincronizarEnSegundoPlano(this@MainActivity)
                             adaptador.refrescar()
                             android.widget.Toast.makeText(this@MainActivity, "Historial borrado", android.widget.Toast.LENGTH_SHORT).show()
                         }
@@ -1088,8 +1150,7 @@ class MainActivity : AppCompatActivity() {
         dialogo.window?.setLayout((anchoPantalla * 0.97).toInt(), (altoPantalla * 0.96).toInt())
         botonCerrar.setOnClickListener { dialogo.dismiss() }
         dialogo.setOnDismissListener {
-            val ultimo = HistorialTemas.leer(this).firstOrNull()
-            if (ultimo != null) mostrarTemaReconocido(ultimo) else limpiarTemaReconocido()
+            refrescarUltimoTema()
         }
         adaptador.refrescar()
         dialogo.show()
@@ -1434,6 +1495,8 @@ class MainActivity : AppCompatActivity() {
         gainSlider.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
         setGainUi(db)
         sendFx()
+        Cuenta.observarAjustes(this)
+        Cuenta.sincronizarEnSegundoPlano(this)
     }
 
     private fun setGainUi(db: Int) {
@@ -1442,9 +1505,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun sendFx() {
+        val ganancia = gainSlider.value.toInt()
+        val eq = eqChips[eqGroup.checkedChipId] ?: RadioService.EQ_NATURAL
+        prefs.edit().putInt(RadioService.KEY_GAIN_DB, ganancia).putInt(RadioService.KEY_EQ, eq).apply()
         val args = Bundle().apply {
-            putInt(RadioService.KEY_GAIN_DB, gainSlider.value.toInt())
-            putInt(RadioService.KEY_EQ, eqChips[eqGroup.checkedChipId] ?: RadioService.EQ_NATURAL)
+            putInt(RadioService.KEY_GAIN_DB, ganancia)
+            putInt(RadioService.KEY_EQ, eq)
         }
         controller?.sendCustomCommand(SessionCommand(RadioService.CMD_SET_FX, Bundle.EMPTY), args)
     }

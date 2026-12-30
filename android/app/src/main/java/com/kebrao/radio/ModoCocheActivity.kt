@@ -70,6 +70,7 @@ class ModoCocheActivity : AppCompatActivity() {
         botonMeGusta.setOnClickListener {
             val tema = temaActual ?: return@setOnClickListener
             HistorialTemas.alternarFavoritoTema(this, tema)
+            Cuenta.sincronizarEnSegundoPlano(this)
             mostrarUltimoTema()
         }
         mostrarUltimoTema()
@@ -149,6 +150,7 @@ class ModoCocheActivity : AppCompatActivity() {
                     controlador?.sendCustomCommand(
                         SessionCommand(RadioService.CMD_TEMA_RECONOCIDO, Bundle.EMPTY), argumentos
                     )
+                    Cuenta.sincronizarEnSegundoPlano(this)
                 }
                 mostrarUltimoTema()
                 refrescar()

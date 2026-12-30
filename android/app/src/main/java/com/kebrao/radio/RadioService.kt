@@ -261,6 +261,13 @@ class RadioService : MediaLibraryService() {
             handler.removeCallbacks(automatico)
             handler.post(automatico)
         }
+        if (clave == KEY_GAIN_DB || clave == KEY_EQ) {
+            val gananciaGuardada = prefs.getInt(KEY_GAIN_DB, DEFAULT_GAIN_DB)
+            val eqGuardado = prefs.getInt(KEY_EQ, EQ_NATURAL)
+            if (gananciaGuardada != gainDb || eqGuardado != eqMode) {
+                setFx(gananciaGuardada, eqGuardado)
+            }
+        }
     }
 
     private fun publicarEstadoAutomatico() {
@@ -296,6 +303,7 @@ class RadioService : MediaLibraryService() {
                             EstadoReconocimiento.RECONOCIDO -> {
                                 if (resultado.tema != null) {
                                     HistorialTemas.guardar(this@RadioService, resultado.tema)
+                                    Cuenta.sincronizarEnSegundoPlano(this@RadioService)
                                     val tema = resultado.tema
                                     handler.post {
                                         actualizarTemaReconocido(tema.artista, tema.titulo, tema.caratula)

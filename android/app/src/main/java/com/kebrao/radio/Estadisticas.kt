@@ -114,6 +114,61 @@ object Estadisticas {
         )
     }
 
+    @Synchronized
+    fun fusionarDesdeSincronizacion(
+        contexto: Context,
+        escuchaPorDiaMs: Map<String, Long>,
+        aciertosPorDia: Map<String, Int>,
+        meGustaPorDiaRemoto: Map<String, Int>,
+        escuchaPorHoraRemota: LongArray,
+        intentosRemotos: Int,
+        correctasRemotas: Int,
+        inicioRemoto: Long
+    ) {
+        asegurarInicio(contexto)
+        val preferencias = contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE)
+        val patronDia = Regex("\\d{4}-\\d{2}-\\d{2}")
+        val porDia = leerMapaLong(preferencias.getString(CLAVE_ESCUCHA_DIA, null)).toMutableMap()
+        escuchaPorDiaMs.forEach { (dia, valor) ->
+            if (patronDia.matches(dia) && valor > (porDia[dia] ?: 0L)) porDia[dia] = valor
+        }
+        val identificaciones = leerMapaInt(
+            preferencias.getString(CLAVE_IDENTIFICACIONES_DIA, null)
+        ).toMutableMap()
+        aciertosPorDia.forEach { (dia, valor) ->
+            if (patronDia.matches(dia) && valor > (identificaciones[dia] ?: 0)) {
+                identificaciones[dia] = valor
+            }
+        }
+        val meGusta = leerMapaInt(preferencias.getString(CLAVE_ME_GUSTA_DIA, null)).toMutableMap()
+        meGustaPorDiaRemoto.forEach { (dia, valor) ->
+            if (patronDia.matches(dia) && valor > (meGusta[dia] ?: 0)) meGusta[dia] = valor
+        }
+        val porHora = leerHoras(preferencias.getString(CLAVE_ESCUCHA_HORA, null))
+        for (hora in 0 until 24) {
+            val valor = escuchaPorHoraRemota.getOrElse(hora) { 0L }
+            if (valor > porHora[hora]) porHora[hora] = valor
+        }
+        val inicioActual = preferencias.getLong(CLAVE_INICIO, 0L)
+        val editor = preferencias.edit()
+            .putString(CLAVE_ESCUCHA_DIA, escribirMapaLong(podar(porDia)))
+            .putString(CLAVE_ESCUCHA_HORA, escribirHoras(porHora))
+            .putString(CLAVE_IDENTIFICACIONES_DIA, escribirMapaInt(podar(identificaciones)))
+            .putString(CLAVE_ME_GUSTA_DIA, escribirMapaInt(podar(meGusta)))
+            .putInt(
+                CLAVE_INTENTOS,
+                maxOf(preferencias.getInt(CLAVE_INTENTOS, 0), intentosRemotos.coerceAtLeast(0))
+            )
+            .putInt(
+                CLAVE_CORRECTAS,
+                maxOf(preferencias.getInt(CLAVE_CORRECTAS, 0), correctasRemotas.coerceAtLeast(0))
+            )
+        if (inicioRemoto > 0L && (inicioActual <= 0L || inicioRemoto < inicioActual)) {
+            editor.putLong(CLAVE_INICIO, inicioRemoto)
+        }
+        editor.apply()
+    }
+
     fun claveDia(momento: Long): String = synchronized(formatoDia) { formatoDia.format(Date(momento)) }
 
     fun ultimosDias(cantidad: Int): List<String> {

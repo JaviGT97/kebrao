@@ -2,6 +2,15 @@ const ITERACIONES = 100000;
 const DIAS_SESION = 90;
 const VENTANA_INTENTOS_MS = 15 * 60 * 1000;
 const MAXIMO_FALLOS = 5;
+const MAXIMO_CANCIONES_SINCRONIZACION = 1000;
+const MAXIMO_BORRADAS_SINCRONIZACION = 1000;
+const MAXIMO_ESTADISTICAS_SINCRONIZACION = 1000;
+const MAXIMO_AJUSTES_SINCRONIZACION = 100;
+const MAXIMO_CARACTERES_SINCRONIZACION = 4 * 1024 * 1024;
+const MAXIMO_CARACTERES_LETRA = 30000;
+const MAXIMO_CARACTERES_AJUSTE = 262144;
+const MAXIMO_MOMENTO = Date.UTC(2100, 0, 1);
+const basesMigradas = new WeakSet();
 const ORIGENES_PERMITIDOS = new Set([
   "https://javigt97.github.io",
   "https://kebrao-stream.pages.dev"
@@ -205,6 +214,535 @@ async function acceder(contexto, base, datos) {
   return respuesta(contexto.request, 200, { usuario: perfilPublico(usuario), sesion });
 }
 
+async function asegurarMigracion(base) {
+  if (basesMigradas.has(base)) return;
+  await base.prepare(
+    "CREATE TABLE IF NOT EXISTS canciones_borradas (" +
+    "usuario TEXT NOT NULL REFERENCES usuarios(identificador) ON DELETE CASCADE, " +
+    "artista TEXT NOT NULL, titulo TEXT NOT NULL, " +
+    "artista_normalizado TEXT NOT NULL, titulo_normalizado TEXT NOT NULL, " +
+    "borrado_en INTEGER NOT NULL DEFAULT 0, " +
+    "PRIMARY KEY (usuario, artista_normalizado, titulo_normalizado))"
+  ).run();
+  const columnas = [
+    "ALTER TABLE canciones ADD COLUMN actualizado_en INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE canciones ADD COLUMN letra TEXT NOT NULL DEFAULT ''"
+  ];
+  for (const sentencia of columnas) {
+    try {
+      await base.prepare(sentencia).run();
+    } catch (fallo) {
+      const mensaje = String(fallo && fallo.message ? fallo.message : fallo);
+      if (!/duplicate column|already exists/i.test(mensaje)) throw fallo;
+    }
+  }
+  basesMigradas.add(base);
+}
+
+function errorValidacion(mensaje, estado = 400) {
+  const fallo = new Error(mensaje);
+  fallo.estado = estado;
+  return fallo;
+}
+
+function esObjeto(valor) {
+  return Boolean(valor) && typeof valor === "object" && !Array.isArray(valor);
+}
+
+function normalizarClave(texto) {
+  return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
+}
+
+function claveCancion(artista, titulo) {
+  return normalizarClave(artista) + "\n" + normalizarClave(titulo);
+}
+
+function momentoDesdeTexto(valor) {
+  if (typeof valor === "number" && Number.isFinite(valor)) return Math.floor(valor);
+  if (typeof valor === "string" && /^\d+$/.test(valor.trim())) return Number(valor.trim());
+  const momento = Date.parse(valor);
+  return Number.isFinite(momento) ? momento : 0;
+}
+
+function textoDesdeMomento(momento) {
+  return new Date(momento).toISOString();
+}
+
+function validarTexto(valor, campo, maximo, obligatorio) {
+  if (valor === undefined && !obligatorio) return "";
+  if (typeof valor !== "string") throw errorValidacion(campo + " debe ser texto.");
+  const texto = valor.trim();
+  if (obligatorio && !texto) throw errorValidacion(campo + " no puede estar vacío.");
+  if (texto.length > maximo) {
+    throw errorValidacion(campo + " supera los " + maximo + " caracteres permitidos.");
+  }
+  return texto;
+}
+
+function validarMomento(valor, campo, defecto = null) {
+  if (valor === undefined && defecto !== null) return defecto;
+  if (typeof valor !== "number" || !Number.isFinite(valor) || valor < 0 || valor > MAXIMO_MOMENTO) {
+    throw errorValidacion(campo + " debe ser un momento en milisegundos válido.");
+  }
+  return Math.floor(valor);
+}
+
+function validarEntero(valor, campo, minimo, maximo, defecto) {
+  if (valor === undefined) return defecto;
+  if (!Number.isInteger(valor) || valor < minimo || valor > maximo) {
+    throw errorValidacion(campo + " debe ser un entero entre " + minimo + " y " + maximo + ".");
+  }
+  return valor;
+}
+
+function validarArtistaTitulo(datos, campo) {
+  const artista = validarTexto(datos.artista, campo + ".artista", 300, true);
+  const titulo = validarTexto(datos.titulo, campo + ".titulo", 300, true);
+  if (!normalizarClave(artista) || !normalizarClave(titulo)) {
+    throw errorValidacion(campo + ".artista y " + campo + ".titulo deben contener letras o números.");
+  }
+  return { artista, titulo };
+}
+
+function validarCancion(datos, indice) {
+  const campo = "canciones[" + indice + "]";
+  if (!esObjeto(datos)) throw errorValidacion(campo + " debe ser un objeto.");
+  const { artista, titulo } = validarArtistaTitulo(datos, campo);
+  const momento = validarMomento(datos.momento, campo + ".momento");
+  let favorito = false;
+  if (datos.favorito !== undefined) {
+    if (typeof datos.favorito === "boolean") favorito = datos.favorito;
+    else if (datos.favorito === 0 || datos.favorito === 1) favorito = datos.favorito === 1;
+    else throw errorValidacion(campo + ".favorito debe ser verdadero o falso.");
+  }
+  return {
+    artista,
+    titulo,
+    momento,
+    actualizadoEn: validarMomento(datos.actualizadoEn, campo + ".actualizadoEn", momento),
+    favorito,
+    caratula: validarTexto(datos.caratula, campo + ".caratula", 2048, false),
+    veces: validarEntero(datos.veces, campo + ".veces", 1, 1000000, 1),
+    genero: validarTexto(datos.genero, campo + ".genero", 300, false),
+    album: validarTexto(datos.album, campo + ".album", 300, false),
+    sello: validarTexto(datos.sello, campo + ".sello", 300, false),
+    lanzamiento: validarTexto(datos.lanzamiento, campo + ".lanzamiento", 300, false),
+    letra: validarTexto(datos.letra, campo + ".letra", MAXIMO_CARACTERES_LETRA, false),
+    primeraVez: momento
+  };
+}
+
+function validarBorrada(datos, indice) {
+  const campo = "borradas[" + indice + "]";
+  if (!esObjeto(datos)) throw errorValidacion(campo + " debe ser un objeto.");
+  const { artista, titulo } = validarArtistaTitulo(datos, campo);
+  return { artista, titulo, borradoEn: validarMomento(datos.borradoEn, campo + ".borradoEn") };
+}
+
+function validarEstadistica(datos, indice) {
+  const campo = "estadisticas[" + indice + "]";
+  if (!esObjeto(datos)) throw errorValidacion(campo + " debe ser un objeto.");
+  const dia = validarTexto(datos.dia, campo + ".dia", 10, true);
+  const partes = dia.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const fecha = partes ? new Date(Date.UTC(Number(partes[1]), Number(partes[2]) - 1, Number(partes[3]))) : null;
+  if (!fecha || fecha.getUTCFullYear() !== Number(partes[1]) ||
+      fecha.getUTCMonth() !== Number(partes[2]) - 1 || fecha.getUTCDate() !== Number(partes[3]) ||
+      fecha.getUTCFullYear() < 2000 || fecha.getUTCFullYear() > 2100) {
+    throw errorValidacion(campo + ".dia debe ser una fecha válida con formato AAAA-MM-DD.");
+  }
+  return {
+    dia,
+    segundosEscucha: validarEntero(datos.segundosEscucha, campo + ".segundosEscucha", 0, 172800, 0),
+    identificaciones: validarEntero(datos.identificaciones, campo + ".identificaciones", 0, 1000000, 0),
+    aciertos: validarEntero(datos.aciertos, campo + ".aciertos", 0, 1000000, 0)
+  };
+}
+
+function validarAjustes(datos) {
+  const ajustes = new Map();
+  if (datos === undefined) return ajustes;
+  if (!esObjeto(datos)) throw errorValidacion("ajustes debe ser un objeto.");
+  const entradas = Object.entries(datos);
+  if (entradas.length > MAXIMO_AJUSTES_SINCRONIZACION) {
+    throw errorValidacion("ajustes supera los " + MAXIMO_AJUSTES_SINCRONIZACION + " ajustes permitidos.", 413);
+  }
+  for (const [clave, ajuste] of entradas) {
+    if (!/^[A-Za-z0-9_.-]{1,80}$/.test(clave)) throw errorValidacion("Hay una clave de ajuste no válida.");
+    if (!esObjeto(ajuste)) throw errorValidacion("ajustes." + clave + " debe ser un objeto con valor y actualizadoEn.");
+    if (typeof ajuste.valor !== "string") throw errorValidacion("ajustes." + clave + ".valor debe ser texto.");
+    if (ajuste.valor.length > MAXIMO_CARACTERES_AJUSTE) {
+      throw errorValidacion("ajustes." + clave + ".valor supera los " + MAXIMO_CARACTERES_AJUSTE + " caracteres permitidos.", 413);
+    }
+    ajustes.set(clave, {
+      valor: ajuste.valor,
+      actualizadoEn: validarMomento(ajuste.actualizadoEn, "ajustes." + clave + ".actualizadoEn")
+    });
+  }
+  return ajustes;
+}
+
+function validarLista(datos, campo, maximo, validar) {
+  if (datos === undefined) return [];
+  if (!Array.isArray(datos)) throw errorValidacion(campo + " debe ser una lista.");
+  if (datos.length > maximo) {
+    throw errorValidacion(campo + " supera los " + maximo + " elementos permitidos.", 413);
+  }
+  return datos.map((elemento, indice) => validar(elemento, indice));
+}
+
+function validarSincronizacion(datos) {
+  if (!esObjeto(datos)) throw errorValidacion("El cuerpo debe ser un objeto JSON.");
+  return {
+    canciones: validarLista(datos.canciones, "canciones", MAXIMO_CANCIONES_SINCRONIZACION, validarCancion),
+    borradas: validarLista(datos.borradas, "borradas", MAXIMO_BORRADAS_SINCRONIZACION, validarBorrada),
+    estadisticas: validarLista(datos.estadisticas, "estadisticas", MAXIMO_ESTADISTICAS_SINCRONIZACION, validarEstadistica),
+    ajustes: validarAjustes(datos.ajustes)
+  };
+}
+
+async function leerJsonSincronizacion(peticion) {
+  const longitud = Number(peticion.headers.get("Content-Length") || 0);
+  if (longitud > MAXIMO_CARACTERES_SINCRONIZACION) {
+    throw errorValidacion("La sincronización supera el tamaño permitido.", 413);
+  }
+  const texto = await peticion.text();
+  if (texto.length > MAXIMO_CARACTERES_SINCRONIZACION) {
+    throw errorValidacion("La sincronización supera el tamaño permitido.", 413);
+  }
+  try {
+    return JSON.parse(texto);
+  } catch {
+    throw errorValidacion("El cuerpo no es JSON válido.");
+  }
+}
+
+function fusionarCancion(existente, entrante) {
+  const entranteMasReciente = entrante.actualizadoEn > existente.actualizadoEn;
+  if (entrante.actualizadoEn === existente.actualizadoEn) {
+    existente.favorito = existente.favorito || entrante.favorito;
+  } else if (entranteMasReciente) {
+    existente.favorito = entrante.favorito;
+  }
+  if (entranteMasReciente) {
+    existente.artista = entrante.artista;
+    existente.titulo = entrante.titulo;
+  }
+  for (const campo of ["caratula", "genero", "album", "sello", "lanzamiento", "letra"]) {
+    if (entrante[campo] && (!existente[campo] || entranteMasReciente)) existente[campo] = entrante[campo];
+  }
+  existente.momento = Math.max(existente.momento, entrante.momento);
+  existente.actualizadoEn = Math.max(existente.actualizadoEn, entrante.actualizadoEn);
+  existente.veces = Math.max(existente.veces, entrante.veces);
+  const primeras = [existente.primeraVez, entrante.primeraVez].filter(momento => momento > 0);
+  existente.primeraVez = primeras.length ? Math.min(...primeras) : existente.momento;
+  return existente;
+}
+
+function fusionarBorrada(existente, entrante) {
+  if (entrante.borradoEn > existente.borradoEn) {
+    existente.artista = entrante.artista;
+    existente.titulo = entrante.titulo;
+    existente.borradoEn = entrante.borradoEn;
+  }
+  return existente;
+}
+
+function fusionarEstadistica(existente, entrante) {
+  existente.segundosEscucha = Math.max(existente.segundosEscucha, entrante.segundosEscucha);
+  existente.identificaciones = Math.max(existente.identificaciones, entrante.identificaciones);
+  existente.aciertos = Math.max(existente.aciertos, entrante.aciertos);
+  return existente;
+}
+
+function fusionarValorDetalle(existente, entrante, clave, profundidad, preferirEntrante) {
+  if (typeof existente === "number" && typeof entrante === "number" &&
+      Number.isFinite(existente) && Number.isFinite(entrante)) {
+    if (clave === "inicio") {
+      if (existente > 0 && entrante > 0) return Math.min(existente, entrante);
+      return Math.max(existente, entrante);
+    }
+    return Math.max(existente, entrante);
+  }
+  if (profundidad >= 12) return preferirEntrante ? entrante : existente;
+  if (esObjeto(existente) && esObjeto(entrante)) {
+    const fusionado = Object.create(null);
+    for (const claveHija of new Set([...Object.keys(existente), ...Object.keys(entrante)])) {
+      if (!(claveHija in entrante)) fusionado[claveHija] = existente[claveHija];
+      else if (!(claveHija in existente)) fusionado[claveHija] = entrante[claveHija];
+      else {
+        fusionado[claveHija] = fusionarValorDetalle(
+          existente[claveHija], entrante[claveHija], claveHija, profundidad + 1, preferirEntrante
+        );
+      }
+    }
+    return fusionado;
+  }
+  if (Array.isArray(existente) && Array.isArray(entrante)) {
+    const longitud = Math.max(existente.length, entrante.length);
+    const fusionado = [];
+    for (let indice = 0; indice < longitud; indice++) {
+      if (indice >= entrante.length) fusionado.push(existente[indice]);
+      else if (indice >= existente.length) fusionado.push(entrante[indice]);
+      else {
+        fusionado.push(fusionarValorDetalle(
+          existente[indice], entrante[indice], "", profundidad + 1, preferirEntrante
+        ));
+      }
+    }
+    return fusionado;
+  }
+  return preferirEntrante ? entrante : existente;
+}
+
+function fusionarDetalleEstadisticas(existente, entrante) {
+  let detalleExistente;
+  let detalleEntrante;
+  try {
+    detalleExistente = JSON.parse(existente.valor);
+    detalleEntrante = JSON.parse(entrante.valor);
+  } catch {
+    return null;
+  }
+  if (!esObjeto(detalleExistente) || !esObjeto(detalleEntrante)) return null;
+  const fusionado = fusionarValorDetalle(
+    detalleExistente, detalleEntrante, "", 0, entrante.actualizadoEn > existente.actualizadoEn
+  );
+  return {
+    valor: JSON.stringify(fusionado),
+    actualizadoEn: Math.max(existente.actualizadoEn, entrante.actualizadoEn)
+  };
+}
+
+function fusionarAjuste(clave, existente, entrante) {
+  if (clave === "estadisticas_detalle") {
+    const fusionado = fusionarDetalleEstadisticas(existente, entrante);
+    if (fusionado) return fusionado;
+  }
+  return entrante.actualizadoEn > existente.actualizadoEn ? entrante : existente;
+}
+
+async function cargarEstado(base, identificadorUsuario) {
+  const estado = {
+    canciones: new Map(),
+    borradas: new Map(),
+    estadisticas: new Map(),
+    ajustes: new Map()
+  };
+  const filasCanciones = (await base.prepare(
+    "SELECT artista, titulo, portada, genero, album, sello, anio, letra, me_gusta, reproducciones, " +
+    "primera_vez_en, ultima_vez_en, actualizado_en FROM canciones WHERE usuario = ?"
+  ).bind(identificadorUsuario).all()).results || [];
+  for (const fila of filasCanciones) {
+    const momento = momentoDesdeTexto(fila.ultima_vez_en);
+    const actualizadoEn = Number(fila.actualizado_en) > 0 ? Number(fila.actualizado_en) : momento;
+    const primeraVez = momentoDesdeTexto(fila.primera_vez_en);
+    const cancion = {
+      artista: fila.artista,
+      titulo: fila.titulo,
+      momento,
+      actualizadoEn,
+      favorito: fila.me_gusta === 1 || fila.me_gusta === true,
+      caratula: fila.portada || "",
+      veces: Math.max(1, Number(fila.reproducciones) || 1),
+      genero: fila.genero || "",
+      album: fila.album || "",
+      sello: fila.sello || "",
+      lanzamiento: fila.anio || "",
+      letra: fila.letra || "",
+      primeraVez: primeraVez > 0 ? Math.min(primeraVez, momento || primeraVez) : momento
+    };
+    estado.canciones.set(claveCancion(cancion.artista, cancion.titulo), cancion);
+  }
+  const filasBorradas = (await base.prepare(
+    "SELECT artista, titulo, borrado_en FROM canciones_borradas WHERE usuario = ?"
+  ).bind(identificadorUsuario).all()).results || [];
+  for (const fila of filasBorradas) {
+    const borrada = { artista: fila.artista, titulo: fila.titulo, borradoEn: Number(fila.borrado_en) || 0 };
+    estado.borradas.set(claveCancion(borrada.artista, borrada.titulo), borrada);
+  }
+  const filasEstadisticas = (await base.prepare(
+    "SELECT dia, segundos_escucha, identificaciones, aciertos FROM estadisticas WHERE usuario = ?"
+  ).bind(identificadorUsuario).all()).results || [];
+  for (const fila of filasEstadisticas) {
+    estado.estadisticas.set(fila.dia, {
+      dia: fila.dia,
+      segundosEscucha: Number(fila.segundos_escucha) || 0,
+      identificaciones: Number(fila.identificaciones) || 0,
+      aciertos: Number(fila.aciertos) || 0
+    });
+  }
+  const filasAjustes = (await base.prepare(
+    "SELECT clave, valor, actualizado_en FROM ajustes WHERE usuario = ?"
+  ).bind(identificadorUsuario).all()).results || [];
+  for (const fila of filasAjustes) {
+    estado.ajustes.set(fila.clave, {
+      valor: fila.valor,
+      actualizadoEn: momentoDesdeTexto(fila.actualizado_en)
+    });
+  }
+  return estado;
+}
+
+function resolverTumbas(estado) {
+  for (const [clave, borrada] of [...estado.borradas]) {
+    const cancion = estado.canciones.get(clave);
+    if (!cancion) continue;
+    const referencia = Math.max(cancion.actualizadoEn, cancion.momento);
+    if (borrada.borradoEn >= referencia) estado.canciones.delete(clave);
+    else estado.borradas.delete(clave);
+  }
+}
+
+function huellasDe(mapa) {
+  return new Map([...mapa].map(([clave, valor]) => [clave, JSON.stringify(valor)]));
+}
+
+async function persistirEstado(base, identificadorUsuario, estado, huellas) {
+  const sentencias = [];
+  for (const [clave, cancion] of estado.canciones) {
+    if (huellas.canciones.get(clave) === JSON.stringify(cancion)) continue;
+    sentencias.push(base.prepare(
+      "INSERT INTO canciones (usuario, artista, titulo, artista_normalizado, titulo_normalizado, portada, " +
+      "genero, album, sello, anio, letra, me_gusta, reproducciones, primera_vez_en, ultima_vez_en, actualizado_en) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(usuario, artista_normalizado, titulo_normalizado) DO UPDATE SET " +
+      "artista = excluded.artista, titulo = excluded.titulo, portada = excluded.portada, genero = excluded.genero, " +
+      "album = excluded.album, sello = excluded.sello, anio = excluded.anio, letra = excluded.letra, " +
+      "me_gusta = excluded.me_gusta, reproducciones = excluded.reproducciones, " +
+      "primera_vez_en = excluded.primera_vez_en, ultima_vez_en = excluded.ultima_vez_en, " +
+      "actualizado_en = excluded.actualizado_en"
+    ).bind(
+      identificadorUsuario, cancion.artista, cancion.titulo,
+      normalizarClave(cancion.artista), normalizarClave(cancion.titulo),
+      cancion.caratula, cancion.genero, cancion.album, cancion.sello, cancion.lanzamiento, cancion.letra,
+      cancion.favorito ? 1 : 0, cancion.veces,
+      textoDesdeMomento(cancion.primeraVez), textoDesdeMomento(cancion.momento), cancion.actualizadoEn
+    ));
+  }
+  for (const clave of huellas.canciones.keys()) {
+    if (estado.canciones.has(clave)) continue;
+    const [artistaNormalizado, tituloNormalizado] = clave.split("\n");
+    sentencias.push(base.prepare(
+      "DELETE FROM canciones WHERE usuario = ? AND artista_normalizado = ? AND titulo_normalizado = ?"
+    ).bind(identificadorUsuario, artistaNormalizado, tituloNormalizado));
+  }
+  for (const [clave, borrada] of estado.borradas) {
+    if (huellas.borradas.get(clave) === JSON.stringify(borrada)) continue;
+    sentencias.push(base.prepare(
+      "INSERT INTO canciones_borradas (usuario, artista, titulo, artista_normalizado, titulo_normalizado, borrado_en) " +
+      "VALUES (?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(usuario, artista_normalizado, titulo_normalizado) DO UPDATE SET " +
+      "artista = excluded.artista, titulo = excluded.titulo, borrado_en = excluded.borrado_en"
+    ).bind(
+      identificadorUsuario, borrada.artista, borrada.titulo,
+      normalizarClave(borrada.artista), normalizarClave(borrada.titulo), borrada.borradoEn
+    ));
+  }
+  for (const clave of huellas.borradas.keys()) {
+    if (estado.borradas.has(clave)) continue;
+    const [artistaNormalizado, tituloNormalizado] = clave.split("\n");
+    sentencias.push(base.prepare(
+      "DELETE FROM canciones_borradas WHERE usuario = ? AND artista_normalizado = ? AND titulo_normalizado = ?"
+    ).bind(identificadorUsuario, artistaNormalizado, tituloNormalizado));
+  }
+  for (const [dia, estadistica] of estado.estadisticas) {
+    if (huellas.estadisticas.get(dia) === JSON.stringify(estadistica)) continue;
+    sentencias.push(base.prepare(
+      "INSERT INTO estadisticas (usuario, dia, segundos_escucha, identificaciones, aciertos) VALUES (?, ?, ?, ?, ?) " +
+      "ON CONFLICT(usuario, dia) DO UPDATE SET segundos_escucha = excluded.segundos_escucha, " +
+      "identificaciones = excluded.identificaciones, aciertos = excluded.aciertos"
+    ).bind(
+      identificadorUsuario, estadistica.dia, estadistica.segundosEscucha,
+      estadistica.identificaciones, estadistica.aciertos
+    ));
+  }
+  for (const [clave, ajuste] of estado.ajustes) {
+    if (huellas.ajustes.get(clave) === JSON.stringify(ajuste)) continue;
+    sentencias.push(base.prepare(
+      "INSERT INTO ajustes (usuario, clave, valor, actualizado_en) VALUES (?, ?, ?, ?) " +
+      "ON CONFLICT(usuario, clave) DO UPDATE SET valor = excluded.valor, actualizado_en = excluded.actualizado_en"
+    ).bind(identificadorUsuario, clave, ajuste.valor, textoDesdeMomento(ajuste.actualizadoEn)));
+  }
+  for (let indice = 0; indice < sentencias.length; indice += 100) {
+    const trozo = sentencias.slice(indice, indice + 100);
+    if (typeof base.batch === "function") await base.batch(trozo);
+    else for (const sentencia of trozo) await sentencia.run();
+  }
+}
+
+function compararTexto(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function estadoPublico(estado) {
+  const ajustes = Object.create(null);
+  for (const clave of [...estado.ajustes.keys()].sort(compararTexto)) {
+    ajustes[clave] = estado.ajustes.get(clave);
+  }
+  return {
+    canciones: [...estado.canciones.values()]
+      .sort((a, b) => b.momento - a.momento || compararTexto(a.artista, b.artista) || compararTexto(a.titulo, b.titulo))
+      .map(cancion => ({
+        artista: cancion.artista,
+        titulo: cancion.titulo,
+        momento: cancion.momento,
+        actualizadoEn: cancion.actualizadoEn,
+        favorito: cancion.favorito,
+        caratula: cancion.caratula,
+        veces: cancion.veces,
+        genero: cancion.genero,
+        album: cancion.album,
+        sello: cancion.sello,
+        lanzamiento: cancion.lanzamiento,
+        letra: cancion.letra
+      })),
+    borradas: [...estado.borradas.values()]
+      .sort((a, b) => b.borradoEn - a.borradoEn || compararTexto(a.artista, b.artista) || compararTexto(a.titulo, b.titulo)),
+    estadisticas: [...estado.estadisticas.values()].sort((a, b) => compararTexto(a.dia, b.dia)),
+    ajustes,
+    sincronizadoEn: Date.now()
+  };
+}
+
+async function sincronizar(contexto, base, usuario, entrante) {
+  await asegurarMigracion(base);
+  const estado = await cargarEstado(base, usuario.identificador);
+  if (entrante) {
+    const huellas = {
+      canciones: huellasDe(estado.canciones),
+      borradas: huellasDe(estado.borradas),
+      estadisticas: huellasDe(estado.estadisticas),
+      ajustes: huellasDe(estado.ajustes)
+    };
+    for (const cancion of entrante.canciones) {
+      const clave = claveCancion(cancion.artista, cancion.titulo);
+      const existente = estado.canciones.get(clave);
+      if (existente) fusionarCancion(existente, cancion);
+      else estado.canciones.set(clave, cancion);
+    }
+    for (const borrada of entrante.borradas) {
+      const clave = claveCancion(borrada.artista, borrada.titulo);
+      const existente = estado.borradas.get(clave);
+      if (existente) fusionarBorrada(existente, borrada);
+      else estado.borradas.set(clave, borrada);
+    }
+    for (const estadistica of entrante.estadisticas) {
+      const existente = estado.estadisticas.get(estadistica.dia);
+      if (existente) fusionarEstadistica(existente, estadistica);
+      else estado.estadisticas.set(estadistica.dia, estadistica);
+    }
+    for (const [clave, ajuste] of entrante.ajustes) {
+      const existente = estado.ajustes.get(clave);
+      estado.ajustes.set(clave, existente ? fusionarAjuste(clave, existente, ajuste) : ajuste);
+    }
+    resolverTumbas(estado);
+    await persistirEstado(base, usuario.identificador, estado, huellas);
+  } else {
+    resolverTumbas(estado);
+  }
+  return respuesta(contexto.request, 200, estadoPublico(estado));
+}
+
 export async function onRequest(contexto) {
   const peticion = contexto.request;
   const ruta = new URL(peticion.url).pathname.replace(/\/+$/, "") || "/api";
@@ -229,6 +767,19 @@ export async function onRequest(contexto) {
   const usuario = await usuarioDeSesion(base, peticion);
   if (!usuario) return error(peticion, 401, "Sesión no válida o caducada.");
 
+  if (ruta === "/api/sincronizacion") {
+    try {
+      if (peticion.method === "GET") return await sincronizar(contexto, base, usuario, null);
+      if (peticion.method === "POST") {
+        const datos = await leerJsonSincronizacion(peticion);
+        return await sincronizar(contexto, base, usuario, validarSincronizacion(datos));
+      }
+      return error(peticion, 405, "Método no permitido para sincronización.");
+    } catch (fallo) {
+      if (fallo && fallo.estado) return error(peticion, fallo.estado, fallo.message);
+      throw fallo;
+    }
+  }
   if (ruta === "/api/perfil" && peticion.method === "GET") {
     return respuesta(peticion, 200, { usuario: perfilPublico(usuario) });
   }
@@ -274,7 +825,8 @@ export async function onRequest(contexto) {
     if (!igualesSeguro(huella, usuario.huella_contrasena)) {
       return error(peticion, 401, "La contraseña no es correcta.");
     }
-    for (const tabla of ["sesiones", "canciones", "estadisticas", "ajustes"]) {
+    await asegurarMigracion(base);
+    for (const tabla of ["sesiones", "canciones", "canciones_borradas", "estadisticas", "ajustes"]) {
       await base.prepare("DELETE FROM " + tabla + " WHERE usuario = ?").bind(usuario.identificador).run();
     }
     await base.prepare("DELETE FROM usuarios WHERE identificador = ?").bind(usuario.identificador).run();
@@ -292,5 +844,6 @@ export async function onRequest(contexto) {
 
 export const _pruebas = {
   ITERACIONES, correoValido, contrasenaValida, normalizarCorreo,
-  huellaContrasena, huellaTexto, igualesSeguro, aleatorioHex
+  huellaContrasena, huellaTexto, igualesSeguro, aleatorioHex,
+  normalizarClave, fusionarDetalleEstadisticas, validarSincronizacion
 };

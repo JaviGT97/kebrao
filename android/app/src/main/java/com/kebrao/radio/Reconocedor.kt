@@ -18,6 +18,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -41,26 +42,47 @@ data class TemaReconocido(
     val album: String = "",
     val sello: String = "",
     val lanzamiento: String = "",
-    val letra: String = ""
+    val letra: String = "",
+    val actualizadoEn: Long = momento
 ) {
     fun infoBreve(): String =
         listOf(genero, album, lanzamiento, sello).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
+data class TemaBorrado(
+    val artista: String,
+    val titulo: String,
+    val borradoEn: Long
+)
+
 object HistorialTemas {
     private const val NOMBRE = "historial_temas"
     private const val CLAVE = "temas"
+    private const val CLAVE_BORRADAS = "temas_borrados"
     private const val TOPE = 300
+    private const val TOPE_BORRADAS = 1000
     private var cache: List<TemaReconocido>? = null
+    private var cacheBorradas: List<TemaBorrado>? = null
+
+    fun claveNormalizada(artista: String, titulo: String): String =
+        normalizar(artista) + "\u0000" + normalizar(titulo)
+
+    private fun normalizar(texto: String): String =
+        Normalizer.normalize(texto.trim().lowercase(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("\\s+"), " ")
 
     @Synchronized
     fun guardar(contexto: Context, tema: TemaReconocido) {
+        val ahora = System.currentTimeMillis()
+        val clave = claveNormalizada(tema.artista, tema.titulo)
         val lista = leer(contexto).toMutableList()
-        val existente = lista.firstOrNull { it.artista == tema.artista && it.titulo == tema.titulo }
+        val existente = lista.firstOrNull { claveNormalizada(it.artista, it.titulo) == clave }
         if (existente != null) lista.remove(existente)
         lista.add(
             0,
             tema.copy(
+                momento = if (tema.momento > 0L) tema.momento else ahora,
                 favorito = existente?.favorito ?: tema.favorito,
                 caratula = tema.caratula.ifEmpty { existente?.caratula ?: "" },
                 veces = (existente?.veces ?: 0) + 1,
@@ -68,28 +90,35 @@ object HistorialTemas {
                 album = tema.album.ifEmpty { existente?.album ?: "" },
                 sello = tema.sello.ifEmpty { existente?.sello ?: "" },
                 lanzamiento = tema.lanzamiento.ifEmpty { existente?.lanzamiento ?: "" },
-                letra = tema.letra.ifEmpty { existente?.letra ?: "" }
+                letra = tema.letra.ifEmpty { existente?.letra ?: "" },
+                actualizadoEn = ahora
             )
         )
-        while (lista.size > TOPE) {
-            val posicion = lista.indexOfLast { !it.favorito }
-            if (posicion < 0) break
-            lista.removeAt(posicion)
-        }
+        recortar(lista)
         escribir(contexto, lista)
+        val borradas = leerBorradas(contexto).filter {
+            claveNormalizada(it.artista, it.titulo) != clave
+        }
+        if (borradas.size != leerBorradas(contexto).size) escribirBorradas(contexto, borradas)
     }
 
     @Synchronized
     fun leer(contexto: Context): List<TemaReconocido> {
         cache?.let { return it }
         val texto = contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE).getString(CLAVE, "[]") ?: "[]"
-        val arreglo = JSONArray(texto)
+        val arreglo = try {
+            JSONArray(texto)
+        } catch (_: Exception) {
+            JSONArray()
+        }
         val leidos = List(arreglo.length()) { indice ->
-            val objeto = arreglo.getJSONObject(indice)
+            val objeto = arreglo.optJSONObject(indice) ?: JSONObject()
+            val momento = objeto.optLong("momento")
+            val actualizadoEn = objeto.optLong("actualizadoEn", 0L).takeIf { it > 0L } ?: momento
             TemaReconocido(
                 objeto.optString("artista"),
                 objeto.optString("titulo"),
-                objeto.optLong("momento"),
+                momento,
                 objeto.optBoolean("favorito", false),
                 objeto.optString("caratula", ""),
                 objeto.optInt("veces", 1).coerceAtLeast(1),
@@ -97,26 +126,32 @@ object HistorialTemas {
                 objeto.optString("album", ""),
                 objeto.optString("sello", ""),
                 objeto.optString("lanzamiento", ""),
-                objeto.optString("letra", "")
+                objeto.optString("letra", ""),
+                actualizadoEn
             )
-        }
+        }.filter { it.artista.isNotBlank() || it.titulo.isNotBlank() }
         val fusionados = LinkedHashMap<String, TemaReconocido>()
         leidos.forEach { tema ->
-            val clave = tema.artista + "\u0000" + tema.titulo
+            val clave = claveNormalizada(tema.artista, tema.titulo)
             val previo = fusionados[clave]
             fusionados[clave] = if (previo == null) {
                 tema
             } else {
                 previo.copy(
                     momento = maxOf(previo.momento, tema.momento),
-                    favorito = previo.favorito || tema.favorito,
+                    favorito = when {
+                        tema.actualizadoEn > previo.actualizadoEn -> tema.favorito
+                        previo.actualizadoEn > tema.actualizadoEn -> previo.favorito
+                        else -> previo.favorito || tema.favorito
+                    },
                     caratula = previo.caratula.ifEmpty { tema.caratula },
                     veces = previo.veces + tema.veces,
                     genero = previo.genero.ifEmpty { tema.genero },
                     album = previo.album.ifEmpty { tema.album },
                     sello = previo.sello.ifEmpty { tema.sello },
                     lanzamiento = previo.lanzamiento.ifEmpty { tema.lanzamiento },
-                    letra = previo.letra.ifEmpty { tema.letra }
+                    letra = previo.letra.ifEmpty { tema.letra },
+                    actualizadoEn = maxOf(previo.actualizadoEn, tema.actualizadoEn)
                 )
             }
         }
@@ -126,37 +161,161 @@ object HistorialTemas {
     }
 
     @Synchronized
+    fun leerBorradas(contexto: Context): List<TemaBorrado> {
+        cacheBorradas?.let { return it }
+        val texto = contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE)
+            .getString(CLAVE_BORRADAS, "[]") ?: "[]"
+        val arreglo = try {
+            JSONArray(texto)
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        val fusionadas = LinkedHashMap<String, TemaBorrado>()
+        for (indice in 0 until arreglo.length()) {
+            val objeto = arreglo.optJSONObject(indice) ?: continue
+            val borrada = TemaBorrado(
+                objeto.optString("artista"),
+                objeto.optString("titulo"),
+                objeto.optLong("borradoEn")
+            )
+            if (borrada.artista.isBlank() && borrada.titulo.isBlank()) continue
+            val clave = claveNormalizada(borrada.artista, borrada.titulo)
+            val previa = fusionadas[clave]
+            if (previa == null || borrada.borradoEn > previa.borradoEn) fusionadas[clave] = borrada
+        }
+        val resultado = fusionadas.values.sortedByDescending { it.borradoEn }.take(TOPE_BORRADAS)
+        cacheBorradas = resultado
+        return resultado
+    }
+
+    @Synchronized
     fun borrarTema(contexto: Context, tema: TemaReconocido) {
         val lista = leer(contexto).toMutableList()
-        val posicion = lista.indexOfFirst {
-            it.artista == tema.artista && it.titulo == tema.titulo && it.momento == tema.momento
-        }
-        if (posicion >= 0) lista.removeAt(posicion)
+        val posicion = posicionDe(lista, tema)
+        if (posicion < 0) return
+        val borrado = lista.removeAt(posicion)
         escribir(contexto, lista)
+        anadirBorradas(contexto, listOf(borrado), System.currentTimeMillis())
     }
 
     @Synchronized
     fun alternarFavoritoTema(contexto: Context, tema: TemaReconocido) {
         val lista = leer(contexto).toMutableList()
-        val posicion = lista.indexOfFirst {
-            it.artista == tema.artista && it.titulo == tema.titulo && it.momento == tema.momento
-        }
-        if (posicion >= 0) {
-            val guardado = lista[posicion]
-            lista[posicion] = guardado.copy(favorito = !guardado.favorito)
-            if (!guardado.favorito) Estadisticas.registrarMeGusta(contexto)
-        }
+        val posicion = posicionDe(lista, tema)
+        if (posicion < 0) return
+        val guardado = lista[posicion]
+        lista[posicion] = guardado.copy(
+            favorito = !guardado.favorito,
+            actualizadoEn = System.currentTimeMillis()
+        )
+        if (!guardado.favorito) Estadisticas.registrarMeGusta(contexto)
         escribir(contexto, lista)
     }
 
     @Synchronized
     fun vaciarSinFavoritos(contexto: Context) {
-        escribir(contexto, leer(contexto).filter { it.favorito })
+        val lista = leer(contexto)
+        val borrados = lista.filter { !it.favorito }
+        if (borrados.isEmpty()) return
+        escribir(contexto, lista.filter { it.favorito })
+        anadirBorradas(contexto, borrados, System.currentTimeMillis())
     }
 
     @Synchronized
     fun vaciarFavoritos(contexto: Context) {
-        escribir(contexto, leer(contexto).filter { !it.favorito })
+        val lista = leer(contexto)
+        val borrados = lista.filter { it.favorito }
+        if (borrados.isEmpty()) return
+        escribir(contexto, lista.filter { !it.favorito })
+        anadirBorradas(contexto, borrados, System.currentTimeMillis())
+    }
+
+    @Synchronized
+    fun reemplazarDesdeSincronizacion(
+        contexto: Context,
+        canciones: List<TemaReconocido>,
+        borradas: List<TemaBorrado>
+    ) {
+        val mapaBorradas = LinkedHashMap<String, TemaBorrado>()
+        borradas.filter { it.artista.isNotBlank() || it.titulo.isNotBlank() }.forEach { borrada ->
+            val clave = claveNormalizada(borrada.artista, borrada.titulo)
+            val previa = mapaBorradas[clave]
+            if (previa == null || borrada.borradoEn > previa.borradoEn) mapaBorradas[clave] = borrada
+        }
+        val mapaCanciones = LinkedHashMap<String, TemaReconocido>()
+        canciones.filter { it.artista.isNotBlank() || it.titulo.isNotBlank() }.forEach { cancion ->
+            val clave = claveNormalizada(cancion.artista, cancion.titulo)
+            val previa = mapaCanciones[clave]
+            mapaCanciones[clave] = if (previa == null) cancion else fusionarCanciones(previa, cancion)
+        }
+        val clavesResucitadas = mutableListOf<String>()
+        val lista = mapaCanciones.entries.filter { (clave, cancion) ->
+            val borrada = mapaBorradas[clave]
+            when {
+                borrada == null -> true
+                maxOf(cancion.actualizadoEn, cancion.momento) > borrada.borradoEn -> {
+                    clavesResucitadas.add(clave)
+                    true
+                }
+                else -> false
+            }
+        }.map { it.value }.sortedByDescending { it.momento }.toMutableList()
+        clavesResucitadas.forEach { mapaBorradas.remove(it) }
+        recortar(lista)
+        escribir(contexto, lista)
+        escribirBorradas(contexto, mapaBorradas.values.toList())
+    }
+
+    private fun posicionDe(lista: List<TemaReconocido>, tema: TemaReconocido): Int {
+        val clave = claveNormalizada(tema.artista, tema.titulo)
+        val exacta = lista.indexOfFirst {
+            claveNormalizada(it.artista, it.titulo) == clave && it.momento == tema.momento
+        }
+        return if (exacta >= 0) exacta else lista.indexOfFirst {
+            claveNormalizada(it.artista, it.titulo) == clave
+        }
+    }
+
+    private fun fusionarCanciones(previa: TemaReconocido, nueva: TemaReconocido): TemaReconocido {
+        val reciente = if (nueva.actualizadoEn >= previa.actualizadoEn) nueva else previa
+        val otra = if (reciente === nueva) previa else nueva
+        return reciente.copy(
+            momento = maxOf(previa.momento, nueva.momento),
+            favorito = if (nueva.actualizadoEn == previa.actualizadoEn) {
+                previa.favorito || nueva.favorito
+            } else {
+                reciente.favorito
+            },
+            caratula = reciente.caratula.ifEmpty { otra.caratula },
+            veces = maxOf(previa.veces, nueva.veces),
+            genero = reciente.genero.ifEmpty { otra.genero },
+            album = reciente.album.ifEmpty { otra.album },
+            sello = reciente.sello.ifEmpty { otra.sello },
+            lanzamiento = reciente.lanzamiento.ifEmpty { otra.lanzamiento },
+            letra = reciente.letra.ifEmpty { otra.letra },
+            actualizadoEn = maxOf(previa.actualizadoEn, nueva.actualizadoEn)
+        )
+    }
+
+    private fun recortar(lista: MutableList<TemaReconocido>) {
+        while (lista.size > TOPE) {
+            val posicion = lista.indexOfLast { !it.favorito }
+            if (posicion < 0) break
+            lista.removeAt(posicion)
+        }
+    }
+
+    private fun anadirBorradas(contexto: Context, temas: List<TemaReconocido>, borradoEn: Long) {
+        val mapa = LinkedHashMap<String, TemaBorrado>()
+        leerBorradas(contexto).forEach { mapa[claveNormalizada(it.artista, it.titulo)] = it }
+        temas.forEach { tema ->
+            val clave = claveNormalizada(tema.artista, tema.titulo)
+            val previa = mapa[clave]
+            if (previa == null || borradoEn > previa.borradoEn) {
+                mapa[clave] = TemaBorrado(tema.artista, tema.titulo, borradoEn)
+            }
+        }
+        escribirBorradas(contexto, mapa.values.toList())
     }
 
     private fun escribir(contexto: Context, lista: List<TemaReconocido>) {
@@ -169,9 +328,24 @@ object HistorialTemas {
                     .put("caratula", tema.caratula).put("veces", tema.veces)
                     .put("genero", tema.genero).put("album", tema.album).put("sello", tema.sello)
                     .put("lanzamiento", tema.lanzamiento).put("letra", tema.letra)
+                    .put("actualizadoEn", tema.actualizadoEn)
             )
         }
         contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE).edit().putString(CLAVE, arreglo.toString()).apply()
+    }
+
+    private fun escribirBorradas(contexto: Context, lista: List<TemaBorrado>) {
+        val ordenadas = lista.sortedByDescending { it.borradoEn }.take(TOPE_BORRADAS)
+        cacheBorradas = ordenadas
+        val arreglo = JSONArray()
+        ordenadas.forEach { borrada ->
+            arreglo.put(
+                JSONObject().put("artista", borrada.artista).put("titulo", borrada.titulo)
+                    .put("borradoEn", borrada.borradoEn)
+            )
+        }
+        contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE).edit()
+            .putString(CLAVE_BORRADAS, arreglo.toString()).apply()
     }
 }
 

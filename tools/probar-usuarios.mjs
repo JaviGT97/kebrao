@@ -14,9 +14,15 @@ function preparar(sql) {
     async run() { bd.prepare(sql).run(...valores); return { success: true }; }
   };
 }
-const base = { prepare: preparar };
+const base = {
+  prepare: preparar,
+  async batch(sentencias) {
+    for (const sentencia of sentencias) await sentencia.run();
+    return sentencias.map(() => ({ success: true }));
+  }
+};
 
-async function llamar(ruta, metodo, datos, token) {
+async function llamar(ruta, metodo, datos, token, baseUsada = base) {
   const cabeceras = { "Content-Type": "application/json", Origin: "https://javigt97.github.io" };
   if (token) cabeceras.Authorization = "Bearer " + token;
   const respuesta = await onRequest({
@@ -24,7 +30,7 @@ async function llamar(ruta, metodo, datos, token) {
       method: metodo, headers: cabeceras,
       body: datos === undefined ? undefined : JSON.stringify(datos)
     }),
-    env: { BASE_USUARIOS: base }
+    env: { BASE_USUARIOS: baseUsada }
   });
   return { estado: respuesta.status, datos: await respuesta.json() };
 }
@@ -78,9 +84,234 @@ comprobar(!Object.values(fila).join(" ").includes("contrasena-nueva-segura"), "l
 const sesion = bd.prepare("SELECT huella_token FROM sesiones").get();
 comprobar(sesion.huella_token !== token2 && sesion.huella_token.length === 64, "token guardado solo como huella");
 
+comprobar(_pruebas.normalizarClave("  José   ÁÉÍ  ") === "jose aei", "normalización sin acentos ni espacios repetidos");
+const detalleConLista = _pruebas.fusionarDetalleEstadisticas(
+  { valor: JSON.stringify({ inicio: 0, escuchaPorHora: [10, 50, 0] }), actualizadoEn: 100 },
+  { valor: JSON.stringify({ inicio: 500, escuchaPorHora: [30, 20] }), actualizadoEn: 200 }
+);
+const detalleConListaFusionado = JSON.parse(detalleConLista.valor);
+comprobar(detalleConListaFusionado.inicio === 500 &&
+  JSON.stringify(detalleConListaFusionado.escuchaPorHora) === "[30,50,0]" &&
+  detalleConLista.actualizadoEn === 200,
+  "estadisticas_detalle fusiona listas por máximo e inicio ignora el cero");
+
+const diaMs = 24 * 60 * 60 * 1000;
+const t0 = Date.UTC(2026, 0, 1, 12);
+const t1 = t0 + diaMs;
+const t2 = t0 + 2 * diaMs;
+const t3 = t0 + 3 * diaMs;
+const t4 = t0 + 4 * diaMs;
+const t5 = t0 + 5 * diaMs;
+const t6 = t0 + 6 * diaMs;
+const t7 = t0 + 7 * diaMs;
+const t8 = t0 + 8 * diaMs;
+
+r = await llamar("/api/sincronizacion", "GET");
+comprobar(r.estado === 401, "sincronización sin sesión rechazada al bajar");
+r = await llamar("/api/sincronizacion", "POST", { canciones: [], borradas: [], estadisticas: [], ajustes: {} });
+comprobar(r.estado === 401, "sincronización sin sesión rechazada al subir");
+
+r = await llamar("/api/sincronizacion", "GET", undefined, token2);
+comprobar(r.estado === 200 && r.datos.canciones.length === 0 && r.datos.borradas.length === 0 &&
+  r.datos.estadisticas.length === 0 && Object.keys(r.datos.ajustes).length === 0 &&
+  typeof r.datos.sincronizadoEn === "number", "bajada inicial vacía con sincronizadoEn");
+
+const detalleInicial = {
+  inicio: t1,
+  escuchaPorDia: { "2026-01-02": 600000 },
+  escuchaPorHora: { "12": 600000 },
+  identificacionesPorDia: { "2026-01-02": 4 },
+  intentosIdentificacion: 4,
+  identificacionesCorrectas: 3
+};
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [
+    {
+      artista: "José  Artista", titulo: "Canción Uno", momento: t1, actualizadoEn: t1, favorito: true,
+      caratula: "https://ejemplo.es/uno.jpg", veces: 3, genero: "Breakbeat", album: "", sello: "",
+      lanzamiento: "2024", letra: "letra uno"
+    },
+    {
+      artista: "Otra", titulo: "Tema Dos", momento: t2, actualizadoEn: t2, favorito: false,
+      caratula: "", veces: 1, genero: "", album: "", sello: "", lanzamiento: "", letra: ""
+    }
+  ],
+  borradas: [],
+  estadisticas: [{ dia: "2026-01-02", segundosEscucha: 600, identificaciones: 4, aciertos: 3 }],
+  ajustes: {
+    tema: { valor: "oscuro", actualizadoEn: t1 },
+    estadisticas_detalle: { valor: JSON.stringify(detalleInicial), actualizadoEn: t1 }
+  }
+}, token2);
+comprobar(r.estado === 200 && r.datos.canciones.length === 2 && r.datos.estadisticas.length === 1 &&
+  r.datos.ajustes.tema.valor === "oscuro" && typeof r.datos.sincronizadoEn === "number",
+  "subida inicial devuelve el estado fusionado");
+
+r = await llamar("/api/sincronizacion", "GET", undefined, token2);
+const cancionUno = r.datos.canciones.find(cancion => cancion.titulo === "Canción Uno");
+comprobar(r.estado === 200 && cancionUno && cancionUno.favorito === true && cancionUno.veces === 3 &&
+  cancionUno.letra === "letra uno" && cancionUno.momento === t1 && cancionUno.actualizadoEn === t1,
+  "bajada conserva favorito, veces, letra y tiempos");
+
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [{
+    artista: "JOSE ARTISTA", titulo: "cancion   uno", momento: t3, actualizadoEn: t3, favorito: false,
+    caratula: "", veces: 2, genero: "", album: "Álbum Nuevo", sello: "Sello Nuevo", lanzamiento: "", letra: ""
+  }],
+  borradas: [], estadisticas: [], ajustes: {}
+}, token2);
+const fusionadaUno = r.datos.canciones.filter(cancion => _pruebas.normalizarClave(cancion.titulo) === "cancion uno");
+comprobar(r.estado === 200 && fusionadaUno.length === 1 && fusionadaUno[0].veces === 3 &&
+  fusionadaUno[0].momento === t3 && fusionadaUno[0].favorito === false &&
+  fusionadaUno[0].genero === "Breakbeat" && fusionadaUno[0].album === "Álbum Nuevo" &&
+  fusionadaUno[0].letra === "letra uno" && fusionadaUno[0].caratula === "https://ejemplo.es/uno.jpg",
+  "duplicado con acentos y mayúsculas fusiona con veces máximo y metadatos no vacíos");
+
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [
+    { artista: "Otra", titulo: "Tema Dos", momento: t4, actualizadoEn: t4, favorito: true, veces: 5 },
+    { artista: "OTRA", titulo: "tema dos", momento: t4, actualizadoEn: t4, favorito: false, veces: 7 }
+  ],
+  borradas: [], estadisticas: [], ajustes: {}
+}, token2);
+let temaDos = r.datos.canciones.find(cancion => _pruebas.normalizarClave(cancion.titulo) === "tema dos");
+comprobar(temaDos && temaDos.veces === 7 && temaDos.favorito === true,
+  "empate de actualizadoEn protege el favorito y veces es el máximo");
+
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [{ artista: "Otra", titulo: "Tema Dos", momento: t4, actualizadoEn: t5, favorito: false, veces: 7 }],
+  borradas: [], estadisticas: [], ajustes: {}
+}, token2);
+temaDos = r.datos.canciones.find(cancion => _pruebas.normalizarClave(cancion.titulo) === "tema dos");
+comprobar(temaDos && temaDos.favorito === false, "favorito sigue al actualizadoEn más reciente");
+
+const subidaEstadisticas = {
+  canciones: [], borradas: [],
+  estadisticas: [
+    { dia: "2026-01-02", segundosEscucha: 300, identificaciones: 9, aciertos: 2 },
+    { dia: "2026-01-03", segundosEscucha: 120, identificaciones: 1, aciertos: 1 }
+  ],
+  ajustes: {}
+};
+r = await llamar("/api/sincronizacion", "POST", subidaEstadisticas, token2);
+let diaDos = r.datos.estadisticas.find(estadistica => estadistica.dia === "2026-01-02");
+comprobar(diaDos && diaDos.segundosEscucha === 600 && diaDos.identificaciones === 9 && diaDos.aciertos === 3 &&
+  r.datos.estadisticas.length === 2, "estadísticas por día fusionan por máximo sin sumar");
+r = await llamar("/api/sincronizacion", "POST", subidaEstadisticas, token2);
+diaDos = r.datos.estadisticas.find(estadistica => estadistica.dia === "2026-01-02");
+comprobar(diaDos && diaDos.segundosEscucha === 600 && diaDos.identificaciones === 9,
+  "resincronizar estadísticas no duplica el conteo");
+
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [], borradas: [], estadisticas: [],
+  ajustes: { tema: { valor: "claro", actualizadoEn: t0 } }
+}, token2);
+comprobar(r.datos.ajustes.tema.valor === "oscuro" && r.datos.ajustes.tema.actualizadoEn === t1,
+  "ajuste antiguo no pisa al reciente");
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [], borradas: [], estadisticas: [],
+  ajustes: {
+    tema: { valor: "claro", actualizadoEn: t6 },
+    estadisticas_detalle: {
+      valor: JSON.stringify({
+        inicio: t0,
+        escuchaPorDia: { "2026-01-02": 300000, "2026-01-03": 120000 },
+        escuchaPorHora: { "12": 300000, "13": 120000 },
+        identificacionesPorDia: { "2026-01-03": 1 },
+        intentosIdentificacion: 2,
+        identificacionesCorrectas: 10
+      }),
+      actualizadoEn: t0
+    }
+  }
+}, token2);
+const detalleFusionado = JSON.parse(r.datos.ajustes.estadisticas_detalle.valor);
+comprobar(r.datos.ajustes.tema.valor === "claro" && r.datos.ajustes.tema.actualizadoEn === t6,
+  "ajuste reciente gana por actualizadoEn");
+comprobar(detalleFusionado.inicio === t0 && detalleFusionado.escuchaPorDia["2026-01-02"] === 600000 &&
+  detalleFusionado.escuchaPorDia["2026-01-03"] === 120000 && detalleFusionado.escuchaPorHora["13"] === 120000 &&
+  detalleFusionado.intentosIdentificacion === 4 && detalleFusionado.identificacionesCorrectas === 10 &&
+  r.datos.ajustes.estadisticas_detalle.actualizadoEn === t1,
+  "estadisticas_detalle fusiona por máximos con inicio mínimo positivo");
+
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [], estadisticas: [], ajustes: {},
+  borradas: [{ artista: "otra", titulo: "TEMA DOS", borradoEn: t6 }]
+}, token2);
+comprobar(!r.datos.canciones.some(cancion => _pruebas.normalizarClave(cancion.titulo) === "tema dos") &&
+  r.datos.borradas.length === 1 && r.datos.borradas[0].borradoEn === t6,
+  "tumba elimina la canción y se conserva");
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [{ artista: "Otra", titulo: "Tema Dos", momento: t5, actualizadoEn: t5, favorito: true, veces: 99 }],
+  borradas: [], estadisticas: [], ajustes: {}
+}, token2);
+comprobar(!r.datos.canciones.some(cancion => _pruebas.normalizarClave(cancion.titulo) === "tema dos") &&
+  r.datos.borradas.length === 1, "una copia anterior a la tumba no resucita la canción");
+
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [{ artista: "Otra", titulo: "Tema Dos", momento: t7, actualizadoEn: t7, favorito: true, veces: 8, letra: "letra dos" }],
+  borradas: [], estadisticas: [], ajustes: {}
+}, token2);
+temaDos = r.datos.canciones.find(cancion => _pruebas.normalizarClave(cancion.titulo) === "tema dos");
+comprobar(temaDos && temaDos.favorito === true && temaDos.veces === 8 && r.datos.borradas.length === 0,
+  "actualización posterior a la tumba revive la canción y retira la tumba");
+
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [], estadisticas: [], ajustes: {},
+  borradas: [{ artista: "José Artista", titulo: "Canción Uno", borradoEn: t3 }]
+}, token2);
+comprobar(!r.datos.canciones.some(cancion => _pruebas.normalizarClave(cancion.titulo) === "cancion uno") &&
+  r.datos.borradas.length === 1, "tumba con borradoEn igual a actualizadoEn también elimina");
+
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [{ artista: "", titulo: "Sin artista", momento: t1 }], borradas: [], estadisticas: [], ajustes: {}
+}, token2);
+comprobar(r.estado === 400 && typeof r.datos.error === "string", "canción sin artista rechazada con error claro");
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [], borradas: [], estadisticas: [{ dia: "2026-02-30", segundosEscucha: 1 }], ajustes: {}
+}, token2);
+comprobar(r.estado === 400, "día de estadística imposible rechazado");
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [], borradas: [], estadisticas: [], ajustes: { tema: { valor: 42, actualizadoEn: t1 } }
+}, token2);
+comprobar(r.estado === 400, "ajuste con valor no textual rechazado");
+r = await llamar("/api/sincronizacion", "POST", { canciones: "no-es-lista" }, token2);
+comprobar(r.estado === 400, "canciones que no es lista rechazado");
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: Array.from({ length: 1001 }, () => ({ artista: "A", titulo: "B", momento: t1 }))
+}, token2);
+comprobar(r.estado === 413, "más de 1000 canciones rechazado por tamaño");
+r = await llamar("/api/sincronizacion", "DELETE", undefined, token2);
+comprobar(r.estado === 405, "método no permitido en sincronización");
+r = await llamar("/api/sincronizacion", "GET", undefined, token2);
+comprobar(r.estado === 200 && r.datos.canciones.length === 1 && r.datos.borradas.length === 1,
+  "los rechazos de validación no alteran el estado guardado");
+
+bd.exec("DROP TABLE canciones_borradas");
+bd.exec("ALTER TABLE canciones DROP COLUMN actualizado_en");
+bd.exec("ALTER TABLE canciones DROP COLUMN letra");
+const baseSinMigrar = { prepare: preparar, batch: base.batch };
+r = await llamar("/api/sincronizacion", "GET", undefined, token2, baseSinMigrar);
+temaDos = r.datos.canciones.find(cancion => _pruebas.normalizarClave(cancion.titulo) === "tema dos");
+comprobar(r.estado === 200 && temaDos && temaDos.actualizadoEn === t7 && temaDos.letra === "" &&
+  bd.prepare("SELECT COUNT(*) AS n FROM canciones_borradas").get().n === 0,
+  "migración automática recrea tabla y columnas sobre el esquema de fase 1");
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [{ artista: "Otra", titulo: "Tema Dos", momento: t7, actualizadoEn: t8, favorito: true, veces: 8, letra: "letra dos" }],
+  borradas: [{ artista: "José Artista", titulo: "Canción Uno", borradoEn: t3 }],
+  estadisticas: [], ajustes: {}
+}, token2, baseSinMigrar);
+temaDos = r.datos.canciones.find(cancion => _pruebas.normalizarClave(cancion.titulo) === "tema dos");
+comprobar(r.estado === 200 && temaDos && temaDos.letra === "letra dos" && temaDos.actualizadoEn === t8 &&
+  r.datos.borradas.length === 1, "tras migrar se guardan letra, actualizadoEn y tumbas");
+
 r = await llamar("/api/cuenta", "DELETE", { contrasena: "contrasena-nueva-segura" }, token2);
 comprobar(r.estado === 200, "borrado de cuenta");
 comprobar(bd.prepare("SELECT COUNT(*) AS n FROM usuarios").get().n === 0, "usuario borrado de la base");
 comprobar(bd.prepare("SELECT COUNT(*) AS n FROM sesiones").get().n === 0, "sesiones borradas con la cuenta");
+comprobar(bd.prepare("SELECT COUNT(*) AS n FROM canciones").get().n === 0, "canciones borradas con la cuenta");
+comprobar(bd.prepare("SELECT COUNT(*) AS n FROM canciones_borradas").get().n === 0, "tumbas borradas con la cuenta");
+comprobar(bd.prepare("SELECT COUNT(*) AS n FROM estadisticas").get().n === 0, "estadísticas borradas con la cuenta");
+comprobar(bd.prepare("SELECT COUNT(*) AS n FROM ajustes").get().n === 0, "ajustes borrados con la cuenta");
 
 console.log("Todas las pruebas locales han pasado.");
