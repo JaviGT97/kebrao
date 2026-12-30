@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>KEBRAO Gestión</title>
-<meta name="description" content="Consola de administración de KEBRAO: resumen, usuarios y actividad. Acceso solo para administradores.">
+<meta name="description" content="Consola de administración de KEBRAO: resumen, patrón de emisión, usuarios y actividad. Acceso solo para administradores.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#070707">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
 <link rel="manifest" href="gestion.webmanifest">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/gestion-web.css?v=20261230-admin2">
+<link rel="stylesheet" href="assets/gestion-web.css?v=20261230-admin3">
 </head>
 <body>
 <div class="gestion-marco">
@@ -60,6 +60,7 @@
 
         <nav class="gestion-navegacion" role="tablist" aria-label="Secciones de gestión">
           <button class="gestion-pestana activa" id="gestionPestanaResumen" type="button" role="tab" aria-selected="true" aria-controls="gestionSeccionResumen" data-seccion="resumen">Resumen</button>
+          <button class="gestion-pestana" id="gestionPestanaPatron" type="button" role="tab" aria-selected="false" aria-controls="gestionSeccionPatron" data-seccion="patron" tabindex="-1">Patrón</button>
           <button class="gestion-pestana" id="gestionPestanaUsuarios" type="button" role="tab" aria-selected="false" aria-controls="gestionSeccionUsuarios" data-seccion="usuarios" tabindex="-1">Usuarios</button>
           <button class="gestion-pestana" id="gestionPestanaActividad" type="button" role="tab" aria-selected="false" aria-controls="gestionSeccionActividad" data-seccion="actividad" tabindex="-1">Actividad</button>
         </nav>
@@ -107,6 +108,81 @@
               <button class="gestion-boton pequeno" id="gestionVerActividad" type="button" data-gestion-ocupable>Ver toda la actividad</button>
             </div>
             <div class="gestion-eventos" id="gestionEventosRecientes"></div>
+          </div>
+        </section>
+
+        <section class="gestion-seccion hidden" id="gestionSeccionPatron" role="tabpanel" aria-labelledby="gestionPestanaPatron">
+          <div class="gestion-bloque-cabecera">
+            <div>
+              <h2 class="gestion-subtitulo">Patrón de emisión</h2>
+              <p class="gestion-texto gestion-texto-corto">Qué temas se detectan, a qué horas y cómo cambia la rotación. Solo cuentan las identificaciones hechas con cuenta; si varias personas identifican el mismo tema a la vez, cuenta varias veces. Horas de Madrid.</p>
+            </div>
+          </div>
+          <div class="gestion-herramientas gestion-herramientas-patron">
+            <label class="gestion-campo">Quién detecta
+              <select id="gestionPatronUsuario">
+                <option value="todos">Todas las cuentas</option>
+                <option value="yo">Solo yo</option>
+              </select>
+            </label>
+            <label class="gestion-campo">Periodo
+              <select id="gestionPatronDias">
+                <option value="7">Últimos 7 días</option>
+                <option value="14">Últimos 14 días</option>
+                <option value="30" selected>Últimos 30 días</option>
+                <option value="90">Últimos 90 días</option>
+              </select>
+            </label>
+            <button class="gestion-boton principal ancho-auto gestion-patron-actualizar" id="gestionPatronActualizar" type="button" data-gestion-ocupable>Actualizar patrón</button>
+          </div>
+          <p class="gestion-visibles" id="gestionPatronResumen" aria-live="polite"></p>
+          <div class="gestion-vacia hidden" id="gestionPatronVacio">
+            <strong>Todavía no hay detecciones en este periodo.</strong>
+            <p>Los datos empiezan con la app nueva: cada identificación hecha con cuenta se guarda aquí para ver el patrón de emisión. Como invitado no se envía nada, así que esas escuchas no cuentan. En cuanto haya identificaciones, esta sección se llenará sola.</p>
+          </div>
+          <div id="gestionPatronContenido">
+            <div class="gestion-patron-valoracion">
+              <div class="gestion-etiqueta">VALORACIÓN · ÚLTIMOS 7 DÍAS FRENTE A LOS 7 ANTERIORES</div>
+              <p class="gestion-patron-valoracion-texto" id="gestionPatronValoracion"></p>
+              <div class="gestion-patron-comparacion" id="gestionPatronComparacion"></div>
+            </div>
+            <div class="gestion-patron-avisos" id="gestionPatronAvisos"></div>
+            <div class="gestion-cifras gestion-cifras-patron" id="gestionPatronCifras"></div>
+            <div class="gestion-patron-rejilla">
+              <div class="gestion-bloque">
+                <h3 class="gestion-subtitulo">Temas más detectados</h3>
+                <p class="gestion-texto gestion-texto-corto">Con su intervalo medio entre detecciones y sus horas punta.</p>
+                <div class="gestion-patron-lista" id="gestionPatronCanciones"></div>
+              </div>
+              <div class="gestion-bloque">
+                <h3 class="gestion-subtitulo">Artistas más detectados</h3>
+                <p class="gestion-texto gestion-texto-corto">Detecciones y temas distintos de cada artista.</p>
+                <div class="gestion-patron-lista" id="gestionPatronArtistas"></div>
+              </div>
+            </div>
+            <div class="gestion-bloque">
+              <div class="gestion-bloque-cabecera">
+                <div>
+                  <h3 class="gestion-subtitulo">Mapa de calor: día y hora</h3>
+                  <p class="gestion-texto gestion-texto-corto">Cada casilla es una hora de la semana. Cuanto más lima, más detecciones.</p>
+                </div>
+                <div class="gestion-patron-leyenda" aria-hidden="true"><span>Menos</span><i></i><span>Más</span></div>
+              </div>
+              <div class="gestion-patron-calor" id="gestionPatronCalor" role="img" aria-label="Mapa de calor de detecciones por día de la semana y hora"></div>
+              <div class="gestion-patron-franjas" id="gestionPatronFranjas"></div>
+            </div>
+            <div class="gestion-patron-rejilla">
+              <div class="gestion-bloque">
+                <h3 class="gestion-subtitulo">Temas que suenan juntos</h3>
+                <p class="gestion-texto gestion-texto-corto">Parejas detectadas seguidas, a 15 minutos o menos, al menos dos veces.</p>
+                <div class="gestion-patron-lista" id="gestionPatronJuntas"></div>
+              </div>
+              <div class="gestion-bloque">
+                <h3 class="gestion-subtitulo">Novedades de la semana</h3>
+                <p class="gestion-texto gestion-texto-corto">Temas nuevos y temas que han dejado de detectarse frente a la semana anterior.</p>
+                <div class="gestion-patron-lista" id="gestionPatronNovedades"></div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -295,6 +371,6 @@
   </div>
 </dialog>
 
-<script src="assets/gestion-web.js?v=20261230-admin2"></script>
+<script src="assets/gestion-web.js?v=20261230-admin3"></script>
 </body>
 </html>

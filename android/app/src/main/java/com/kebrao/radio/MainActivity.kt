@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import androidx.core.content.FileProvider
 import java.io.File
 import android.graphics.Color
 import android.media.AudioManager
@@ -155,7 +154,6 @@ class MainActivity : AppCompatActivity() {
         sleepRemaining = findViewById(R.id.sleepRemaining)
         oyentes = findViewById(R.id.oyentes)
         contadorAutomatico = findViewById(R.id.contadorAutomatico)
-        nowPlaying.isSelected = true // activa el desplazamiento del título
 
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -261,6 +259,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.botonModoCoche).setOnClickListener {
             startActivity(Intent(this, ModoCocheActivity::class.java))
         }
+        findViewById<View>(R.id.tarjetaRankingInicio).setOnClickListener {
+            startActivity(Intent(this, RankingActivity::class.java))
+        }
         findViewById<View>(R.id.botonVerFavoritos).setOnClickListener {
             mostrarSeccion("biblioteca", true)
         }
@@ -312,10 +313,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Compartir
-        findViewById<ImageButton>(R.id.shareButton).setOnClickListener {
-            shareApp()
-        }
         procesarAtajo(intent)
     }
 
@@ -891,6 +888,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun mostrarTemaReconocido(tema: TemaReconocido) {
         temaActual = tema
+        findViewById<TextView>(R.id.etiquetaHero).text = "CANCIÓN IDENTIFICADA"
+        nowPlaying.text = tema.titulo.ifBlank { tema.artista }
+        val artistaInicio = findViewById<TextView>(R.id.artistaInicio)
+        artistaInicio.text = tema.artista
+        artistaInicio.visibility =
+            if (tema.titulo.isBlank() || tema.artista.isBlank()) View.GONE else View.VISIBLE
+        val caratulaInicio = findViewById<ImageView>(R.id.caratulaInicio)
+        caratulaInicio.contentDescription =
+            "Carátula de " + tema.titulo.ifBlank { tema.artista }
+        CargadorCaratulas.mostrar(this, caratulaInicio, tema.caratula)
         val texto = findViewById<TextView>(R.id.temaReconocido)
         texto.text = "${tema.artista} - ${tema.titulo}" +
             if (tema.veces > 1) "  \u00d7${tema.veces}" else ""
@@ -908,6 +915,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun limpiarTemaReconocido() {
         temaActual = null
+        findViewById<TextView>(R.id.etiquetaHero).text = "EN DIRECTO"
+        nowPlaying.text = "Breakbeat 24/7"
+        val artistaInicio = findViewById<TextView>(R.id.artistaInicio)
+        artistaInicio.text = "Identifica una canción y su carátula aparecerá aquí."
+        artistaInicio.visibility = View.VISIBLE
+        val caratulaInicio = findViewById<ImageView>(R.id.caratulaInicio)
+        caratulaInicio.contentDescription = "Carátula de KEBRAO"
+        CargadorCaratulas.mostrar(this, caratulaInicio, "")
         val texto = findViewById<TextView>(R.id.temaReconocido)
         texto.text = "Identifica la canción que está sonando"
         texto.setTextColor(Color.parseColor("#8C8B84"))
@@ -1914,31 +1929,6 @@ class MainActivity : AppCompatActivity() {
         dialogo.show()
     }
 
-    /** Comparte la propia app (el APK instalado), no la URL del servidor. */
-    private fun shareApp() {
-        Thread {
-            try {
-                val dir = File(cacheDir, "apks").apply { mkdirs() }
-                val out = File(dir, "Kebrao.apk")
-                File(applicationInfo.sourceDir).copyTo(out, overwrite = true)
-                val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", out)
-                runOnUiThread {
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/vnd.android.package-archive"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_TEXT, "KEBRAO · Breakbeat 24/7. Descarga la aplicación de la radio.")
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    startActivity(Intent.createChooser(send, "Compartir KEBRAO"))
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    android.widget.Toast.makeText(this, "No se ha podido compartir la aplicación", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            }
-        }.start()
-    }
-
     private fun applyPreset(db: Int) {
         gainSlider.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
         setGainUi(db)
@@ -2031,9 +2021,9 @@ class MainActivity : AppCompatActivity() {
         equalizerView.active = c.isPlaying
 
         val title = c.mediaMetadata.title?.toString().orEmpty()
-        nowPlaying.text = if (title.isBlank() || title == "KEBRAO") "Breakbeat 24/7" else title
         findViewById<TextView>(R.id.miniEstado).text = label
-        findViewById<TextView>(R.id.miniTitulo).text = nowPlaying.text
+        findViewById<TextView>(R.id.miniTitulo).text =
+            if (title.isBlank() || title == "KEBRAO") "Breakbeat 24/7" else title
         findViewById<View>(R.id.miniPunto).background.mutate().setTint(dotColor)
         findViewById<MaterialButton>(R.id.miniBoton).setIconResource(
             if (wants) R.drawable.ic_pause_negro else R.drawable.ic_play_negro

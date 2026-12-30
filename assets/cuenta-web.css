@@ -532,3 +532,66 @@ body.con-mini{padding-bottom:104px}
   .vista-entrando,.mini-reproductor{animation:none!important}
   .navegacion-enlace,.perfil-acceso,.cancion-titulo-boton{transition:none!important}
 }
+.ranking-tarjeta{overflow:hidden}
+.ranking-controles{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:18px}
+.ranking-periodos{display:flex;gap:6px;background:#0e0e0e;border:1px solid var(--kebrao-borde);border-radius:999px;padding:6px}
+.ranking-periodo{border:1px solid transparent;background:transparent;color:var(--kebrao-atenuado);border-radius:999px;padding:10px 16px;min-height:48px;font:850 14px/1.2 var(--sans);cursor:pointer;overflow-wrap:anywhere}
+.ranking-periodo:hover{color:var(--kebrao-hueso)}
+.ranking-periodo.activa{background:var(--kebrao-lima);color:var(--kebrao-negro)}
+.ranking-actualizar{width:auto;min-height:48px}
+.ranking-categorias{display:grid;gap:14px;margin-top:16px}
+@media(min-width:880px){.ranking-categorias{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+.ranking-categoria{border:1px solid var(--kebrao-borde);background:#0e0e0e;border-radius:20px;padding:18px;min-width:0}
+.ranking-categoria-titulo{font-size:19px;line-height:1.25;overflow-wrap:anywhere}
+.ranking-categoria-texto{color:var(--kebrao-atenuado);font-size:13.5px;line-height:1.5;margin-top:5px;overflow-wrap:anywhere}
+.ranking-podio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;margin-top:16px}
+.ranking-podio-puesto{border:1px solid var(--kebrao-borde);background:var(--kebrao-superficie);border-radius:16px;padding:12px 8px;text-align:center;min-width:0}
+.ranking-podio-puesto.primero{border-color:var(--kebrao-lima);background:linear-gradient(165deg,rgba(200,255,46,.18),#101408 75%);padding-top:20px;padding-bottom:20px}
+.ranking-podio-medalla{display:grid;place-items:center;width:38px;height:38px;margin:0 auto;border-radius:50%;border:1px solid var(--kebrao-borde-fuerte);color:var(--kebrao-atenuado);font:900 16px var(--mono)}
+.ranking-podio-puesto.primero .ranking-podio-medalla{background:var(--kebrao-lima);border-color:var(--kebrao-lima);color:var(--kebrao-negro);width:46px;height:46px;font-size:19px}
+.ranking-podio-nombre{display:block;font-weight:850;font-size:14px;line-height:1.35;margin-top:9px;overflow-wrap:anywhere}
+.ranking-podio-valor{display:block;color:var(--kebrao-lima);font:850 15px/1.35 var(--mono);margin-top:4px;overflow-wrap:anywhere}
+.ranking-lista{display:grid;gap:8px;margin-top:12px;padding:0;list-style:none}
+.ranking-fila{display:flex;align-items:center;gap:12px;border:1px solid var(--kebrao-borde);background:var(--kebrao-superficie);border-radius:14px;padding:11px 14px;min-width:0}
+.ranking-posicion{flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--kebrao-borde-fuerte);color:var(--kebrao-atenuado);font:850 13px var(--mono)}
+.ranking-nombre{flex:1;min-width:0;font-weight:800;overflow-wrap:anywhere}
+.ranking-valor{flex:none;color:var(--kebrao-lima);font:850 14px var(--mono);text-align:right;overflow-wrap:anywhere}
+.ranking-vacia{border:1px dashed var(--kebrao-borde-fuerte);border-radius:16px;padding:18px;color:var(--kebrao-atenuado);line-height:1.55;text-align:center;margin-top:14px;overflow-wrap:anywhere}
+.ranking-nota{margin-top:18px}
+.ranking-interruptor{display:flex;align-items:center;gap:12px;border:1px solid var(--kebrao-borde);background:#0e0e0e;border-radius:16px;padding:14px 16px;margin-top:14px;cursor:pointer;font-weight:850;min-height:56px}
+.ranking-interruptor:has(input:checked){border-color:var(--kebrao-lima);background:rgba(200,255,46,.07)}
+.ranking-interruptor input{width:24px;height:24px;flex:none;accent-color:var(--kebrao-lima)}
+.ranking-periodo:focus-visible,.ranking-interruptor input:focus-visible{outline:3px solid var(--kebrao-hueso);outline-offset:3px;box-shadow:0 0 0 6px rgba(200,255,46,.28)}
+@media(max-width:520px){
+  .ranking-controles{display:grid}
+  .ranking-periodos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ranking-actualizar{width:100%}
+  .ranking-categoria{padding:15px}
+  .ranking-podio-nombre{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){.ranking-periodo{transition:none!important}}
+.hero{padding:20px}
+.hero-cabecera{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.hero-marca{display:inline-flex;align-items:center;gap:8px;color:var(--kebrao-atenuado);font:700 11px var(--mono);letter-spacing:.22em}
+.hero-marca i{width:8px;height:8px;background:var(--kebrao-lima);display:block;border-radius:2px}
+.hero-caratula{display:block;width:100%;border:0;padding:0;margin-top:16px;background:none;cursor:pointer;border-radius:20px;text-align:inherit}
+.hero-caratula-interior{display:block;overflow:hidden;border:1px solid var(--kebrao-borde);border-radius:20px;background:#0e0e0e}
+.hero-caratula img{display:block;width:100%;aspect-ratio:1;max-height:400px;object-fit:cover}
+.hero-caratula-vacia{display:grid;place-content:center;justify-items:center;gap:10px;width:100%;aspect-ratio:1;max-height:400px;background:radial-gradient(420px 300px at 50% 0,rgba(200,255,46,.16),transparent 70%),repeating-radial-gradient(circle at 50% 42%,transparent 0 34px,rgba(244,241,232,.05) 34px 35px),#101010}
+.hero-caratula-vacia strong{color:var(--kebrao-lima);font:950 clamp(84px,22vw,132px)/1 var(--sans);letter-spacing:-.04em}
+.hero-caratula-vacia small{color:var(--kebrao-atenuado);font:700 11px var(--mono);letter-spacing:.24em}
+.hero .np-l{margin-top:18px}
+.hero .np{font-size:clamp(24px,5.4vw,32px);line-height:1.12;letter-spacing:-.02em;margin-top:6px;overflow-wrap:anywhere}
+.hero-artista{color:var(--kebrao-atenuado);font-size:16px;line-height:1.5;margin-top:6px;overflow-wrap:anywhere}
+.hero canvas{height:88px;margin-top:14px}
+.hero .play{margin-top:14px}
+.hero-caratula:focus-visible{outline:3px solid var(--kebrao-hueso);outline-offset:3px;box-shadow:0 0 0 6px rgba(200,255,46,.28)}
+@media(max-width:380px){
+  .hero{padding:16px}
+  .hero-caratula{margin-top:14px}
+  .hero-caratula img,.hero-caratula-vacia{max-height:320px}
+}
+@media(max-width:380px){
+  .navegacion-enlace{font-size:10.5px;padding:7px 2px;gap:2px}
+  .navegacion-enlace svg{width:21px;height:21px}
+}

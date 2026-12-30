@@ -955,7 +955,8 @@ comprobar(primeraPaginaActividad.estado === 200 &&
   segundaPaginaActividad.datos.eventos[0].identificador !==
     primeraPaginaActividad.datos.eventos[0].identificador &&
   JSON.stringify(primeraPaginaActividad.datos.tipos) === JSON.stringify(_pruebas.TIPOS_ACTIVIDAD) &&
-  primeraPaginaActividad.datos.tipos.length === 20,
+  primeraPaginaActividad.datos.tipos.length === 21 &&
+  primeraPaginaActividad.datos.tipos.includes("cambio_ranking"),
   "actividad admin pagina, filtra por tipo y devuelve los tipos");
 const actividadBloqueoCorreo = await llamar(
   "/api/admin/actividad?usuario=" + encodeURIComponent("bloqueo@ejemplo.es") + "&porPagina=100",
@@ -1109,5 +1110,285 @@ r = await llamar("/api/admin/resumen", "GET", undefined, tokenAdmin, baseSinActi
 comprobar(r.estado === 200 && r.datos.serie.length === 14 &&
   r.datos.resumen.usuarios >= 15,
   "resumen admin funciona sobre la base recién migrada");
+
+
+comprobar(_pruebas.partesMadrid(new Date("2026-12-28T17:30:00.000Z")).diaSemana === 0 &&
+  _pruebas.partesMadrid(new Date("2026-12-28T17:30:00.000Z")).hora === 18 &&
+  _pruebas.partesMadrid(new Date("2026-12-28T17:30:00.000Z")).fecha === "2026-12-28",
+  "partes de fecha en hora de Madrid: lunes 18:30");
+
+r = await llamar("/api/registro", "POST",
+  { correo: "patron1@ejemplo.es", contrasena: "contrasena-patron-larga", nombre: "Patrón Uno" },
+  undefined, base, { ip: "198.51.100.60" });
+comprobar(r.estado === 201 && r.datos.usuario.apareceEnRanking === true,
+  "registro para patrón y ranking, visible por defecto");
+const tokenPatron1 = r.datos.sesion.token;
+const idPatron1 = r.datos.usuario.identificador;
+r = await llamar("/api/registro", "POST",
+  { correo: "patron2@ejemplo.es", contrasena: "contrasena-patron-larga" },
+  undefined, base, { ip: "198.51.100.61" });
+comprobar(r.estado === 201, "registro sin nombre visible para el alias del ranking");
+const tokenPatron2 = r.datos.sesion.token;
+const idPatron2 = r.datos.usuario.identificador;
+
+r = await llamar("/api/detecciones", "POST", { titulo: "Tema Api", artista: "Artista Api" });
+comprobar(r.estado === 401, "invitado no envía detecciones");
+r = await llamar("/api/detecciones", "POST",
+  { titulo: "Tema Api", artista: "Artista Api", momento: new Date(Date.now() + 60 * 60000).toISOString() },
+  tokenPatron1);
+comprobar(r.estado === 400, "detección en el futuro rechazada");
+r = await llamar("/api/detecciones", "POST",
+  { titulo: "Tema Api", artista: "Artista Api", momento: new Date(Date.now() - 8 * diaMs).toISOString() },
+  tokenPatron1);
+comprobar(r.estado === 400, "detección de hace más de 7 días rechazada");
+r = await llamar("/api/detecciones", "POST",
+  { titulo: "x".repeat(301), artista: "Artista Api" }, tokenPatron1);
+comprobar(r.estado === 400, "título de detección demasiado largo rechazado");
+r = await llamar("/api/detecciones", "POST", { titulo: "Sin artista" }, tokenPatron1);
+comprobar(r.estado === 400, "detección sin artista rechazada");
+
+let contadorDeteccion = 0;
+function insertarDeteccion(usuario, correo, titulo, artista, momento) {
+  contadorDeteccion++;
+  bd.prepare(
+    "INSERT INTO detecciones (identificador, usuario, correo, titulo, artista, clave, " +
+    "genero, album, sello, lanzamiento, detectado_en, creado_en) " +
+    "VALUES (?, ?, ?, ?, ?, ?, '', '', '', '', ?, ?)"
+  ).run(
+    String(contadorDeteccion).padStart(32, "0"), usuario, correo, titulo, artista,
+    _pruebas.normalizarClave(artista) + "\n" + _pruebas.normalizarClave(titulo),
+    new Date(momento).toISOString(), new Date(momento).toISOString()
+  );
+}
+const ahoraPatron = Date.now();
+const horaMs = 60 * 60000;
+for (let indice = 0; indice < 6; indice++) {
+  insertarDeteccion(idPatron1, "patron1@ejemplo.es", "Tema Viejo", "Artista Viejo",
+    ahoraPatron - 12 * diaMs + indice * 2 * horaMs);
+}
+for (let indice = 0; indice < 4; indice++) {
+  insertarDeteccion(idPatron1, "patron1@ejemplo.es", "Tema Base", "Artista Base",
+    ahoraPatron - 11 * diaMs + indice * 3 * horaMs);
+}
+for (let indice = 0; indice < 2; indice++) {
+  insertarDeteccion(idPatron1, "patron1@ejemplo.es", "Tema Disparado", "Artista Disparado",
+    ahoraPatron - 10 * diaMs + indice * 5 * horaMs);
+}
+for (let indice = 0; indice < 10; indice++) {
+  insertarDeteccion(idPatron1, "patron1@ejemplo.es", "Tema Anterior " + indice,
+    "Artista Anterior " + indice, ahoraPatron - 9 * diaMs + indice * horaMs);
+}
+for (let indice = 0; indice < 8; indice++) {
+  insertarDeteccion(indice < 6 ? idPatron1 : idPatron2,
+    indice < 6 ? "patron1@ejemplo.es" : "patron2@ejemplo.es",
+    "Tema Disparado", "Artista Disparado", ahoraPatron - diaMs + indice * horaMs);
+}
+for (let indice = 0; indice < 3; indice++) {
+  const basePareja = ahoraPatron - (2 + indice) * diaMs;
+  insertarDeteccion(idPatron1, "patron1@ejemplo.es", "Tema Base", "Artista Base", basePareja);
+  insertarDeteccion(idPatron1, "patron1@ejemplo.es", "Tema Nuevo", "Artista Nuevo",
+    basePareja + 10 * 60000);
+}
+insertarDeteccion(idPatron1, "patron1@ejemplo.es", "Tema Base", "Artista Base",
+  ahoraPatron - 5 * diaMs);
+for (let indice = 0; indice < 5; indice++) {
+  insertarDeteccion(idPatron1, "patron1@ejemplo.es", "Tema Extra " + indice,
+    "Artista Extra " + indice, ahoraPatron - 6 * diaMs + indice * 2 * horaMs);
+}
+
+r = await llamar("/api/detecciones", "POST", {
+  titulo: "Tema Api", artista: "Artista Api", genero: "Breakbeat",
+  momento: new Date(ahoraPatron - 2 * 60000).toISOString()
+}, tokenPatron1);
+comprobar(r.estado === 201 && r.datos.guardada === true, "detección nueva guardada con 201");
+r = await llamar("/api/detecciones", "POST", {
+  titulo: "TÉMA API", artista: "artista api",
+  momento: new Date(ahoraPatron - 60000).toISOString()
+}, tokenPatron1);
+comprobar(r.estado === 200 && r.datos.guardada === false && r.datos.duplicada === true &&
+  bd.prepare("SELECT COUNT(*) AS n FROM detecciones WHERE usuario = ? AND clave = ?")
+    .get(idPatron1, "artista api\ntema api").n === 1,
+  "duplicada en 8 minutos con acentos y mayúsculas no se inserta");
+
+r = await llamar("/api/admin/patron?usuario=todos&dias=30", "GET", undefined, tokenAdmin);
+const patron = r.datos;
+comprobar(r.estado === 200 && patron.periodo.dias === 30 &&
+  patron.totales.detecciones === 43 && patron.totales.usuarios === 2 &&
+  patron.totales.primera && patron.totales.ultima &&
+  patron.usuariosDisponibles.some(usuario => usuario.esYo) &&
+  patron.usuariosDisponibles.some(usuario =>
+    usuario.identificador === idPatron1 && usuario.detecciones === 41),
+  "patrón de 30 días con totales y usuarios disponibles");
+comprobar(patron.topCanciones[0].titulo === "Tema Disparado" &&
+  patron.topCanciones[0].veces === 10 && patron.topCanciones[0].usuarios === 2 &&
+  patron.topCanciones[0].intervaloMedioMinutos > 0 &&
+  patron.topCanciones[0].horasPunta.length >= 1 &&
+  patron.topArtistas[0].artista === "Artista Disparado" &&
+  patron.topArtistas[0].canciones === 1,
+  "top de canciones y artistas del patrón con intervalo y horas punta");
+comprobar(patron.mapaCalor.length === 7 &&
+  patron.mapaCalor.every(filaDia => filaDia.horas.length === 24) &&
+  patron.mapaCalor[0].dia === "lunes" &&
+  patron.mapaCalor.reduce((suma, filaDia) =>
+    suma + filaDia.horas.reduce((total, veces) => total + veces, 0), 0) === 43 &&
+  patron.franjasFuertes.length >= 1 && patron.franjasFuertes[0].porcentaje > 0,
+  "mapa de calor 7x24 y franjas fuertes del patrón");
+comprobar(patron.juntas.some(par => par.primera.titulo === "Tema Base" &&
+  par.segunda.titulo === "Tema Nuevo" && par.veces >= 3),
+  "parejas de temas que suenan juntos en ventana de 15 minutos");
+comprobar(patron.comparacion.actual7.detecciones === 21 &&
+  patron.comparacion.anterior7.detecciones === 22 &&
+  patron.comparacion.textoValoracion.includes("21") &&
+  patron.comparacion.textoValoracion.includes("22") &&
+  patron.comparacion.temasNuevos.some(tema => tema.titulo === "Tema Nuevo") &&
+  patron.comparacion.temasDesaparecidos.some(tema => tema.titulo === "Tema Viejo") &&
+  patron.comparacion.concentracionActual > patron.comparacion.concentracionAnterior &&
+  patron.comparacion.variedad.actual < patron.comparacion.variedad.anterior,
+  "comparación de 7 días con valoración, novedades, concentración y variedad");
+comprobar(patron.avisos.some(aviso => /Tema disparado/.test(aviso.titulo)) &&
+  patron.avisos.some(aviso => /Menos variedad/.test(aviso.titulo)) &&
+  !patron.avisos.some(aviso => /Datos insuficientes/.test(aviso.titulo)),
+  "avisos del patrón por tema disparado y caída de variedad");
+r = await llamar("/api/admin/patron?usuario=yo&dias=7", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.totales.detecciones === 0 &&
+  r.datos.topCanciones.length === 0 &&
+  r.datos.avisos.some(aviso => /Datos insuficientes/.test(aviso.titulo)) &&
+  /Todavía no hay detecciones/.test(r.datos.comparacion.textoValoracion),
+  "patrón vacío honesto al filtrar solo por el administrador");
+r = await llamar("/api/admin/patron?usuario=" + idPatron2 + "&dias=14",
+  "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.totales.detecciones === 2 &&
+  r.datos.filtro.identificador === idPatron2,
+  "patrón filtrado por un usuario concreto");
+r = await llamar("/api/admin/patron?dias=15", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 400, "periodo de patrón no permitido rechazado");
+r = await llamar("/api/admin/patron?usuario=inventado", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 400, "filtro de usuario de patrón no válido rechazado");
+r = await llamar("/api/admin/patron?usuario=" + "f".repeat(32), "GET", undefined, tokenAdmin);
+comprobar(r.estado === 404, "usuario de patrón inexistente responde 404");
+r = await llamar("/api/admin/patron", "GET", undefined, tokenPatron1);
+comprobar(r.estado === 403, "usuario normal sin acceso al patrón de emisión");
+r = await llamar("/api/admin/patron", "GET");
+comprobar(r.estado === 401, "patrón sin sesión rechazado");
+
+r = await llamar("/api/detecciones", "POST",
+  { titulo: "Tema Api", artista: "Artista Api" }, tokenPatron2);
+comprobar(r.estado === 201 && r.datos.guardada === true,
+  "la misma canción detectada por otra cuenta no es duplicada");
+insertarDeteccion(idPatron1, "patron1@ejemplo.es", "Tema Antiguo", "Artista Antiguo",
+  ahoraPatron - 181 * diaMs);
+r = await llamar("/api/detecciones", "POST",
+  { titulo: "Tema Poda", artista: "Artista Poda" }, tokenPatron1);
+comprobar(r.estado === 201 &&
+  bd.prepare("SELECT COUNT(*) AS n FROM detecciones WHERE titulo = 'Tema Antiguo'").get().n === 0,
+  "la escritura de detecciones poda lo de más de 180 días");
+bd.prepare("UPDATE usuarios SET bloqueado = 1 WHERE identificador = ?").run(idPatron2);
+r = await llamar("/api/detecciones", "POST",
+  { titulo: "Tema Bloqueado", artista: "Artista Bloqueado" }, tokenPatron2);
+comprobar(r.estado === 403 && r.datos.codigo === "cuenta_bloqueada",
+  "cuenta bloqueada no envía detecciones");
+bd.prepare("UPDATE usuarios SET bloqueado = 0 WHERE identificador = ?").run(idPatron2);
+r = await llamar("/api/admin/usuarios", "POST",
+  { correo: "pendiente-patron@ejemplo.es", nombre: "Pendiente Patrón", rol: "usuario", modo: "temporal" },
+  tokenAdmin);
+const contrasenaPendiente = r.datos.contrasenaTemporal;
+r = await llamar("/api/acceso", "POST",
+  { correo: "pendiente-patron@ejemplo.es", contrasena: contrasenaPendiente },
+  undefined, base, { ip: "198.51.100.62" });
+const tokenPendiente = r.datos.sesion.token;
+r = await llamar("/api/detecciones", "POST",
+  { titulo: "Tema Pendiente", artista: "Artista Pendiente" }, tokenPendiente);
+comprobar(r.estado === 403 && r.datos.codigo === "cambio_contrasena_requerido",
+  "cuenta que debe cambiar la contraseña no envía detecciones");
+
+const hoyMadrid = _pruebas.partesMadrid(new Date()).fecha;
+const haceDiezDias = new Date(Date.now() - 10 * diaMs).toISOString().slice(0, 10);
+bd.prepare("INSERT INTO estadisticas (usuario, dia, segundos_escucha, identificaciones, aciertos) " +
+  "VALUES (?, ?, 7200, 0, 0)").run(idPatron1, hoyMadrid);
+bd.prepare("INSERT INTO estadisticas (usuario, dia, segundos_escucha, identificaciones, aciertos) " +
+  "VALUES (?, ?, 36000, 0, 0)").run(idPatron1, haceDiezDias);
+bd.prepare("INSERT INTO estadisticas (usuario, dia, segundos_escucha, identificaciones, aciertos) " +
+  "VALUES (?, ?, 3600, 0, 0)").run(idPatron2, hoyMadrid);
+for (let indice = 0; indice < 3; indice++) {
+  bd.prepare(
+    "INSERT INTO canciones (usuario, artista, titulo, artista_normalizado, titulo_normalizado, " +
+    "me_gusta, primera_vez_en, ultima_vez_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)"
+  ).run(idPatron1, "Artista Favorito", "Favorito " + indice, "artista favorito",
+    "favorito " + indice, new Date().toISOString(), new Date().toISOString(), Date.now());
+}
+for (let indice = 0; indice < 5; indice++) {
+  bd.prepare(
+    "INSERT INTO canciones (usuario, artista, titulo, artista_normalizado, titulo_normalizado, " +
+    "me_gusta, primera_vez_en, ultima_vez_en, actualizado_en) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)"
+  ).run(idPatron2, "Artista Favorito", "Favorito Viejo " + indice, "artista favorito",
+    "favorito viejo " + indice, new Date().toISOString(), new Date().toISOString(),
+    Date.now() - 10 * diaMs);
+}
+r = await llamar("/api/ranking?periodo=7dias", "GET");
+const rankingSemana = r.datos;
+comprobar(r.estado === 200 && rankingSemana.periodo === "7dias" &&
+  rankingSemana.categorias.identificaciones.some(entrada =>
+    entrada.nombre === "Patrón Uno" && entrada.valor >= 19) &&
+  rankingSemana.categorias.cancionesDistintas.some(entrada =>
+    entrada.nombre === "Patrón Uno") &&
+  rankingSemana.categorias.horasEscuchadas.some(entrada =>
+    entrada.nombre === "Patrón Uno" && entrada.valor === 7200) &&
+  rankingSemana.categorias.horasEscuchadas.some(entrada =>
+    entrada.nombre === "Oyente KEBRAO" && entrada.valor === 3600) &&
+  rankingSemana.categorias.meGusta.some(entrada =>
+    entrada.nombre === "Patrón Uno" && entrada.valor === 3) &&
+  !rankingSemana.categorias.meGusta.some(entrada => entrada.nombre === "Oyente KEBRAO"),
+  "ranking público de 7 días con alias neutro y sin sesión");
+comprobar(!JSON.stringify(rankingSemana).includes("@ejemplo.es") &&
+  !JSON.stringify(rankingSemana).includes(idPatron1) &&
+  !JSON.stringify(rankingSemana).includes(idPatron2),
+  "el ranking no expone correos ni identificadores");
+r = await llamar("/api/ranking?periodo=total", "GET");
+comprobar(r.estado === 200 &&
+  r.datos.categorias.horasEscuchadas.some(entrada =>
+    entrada.nombre === "Patrón Uno" && entrada.valor === 43200) &&
+  r.datos.categorias.meGusta.some(entrada =>
+    entrada.nombre === "Oyente KEBRAO" && entrada.valor === 5) &&
+  r.datos.categorias.identificaciones.every(entrada => entrada.posicion >= 1),
+  "ranking total suma el histórico de escucha y favoritos");
+r = await llamar("/api/ranking?periodo=mes", "GET");
+comprobar(r.estado === 400, "periodo de ranking no válido rechazado");
+r = await llamar("/api/ranking/visibilidad", "PATCH", { visible: false });
+comprobar(r.estado === 401, "salir del ranking exige sesión");
+r = await llamar("/api/ranking/visibilidad", "PATCH", { visible: "no" }, tokenPatron1);
+comprobar(r.estado === 400, "visibilidad de ranking no booleana rechazada");
+r = await llamar("/api/ranking/visibilidad", "PATCH", { visible: false }, tokenPatron1);
+comprobar(r.estado === 200 && r.datos.usuario.apareceEnRanking === false,
+  "salir del ranking desde la cuenta");
+r = await llamar("/api/ranking?periodo=total", "GET");
+comprobar(!Object.values(r.datos.categorias).flat()
+  .some(entrada => entrada.nombre === "Patrón Uno"),
+  "quien sale del ranking desaparece de todas las categorías");
+r = await llamar("/api/ranking/visibilidad", "PATCH", { visible: true }, tokenPatron1);
+comprobar(r.estado === 200 && r.datos.usuario.apareceEnRanking === true &&
+  bd.prepare("SELECT COUNT(*) AS n FROM actividad WHERE tipo = 'cambio_ranking'").get().n >= 2,
+  "volver al ranking y dejar actividad del cambio");
+r = await llamar("/api/ranking?periodo=total", "GET");
+comprobar(Object.values(r.datos.categorias).flat()
+  .some(entrada => entrada.nombre === "Patrón Uno"),
+  "al volver al ranking se aparece de nuevo");
+
+r = await llamar("/api/cuenta", "DELETE",
+  { contrasena: "contrasena-patron-larga" }, tokenPatron2);
+comprobar(r.estado === 200 &&
+  bd.prepare("SELECT COUNT(*) AS n FROM detecciones WHERE usuario = ?").get(idPatron2).n === 0,
+  "borrar la cuenta borra también sus detecciones");
+
+bd.exec("DROP TABLE detecciones");
+bd.exec("ALTER TABLE usuarios DROP COLUMN aparece_en_ranking");
+const baseSinDetecciones = { prepare: preparar, batch: base.batch };
+r = await llamar("/api/perfil", "GET", undefined, tokenAdmin, baseSinDetecciones);
+comprobar(r.estado === 200 && r.datos.usuario.apareceEnRanking === true &&
+  bd.prepare("SELECT COUNT(*) AS n FROM detecciones").get().n === 0,
+  "migración automática crea detecciones y la columna de ranking");
+r = await llamar("/api/ranking?periodo=total", "GET", undefined, undefined, baseSinDetecciones);
+comprobar(r.estado === 200 && Array.isArray(r.datos.categorias.identificaciones),
+  "ranking funciona sobre la base recién migrada");
+
 
 console.log("Todas las pruebas locales han pasado.");

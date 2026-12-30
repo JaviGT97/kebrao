@@ -660,6 +660,69 @@
                     app:backgroundTint="@color/accent"
                     app:cornerRadius="16dp" />
 
+                <LinearLayout
+                    android:id="@+id/filaRankingCuenta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:gravity="center_vertical"
+                    android:minHeight="56dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Aparecer en el ranking"
+                            android:textColor="@color/text"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:lineSpacingMultiplier="1.15"
+                            android:text="Solo se muestra tu nombre visible, nunca tu correo."
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/interruptorRanking"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="Aparecer en el ranking" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/botonVerRanking"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="none"
+                    android:maxLines="2"
+                    android:minHeight="52dp"
+                    android:layout_marginTop="10dp"
+                    android:text="Ver el ranking"
+                    android:textColor="@color/text"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@android:color/transparent"
+                    app:cornerRadius="16dp"
+                    app:icon="@drawable/ic_ranking"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp"
+                    app:iconSize="20dp"
+                    app:iconTint="@color/accent"
+                    app:strokeColor="@color/stroke"
+                    app:strokeWidth="1dp" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/botonMostrarCambiarContrasena"
                     android:layout_width="match_parent"
@@ -938,7 +1001,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:lineSpacingMultiplier="1.25"
-                    android:text="Con cuenta se guardan tu correo, tu nombre si lo pones, tu biblioteca (historial y me gusta), tus estadísticas de escucha, tus ajustes y tus sesiones abiertas. Sirven para sincronizarlos entre tus dispositivos y para que puedas entrar en tu cuenta.\n\nTu contraseña no se guarda tal cual: se guarda una huella (hash) con la que se comprueba al entrar.\n\nComo invitado, todo queda solo en este móvil y no se envía al servidor.\n\nNo se venden tus datos ni se usan para seguimiento publicitario.\n\nPuedes borrar tu cuenta cuando quieras desde esta misma pantalla, con tu contraseña: se borran la cuenta y los datos sincronizados en el servidor.\n\nActividad y seguridad: el servidor guarda un registro de actividad con tu dirección IP, el dispositivo y los eventos de tu cuenta y de administración (por ejemplo, accesos, bloqueos y cambios de contraseña), para proteger las cuentas y revisar abusos. Ese registro se borra solo a los 90 días y solo pueden verlo los administradores de KEBRAO. En ese registro nunca se guardan contraseñas, tokens ni huellas.\n\nContacto: garridoterronjavier@gmail.com"
+                    android:text="Con cuenta se guardan tu correo, tu nombre si lo pones, tu biblioteca (historial y me gusta), tus estadísticas de escucha, tus ajustes y tus sesiones abiertas. También se guardan las detecciones de canciones que identificas, como se explica más abajo. Sirven para sincronizarlos entre tus dispositivos y para que puedas entrar en tu cuenta.\n\nTu contraseña no se guarda tal cual: se guarda una huella (hash) con la que se comprueba al entrar.\n\nComo invitado, todo queda solo en este móvil y no se envía al servidor.\n\nNo se venden tus datos ni se usan para seguimiento publicitario.\n\nPuedes borrar tu cuenta cuando quieras desde esta misma pantalla, con tu contraseña: se borran la cuenta y los datos sincronizados en el servidor.\n\nDetecciones de canciones: con cuenta, cuando identificas una canción, a mano o con el escáner automático, se envía al servidor la canción, el artista y la hora, junto con el género, el álbum, el sello y el lanzamiento si se conocen. Sirve para conocer el patrón de emisión de KEBRAO, es decir, qué suena y cuándo, y solo puede verlo el administrador. Las detecciones se borran solas a los 180 días. Como invitado no se envía ninguna detección.\n\nRanking: si tienes cuenta y mantienes activada la opción de aparecer, tu nombre visible y tus cifras de actividad en la radio (escucha, identificaciones y me gusta) pueden mostrarse en el ranking de la comunidad, en los periodos de 7 días y total. Nunca se muestra tu correo. Puedes dejar de aparecer cuando quieras desde esta misma pantalla, con el interruptor «Aparecer en el ranking». Como invitado puedes consultar el ranking, pero no formas parte de él.\n\nActividad y seguridad: el servidor guarda un registro de actividad con tu dirección IP, el dispositivo y los eventos de tu cuenta y de administración (por ejemplo, accesos, bloqueos y cambios de contraseña), para proteger las cuentas y revisar abusos. Ese registro se borra solo a los 90 días y solo pueden verlo los administradores de KEBRAO. En ese registro nunca se guardan contraseñas, tokens ni huellas.\n\nContacto: garridoterronjavier@gmail.com"
                     android:textColor="@color/muted"
                     android:textSize="14sp"
                     android:visibility="gone" />

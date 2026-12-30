@@ -11,6 +11,7 @@
       cierre_todas_sesiones: "Cierre de todas las sesiones",
       cambio_contrasena: "Cambio de contraseña",
       cambio_nombre: "Cambio de nombre",
+      cambio_ranking: "Cambio de visibilidad en el ranking",
       sincronizacion: "Sincronización",
       recuperacion_solicitada: "Recuperación solicitada",
       recuperacion_completada: "Recuperación completada",
@@ -34,7 +35,8 @@
       nombreAnterior: "nombre anterior", nombreNuevo: "nombre nuevo",
       bloqueado: "bloqueado", sesiones: "sesiones", sesionesRevocadas: "sesiones revocadas",
       canciones: "canciones", meGusta: "me gusta", dispositivo: "dispositivo",
-      resultado: "resultado", debeCambiarContrasena: "debe cambiar la contraseña"
+      resultado: "resultado", debeCambiarContrasena: "debe cambiar la contraseña",
+      visible: "visible en el ranking"
     };
 
     function normalizarClave(texto) {
@@ -405,6 +407,170 @@
         numeroTexto(total) + " " + (sustantivo || "elementos");
     }
 
+    function numeroDecimal(valor) {
+      const numero = Number(valor);
+      return Number.isFinite(numero) && numero > 0 ? Math.round(numero * 10) / 10 : 0;
+    }
+
+    function numeroONulo(valor) {
+      const numero = Number(valor);
+      return valor !== null && valor !== undefined && Number.isFinite(numero)
+        ? Math.round(numero * 1000) / 1000 : null;
+    }
+
+    function parametrosPatron(filtros) {
+      const datos = filtros || {};
+      const usuario = datos.usuario === "yo" || /^[a-f0-9]{32}$/i.test(String(datos.usuario || ""))
+        ? String(datos.usuario) : "todos";
+      const dias = [7, 14, 30, 90].includes(Number(datos.dias)) ? Number(datos.dias) : 30;
+      return consultaTexto({ usuario, dias });
+    }
+
+    function limpiarTemaPatron(tema) {
+      if (!tema || typeof tema !== "object") return null;
+      return {
+        titulo: String(tema.titulo || ""),
+        artista: String(tema.artista || ""),
+        veces: numeroSeguro(tema.veces)
+      };
+    }
+
+    function limpiarPatron(datosCrudos) {
+      const datos = datosCrudos && typeof datosCrudos === "object" ? datosCrudos : {};
+      const totales = datos.totales && typeof datos.totales === "object" ? datos.totales : {};
+      const comparacion = datos.comparacion && typeof datos.comparacion === "object"
+        ? datos.comparacion : {};
+      const semana = valor => {
+        const datosSemana = valor && typeof valor === "object" ? valor : {};
+        return {
+          detecciones: numeroSeguro(datosSemana.detecciones),
+          cancionesDistintas: numeroSeguro(datosSemana.cancionesDistintas),
+          artistasDistintos: numeroSeguro(datosSemana.artistasDistintos),
+          usuarios: numeroSeguro(datosSemana.usuarios)
+        };
+      };
+      const diasSemana = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+      const mapaCrudo = Array.isArray(datos.mapaCalor) ? datos.mapaCalor : [];
+      return {
+        generadoEn: datos.generadoEn ?? null,
+        periodo: {
+          dias: [7, 14, 30, 90].includes(Number(datos.periodo?.dias))
+            ? Number(datos.periodo.dias) : 30,
+          desde: datos.periodo?.desde ?? null,
+          hasta: datos.periodo?.hasta ?? null
+        },
+        filtro: {
+          usuario: String(datos.filtro?.usuario || "todos"),
+          identificador: datos.filtro?.identificador ?? null,
+          correo: String(datos.filtro?.correo || ""),
+          nombre: String(datos.filtro?.nombre || "")
+        },
+        usuariosDisponibles: (Array.isArray(datos.usuariosDisponibles)
+          ? datos.usuariosDisponibles : [])
+          .filter(usuario => usuario && usuario.identificador)
+          .map(usuario => ({
+            identificador: String(usuario.identificador),
+            correo: String(usuario.correo || ""),
+            nombre: String(usuario.nombre || ""),
+            detecciones: numeroSeguro(usuario.detecciones),
+            esYo: usuario.esYo === true
+          })),
+        totales: {
+          detecciones: numeroSeguro(totales.detecciones),
+          cancionesDistintas: numeroSeguro(totales.cancionesDistintas),
+          artistasDistintos: numeroSeguro(totales.artistasDistintos),
+          usuarios: numeroSeguro(totales.usuarios),
+          primera: totales.primera ?? null,
+          ultima: totales.ultima ?? null
+        },
+        topCanciones: (Array.isArray(datos.topCanciones) ? datos.topCanciones : [])
+          .map(cancion => cancion && typeof cancion === "object" ? {
+            titulo: String(cancion.titulo || ""),
+            artista: String(cancion.artista || ""),
+            veces: numeroSeguro(cancion.veces),
+            usuarios: numeroSeguro(cancion.usuarios),
+            ultima: cancion.ultima ?? null,
+            intervaloMedioMinutos: numeroONulo(cancion.intervaloMedioMinutos),
+            horasPunta: (Array.isArray(cancion.horasPunta) ? cancion.horasPunta : [])
+              .map(punta => ({
+                hora: Math.min(23, numeroSeguro(punta?.hora)),
+                veces: numeroSeguro(punta?.veces)
+              }))
+          } : null).filter(Boolean),
+        topArtistas: (Array.isArray(datos.topArtistas) ? datos.topArtistas : [])
+          .map(artista => artista && typeof artista === "object" ? {
+            artista: String(artista.artista || ""),
+            veces: numeroSeguro(artista.veces),
+            canciones: numeroSeguro(artista.canciones),
+            usuarios: numeroSeguro(artista.usuarios),
+            ultima: artista.ultima ?? null
+          } : null).filter(Boolean),
+        mapaCalor: diasSemana.map((dia, indice) => ({
+          dia,
+          horas: Array.from({ length: 24 }, (_, hora) =>
+            numeroSeguro(mapaCrudo[indice]?.horas?.[hora]))
+        })),
+        franjasFuertes: (Array.isArray(datos.franjasFuertes) ? datos.franjasFuertes : [])
+          .map(franja => franja && typeof franja === "object" ? {
+            dia: String(franja.dia || ""),
+            hora: Math.min(23, numeroSeguro(franja.hora)),
+            detecciones: numeroSeguro(franja.detecciones),
+            porcentaje: numeroDecimal(franja.porcentaje)
+          } : null).filter(Boolean),
+        juntas: (Array.isArray(datos.juntas) ? datos.juntas : [])
+          .map(par => par && typeof par === "object" ? {
+            primera: limpiarTemaPatron(par.primera) || { titulo: "", artista: "", veces: 0 },
+            segunda: limpiarTemaPatron(par.segunda) || { titulo: "", artista: "", veces: 0 },
+            veces: numeroSeguro(par.veces),
+            ultima: par.ultima ?? null
+          } : null).filter(Boolean),
+        comparacion: {
+          actual7: semana(comparacion.actual7),
+          anterior7: semana(comparacion.anterior7),
+          textoValoracion: String(comparacion.textoValoracion || ""),
+          temasNuevos: (Array.isArray(comparacion.temasNuevos)
+            ? comparacion.temasNuevos : []).map(limpiarTemaPatron).filter(Boolean),
+          temasDesaparecidos: (Array.isArray(comparacion.temasDesaparecidos)
+            ? comparacion.temasDesaparecidos : []).map(limpiarTemaPatron).filter(Boolean),
+          concentracionActual: numeroONulo(comparacion.concentracionActual),
+          concentracionAnterior: numeroONulo(comparacion.concentracionAnterior),
+          variedad: {
+            actual: numeroONulo(comparacion.variedad?.actual),
+            anterior: numeroONulo(comparacion.variedad?.anterior)
+          }
+        },
+        avisos: (Array.isArray(datos.avisos) ? datos.avisos : [])
+          .map(aviso => aviso && typeof aviso === "object" ? {
+            nivel: aviso.nivel === "aviso" ? "aviso" : "info",
+            titulo: String(aviso.titulo || ""),
+            explicacion: String(aviso.explicacion || "")
+          } : null).filter(aviso => aviso && aviso.titulo)
+      };
+    }
+
+    function intensidadCalor(valor, maximo) {
+      const cantidad = numeroSeguro(valor);
+      const techo = numeroSeguro(maximo);
+      if (!cantidad || !techo) return 0;
+      return Math.round(Math.min(1, cantidad / techo) * 100) / 100;
+    }
+
+    function textoIntervalo(minutos) {
+      if (minutos === null || minutos === undefined || !Number.isFinite(Number(minutos))) {
+        return "sin intervalo todavía";
+      }
+      const total = Math.round(Number(minutos));
+      if (total < 60) return "cada " + total + (total === 1 ? " minuto" : " minutos") + " de media";
+      const horas = Math.floor(total / 60);
+      const resto = total % 60;
+      return "cada " + horas + (horas === 1 ? " hora" : " horas") +
+        (resto ? " y " + resto + " min" : "") + " de media";
+    }
+
+    function textoHoraPatron(hora) {
+      return String(Math.min(23, numeroSeguro(hora))).padStart(2, "0") + ":00";
+    }
+
     return {
       normalizarClave, esAdministrador, puedeGestionar, puedeGestionarUsuario: puedeGestionar,
       numeroSeguro, numeroTexto, fechaTexto, diaTexto, textoRelativo, inicialAvatar,
@@ -413,7 +579,8 @@
       etiquetaEvento, tonoEvento, iconoEvento, detalleTexto,
       limpiarEvento, limpiarEventos, limpiarSesion, limpiarSesiones,
       enlaceAbsoluto, secretoDeRespuesta, correoValido, validarCrearUsuario,
-      parametrosUsuarios, parametrosActividad, escaparCsv, csvActividad, paginacionTexto
+      parametrosUsuarios, parametrosActividad, escaparCsv, csvActividad, paginacionTexto,
+      parametrosPatron, limpiarPatron, intensidadCalor, textoIntervalo, textoHoraPatron
     };
   })();
 
@@ -431,11 +598,12 @@
   let perfil = null;
   let ocupado = false;
   let seccionActual = "resumen";
-  let cargadas = { resumen: false, usuarios: false, actividad: false };
+  let cargadas = { resumen: false, patron: false, usuarios: false, actividad: false };
+  let patronEstado = { datos: null, usuario: "todos", dias: 30 };
   let usuariosEstado = { lista: [], total: 0, pagina: 1, paginas: 1, porPagina: 20 };
   let actividadEstado = { lista: [], total: 0, pagina: 1, paginas: 1, porPagina: 20 };
   let fichaEstado = { usuario: null, sesiones: [], actividad: [] };
-  let secuenciaCarga = { resumen: 0, usuarios: 0, actividad: 0, ficha: 0 };
+  let secuenciaCarga = { resumen: 0, patron: 0, usuarios: 0, actividad: 0, ficha: 0 };
   let temporizadorBusqueda = 0;
   let temporizadorActividad = 0;
   let resolverConfirmacion = null;
@@ -470,9 +638,13 @@
     usuariosEstado = { lista: [], total: 0, pagina: 1, paginas: 1, porPagina: 20 };
     actividadEstado = { lista: [], total: 0, pagina: 1, paginas: 1, porPagina: 20 };
     fichaEstado = { usuario: null, sesiones: [], actividad: [] };
-    cargadas = { resumen: false, usuarios: false, actividad: false };
+    cargadas = { resumen: false, patron: false, usuarios: false, actividad: false };
+    patronEstado = { datos: null, usuario: "todos", dias: 30 };
     for (const id of ["gestionLista", "gestionActividadLista", "gestionEventosRecientes",
-      "gestionGrafica", "gestionGraficaTabla", "gestionFichaContenido"]) {
+      "gestionGrafica", "gestionGraficaTabla", "gestionFichaContenido",
+      "gestionPatronComparacion", "gestionPatronAvisos", "gestionPatronCifras",
+      "gestionPatronCanciones", "gestionPatronArtistas", "gestionPatronCalor",
+      "gestionPatronFranjas", "gestionPatronJuntas", "gestionPatronNovedades"]) {
       $(id).replaceChildren();
     }
     for (const id of ["gestionTotal", "gestionAdministradores", "gestionBloqueados",
@@ -482,6 +654,18 @@
     }
     $("gestionVisibles").textContent = "";
     $("gestionActividadVisibles").textContent = "";
+    $("gestionPatronResumen").textContent = "";
+    $("gestionPatronValoracion").textContent = "";
+    $("gestionPatronVacio").classList.add("hidden");
+    const selectorPatron = $("gestionPatronUsuario");
+    selectorPatron.replaceChildren();
+    for (const [valor, texto] of [["todos", "Todas las cuentas"], ["yo", "Solo yo"]]) {
+      const opcion = document.createElement("option");
+      opcion.value = valor;
+      opcion.textContent = texto;
+      selectorPatron.append(opcion);
+    }
+    $("gestionPatronDias").value = "30";
     $("gestionCrearSecreto").value = "";
     $("gestionCrearResultado").classList.add("hidden");
     $("gestionCrearFormulario").classList.remove("hidden");
@@ -1517,6 +1701,242 @@
       " eventos de la página actual.", "bien");
   }
 
+  function filaPatron(posicion, titulo, subtitulo, veces, maximo, detalle) {
+    const fila = crear("article", "gestion-patron-fila" + (posicion === 1 ? " primera" : ""));
+    const cabecera = crear("div", "gestion-patron-fila-cabecera");
+    cabecera.append(crear("span", "gestion-patron-posicion", String(posicion)));
+    const nombres = crear("span", "gestion-patron-nombres");
+    nombres.append(crear("span", "gestion-patron-titulo", titulo));
+    if (subtitulo) nombres.append(crear("span", "gestion-patron-artista", subtitulo));
+    cabecera.append(nombres);
+    const cifra = crear("span", "gestion-patron-veces");
+    cifra.append(crear("strong", "", logica.numeroTexto(veces)));
+    cifra.append(crear("span", "", veces === 1 ? "detección" : "detecciones"));
+    cabecera.append(cifra);
+    fila.append(cabecera);
+    const barra = crear("div", "gestion-patron-barra");
+    const relleno = crear("i");
+    relleno.style.width = logica.alturaBarra(veces, maximo) + "%";
+    barra.append(relleno);
+    fila.append(barra);
+    if (detalle) fila.append(crear("p", "gestion-patron-detalle", detalle));
+    return fila;
+  }
+
+  function pintarPatron() {
+    const datos = patronEstado.datos;
+    if (!datos) return;
+    const selector = $("gestionPatronUsuario");
+    const elegido = patronEstado.usuario;
+    selector.replaceChildren();
+    for (const [valor, texto] of [["todos", "Todas las cuentas"], ["yo", "Solo yo"]]) {
+      const opcion = crear("option", "", texto);
+      opcion.value = valor;
+      selector.append(opcion);
+    }
+    for (const usuario of datos.usuariosDisponibles) {
+      if (usuario.esYo) continue;
+      const opcion = crear("option", "",
+        (usuario.nombre || usuario.correo) + " · " + usuario.detecciones +
+        (usuario.detecciones === 1 ? " detección" : " detecciones"));
+      opcion.value = usuario.identificador;
+      selector.append(opcion);
+    }
+    selector.value = [...selector.options].some(opcion => opcion.value === elegido)
+      ? elegido : "todos";
+    patronEstado.usuario = selector.value;
+    $("gestionPatronDias").value = String(datos.periodo.dias);
+    const quien = datos.filtro.usuario === "todos" ? "todas las cuentas"
+      : datos.filtro.usuario === "yo" ? "solo tú"
+      : (datos.filtro.nombre || datos.filtro.correo || "una cuenta");
+    $("gestionPatronResumen").textContent = "Últimos " + datos.periodo.dias +
+      " días · " + quien + " · actualizado " + logica.fechaTexto(datos.generadoEn) +
+      " · horas de Madrid";
+    const vacio = datos.totales.detecciones === 0;
+    $("gestionPatronVacio").classList.toggle("hidden", !vacio);
+    $("gestionPatronContenido").classList.toggle("hidden", vacio);
+    if (vacio) return;
+    const comparacion = datos.comparacion;
+    $("gestionPatronValoracion").textContent = comparacion.textoValoracion;
+    const comparacionZona = $("gestionPatronComparacion");
+    comparacionZona.replaceChildren();
+    const porcentaje = valor => valor === null ? "—" : String(valor).replace(".", ",") + " %";
+    for (const [valor, etiqueta] of [
+      [logica.numeroTexto(comparacion.actual7.detecciones), "Detecciones en 7 días"],
+      [logica.numeroTexto(comparacion.anterior7.detecciones), "En los 7 días anteriores"],
+      [logica.numeroTexto(comparacion.actual7.cancionesDistintas) + " / " +
+        logica.numeroTexto(comparacion.anterior7.cancionesDistintas),
+        "Temas distintos, ahora / antes"],
+      [porcentaje(comparacion.concentracionActual) + " / " +
+        porcentaje(comparacion.concentracionAnterior),
+        "Peso de los 5 temas más detectados, ahora / antes"]
+    ]) {
+      const cifra = crear("div", "gestion-patron-cifra");
+      cifra.append(crear("strong", "", valor));
+      cifra.append(crear("span", "", etiqueta));
+      comparacionZona.append(cifra);
+    }
+    const avisosZona = $("gestionPatronAvisos");
+    avisosZona.replaceChildren();
+    for (const aviso of datos.avisos) {
+      const tarjeta = crear("article",
+        "gestion-patron-aviso" + (aviso.nivel === "info" ? " info" : ""));
+      tarjeta.append(crear("strong", "", aviso.titulo));
+      if (aviso.explicacion) tarjeta.append(crear("p", "", aviso.explicacion));
+      avisosZona.append(tarjeta);
+    }
+    const cifras = $("gestionPatronCifras");
+    cifras.replaceChildren();
+    for (const [valor, etiqueta, nota, destacada] of [
+      [datos.totales.detecciones, "Detecciones", "En el periodo elegido", true],
+      [datos.totales.cancionesDistintas, "Canciones distintas", "Temas diferentes detectados", false],
+      [datos.totales.artistasDistintos, "Artistas distintos", "Artistas diferentes detectados", false],
+      [datos.totales.usuarios, "Cuentas que detectan", "Con al menos una detección", false]
+    ]) {
+      const tarjeta = crear("div", "gestion-dato" + (destacada ? " destacada" : ""));
+      tarjeta.append(crear("strong", "", logica.numeroTexto(valor)));
+      tarjeta.append(crear("span", "", etiqueta));
+      tarjeta.append(crear("small", "", nota));
+      cifras.append(tarjeta);
+    }
+    const ultima = crear("div", "gestion-dato");
+    ultima.append(crear("strong", "", logica.fechaTexto(datos.totales.ultima) || "—"));
+    ultima.append(crear("span", "", "Última detección"));
+    ultima.append(crear("small", "",
+      "Primera del periodo: " + (logica.fechaTexto(datos.totales.primera) || "—")));
+    cifras.append(ultima);
+    const cancionesZona = $("gestionPatronCanciones");
+    cancionesZona.replaceChildren();
+    const maximoCanciones = datos.topCanciones[0]?.veces || 0;
+    datos.topCanciones.forEach((cancion, indice) => {
+      const puntas = cancion.horasPunta.length
+        ? " · horas punta: " + cancion.horasPunta
+          .map(punta => logica.textoHoraPatron(punta.hora) + " (" + punta.veces + ")").join(", ")
+        : "";
+      cancionesZona.append(filaPatron(indice + 1, cancion.titulo, cancion.artista,
+        cancion.veces, maximoCanciones,
+        cancion.usuarios + (cancion.usuarios === 1 ? " cuenta" : " cuentas") +
+        " · " + logica.textoIntervalo(cancion.intervaloMedioMinutos) +
+        " · última vez " + logica.fechaTexto(cancion.ultima) + puntas));
+    });
+    if (!datos.topCanciones.length) {
+      cancionesZona.append(vacia("Aún no hay temas detectados en este periodo."));
+    }
+    const artistasZona = $("gestionPatronArtistas");
+    artistasZona.replaceChildren();
+    const maximoArtistas = datos.topArtistas[0]?.veces || 0;
+    datos.topArtistas.forEach((artista, indice) => {
+      artistasZona.append(filaPatron(indice + 1, artista.artista, "",
+        artista.veces, maximoArtistas,
+        artista.canciones + (artista.canciones === 1 ? " tema distinto" : " temas distintos") +
+        " · " + artista.usuarios + (artista.usuarios === 1 ? " cuenta" : " cuentas") +
+        " · última vez " + logica.fechaTexto(artista.ultima)));
+    });
+    if (!datos.topArtistas.length) {
+      artistasZona.append(vacia("Aún no hay artistas detectados en este periodo."));
+    }
+    const calor = $("gestionPatronCalor");
+    calor.replaceChildren();
+    const maximoCalor = Math.max(0,
+      ...datos.mapaCalor.flatMap(filaDia => filaDia.horas));
+    const cabeceraHoras = crear("div", "gestion-patron-calor-horas");
+    cabeceraHoras.append(crear("span", "gestion-patron-calor-hora", ""));
+    for (let hora = 0; hora < 24; hora++) {
+      cabeceraHoras.append(crear("span", "gestion-patron-calor-hora",
+        hora % 3 === 0 ? String(hora) : ""));
+    }
+    calor.append(cabeceraHoras);
+    for (const filaDia of datos.mapaCalor) {
+      const fila = crear("div", "gestion-patron-calor-fila");
+      fila.append(crear("span", "gestion-patron-calor-dia",
+        filaDia.dia.slice(0, 3).toUpperCase()));
+      filaDia.horas.forEach((veces, hora) => {
+        const celda = crear("span", "gestion-patron-calor-celda",
+          veces > 0 ? String(veces) : "");
+        const intensidad = logica.intensidadCalor(veces, maximoCalor);
+        celda.style.background = "rgba(200,255,46," + (0.05 + intensidad * 0.95) + ")";
+        celda.style.color = intensidad > 0.45 ? "#070707" : "#a8a79d";
+        celda.title = filaDia.dia + " " + logica.textoHoraPatron(hora) + ": " +
+          veces + (veces === 1 ? " detección" : " detecciones");
+        fila.append(celda);
+      });
+      calor.append(fila);
+    }
+    const franjas = $("gestionPatronFranjas");
+    franjas.replaceChildren();
+    for (const franja of datos.franjasFuertes) {
+      franjas.append(crear("span", "gestion-patron-franja",
+        franja.dia + " " + logica.textoHoraPatron(franja.hora) + " · " +
+        franja.detecciones + (franja.detecciones === 1 ? " detección" : " detecciones") +
+        " (" + String(franja.porcentaje).replace(".", ",") + " %)"));
+    }
+    const juntasZona = $("gestionPatronJuntas");
+    juntasZona.replaceChildren();
+    const maximoJuntas = datos.juntas[0]?.veces || 0;
+    datos.juntas.forEach((par, indice) => {
+      juntasZona.append(filaPatron(indice + 1,
+        par.primera.titulo + " → " + par.segunda.titulo,
+        par.primera.artista + " → " + par.segunda.artista,
+        par.veces, maximoJuntas,
+        "Última vez seguidos: " + logica.fechaTexto(par.ultima)));
+    });
+    if (!datos.juntas.length) {
+      juntasZona.append(vacia("Todavía no hay parejas de temas que se repitan seguidos. " +
+        "Hacen falta más detecciones para verlo."));
+    }
+    const novedades = $("gestionPatronNovedades");
+    novedades.replaceChildren();
+    const grupoNovedades = (titulo, temas, textoVacio) => {
+      novedades.append(crear("h4", "gestion-ficha-subtitulo", titulo));
+      if (!temas.length) {
+        novedades.append(vacia(textoVacio));
+        return;
+      }
+      for (const tema of temas) {
+        const fila = crear("article", "gestion-patron-fila");
+        const cabecera = crear("div", "gestion-patron-fila-cabecera");
+        const nombres = crear("span", "gestion-patron-nombres");
+        nombres.append(crear("span", "gestion-patron-titulo", tema.titulo));
+        nombres.append(crear("span", "gestion-patron-artista", tema.artista));
+        cabecera.append(nombres);
+        const cifra = crear("span", "gestion-patron-veces");
+        cifra.append(crear("strong", "", logica.numeroTexto(tema.veces)));
+        cifra.append(crear("span", "", tema.veces === 1 ? "detección" : "detecciones"));
+        cabecera.append(cifra);
+        fila.append(cabecera);
+        novedades.append(fila);
+      }
+    };
+    grupoNovedades("Nuevos esta semana", comparacion.temasNuevos,
+      "Ningún tema nuevo esta semana, o aún no hay semana anterior con la que comparar.");
+    grupoNovedades("Han dejado de detectarse", comparacion.temasDesaparecidos,
+      "Ningún tema ha desaparecido esta semana, o aún no hay semana anterior con la que comparar.");
+  }
+
+  async function cargarPatron(avisar = true) {
+    const secuencia = ++secuenciaCarga.patron;
+    if (avisar) mensajePanel("Cargando el patrón de emisión…");
+    $("gestionPatronContenido").setAttribute("aria-busy", "true");
+    try {
+      const datos = await peticion("/admin/patron" + logica.parametrosPatron({
+        usuario: patronEstado.usuario, dias: patronEstado.dias
+      }), { autenticada: true });
+      if (secuencia !== secuenciaCarga.patron || !perfil) return false;
+      patronEstado.datos = logica.limpiarPatron(datos);
+      patronEstado.dias = patronEstado.datos.periodo.dias;
+      pintarPatron();
+      cargadas.patron = true;
+      if (avisar) mensajePanel("");
+      return true;
+    } catch (fallo) {
+      if (secuencia !== secuenciaCarga.patron) return false;
+      if (!manejarFalloAutenticado(fallo)) mensajePanel(fallo.message, "error");
+      return false;
+    } finally {
+      $("gestionPatronContenido").removeAttribute("aria-busy");
+    }
+  }
+
   function mostrarSeccion(nombre, cargar = true) {
     seccionActual = nombre;
     for (const pestana of document.querySelectorAll(".gestion-pestana")) {
@@ -1526,16 +1946,19 @@
       pestana.tabIndex = activa ? 0 : -1;
     }
     $("gestionSeccionResumen").classList.toggle("hidden", nombre !== "resumen");
+    $("gestionSeccionPatron").classList.toggle("hidden", nombre !== "patron");
     $("gestionSeccionUsuarios").classList.toggle("hidden", nombre !== "usuarios");
     $("gestionSeccionActividad").classList.toggle("hidden", nombre !== "actividad");
     if (!cargar || !perfil) return;
     if (nombre === "resumen") cargarResumen(!cargadas.resumen);
+    if (nombre === "patron") cargarPatron(!cargadas.patron);
     if (nombre === "usuarios") cargarUsuarios(!cargadas.usuarios);
     if (nombre === "actividad") cargarActividad(!cargadas.actividad);
   }
 
   function cargarSeccionActual() {
     if (seccionActual === "resumen") return cargarResumen();
+    if (seccionActual === "patron") return cargarPatron();
     if (seccionActual === "usuarios") return cargarUsuarios();
     return cargarActividad();
   }
@@ -1637,6 +2060,15 @@
     $("gestionActualizar").addEventListener("click", actualizar);
     $("gestionSalir").addEventListener("click", cerrarSesion);
     $("gestionVerActividad").addEventListener("click", () => mostrarSeccion("actividad"));
+    $("gestionPatronUsuario").addEventListener("change", evento => {
+      patronEstado.usuario = evento.target.value;
+      cargarPatron(false);
+    });
+    $("gestionPatronDias").addEventListener("change", evento => {
+      patronEstado.dias = Number(evento.target.value) || 30;
+      cargarPatron(false);
+    });
+    $("gestionPatronActualizar").addEventListener("click", () => cargarPatron());
     for (const pestana of document.querySelectorAll(".gestion-pestana")) {
       pestana.addEventListener("click", () => mostrarSeccion(pestana.dataset.seccion));
       pestana.addEventListener("keydown", evento => {

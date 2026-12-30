@@ -13,6 +13,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.OffsetDateTime
 import javax.crypto.Cipher
@@ -27,7 +28,8 @@ data class UsuarioCuenta(
     val bloqueado: Boolean = false,
     val bloqueadoEn: String = "",
     val motivoBloqueo: String = "",
-    val debeCambiarContrasena: Boolean = false
+    val debeCambiarContrasena: Boolean = false,
+    val apareceEnRanking: Boolean? = null
 )
 
 
@@ -56,6 +58,8 @@ object Cuenta {
     private const val CLAVE_ULTIMO_INTENTO = "ultimo_intento_sincronizacion"
     private const val CLAVE_ULTIMO_ERROR = "ultimo_error_sincronizacion"
     private const val CLAVE_DESCARTAR_LOCAL = "descartar_local_pendiente"
+    private const val CLAVE_ULTIMAS_DETECCIONES = "ultimas_detecciones"
+    private const val ESPERA_DETECCION_MS = 8 * 60_000L
     private const val CLAVE_ELECCION_PENDIENTE = "eleccion_fusion_pendiente_correo"
     private const val CLAVE_CORREO_DATOS_LOCALES = "correo_datos_locales"
     private const val ALIAS_CLAVE = "kebrao_cuenta_token"
@@ -65,10 +69,12 @@ object Cuenta {
     private const val AJUSTE_AUTOMATICO = "automatico"
     private const val AJUSTE_INTERVALO = "intervalo_min"
     private const val AJUSTE_DETALLE = "estadisticas_detalle"
+    private const val CLAVE_RANKING_VISIBLE = "ranking_visible"
     private val clavesAjustes = listOf(
         AJUSTE_SONIDO, AJUSTE_GANANCIA, AJUSTE_AUTOMATICO, AJUSTE_INTERVALO
     )
     private val bloqueoSincronizacion = Any()
+    private val bloqueoDetecciones = Any()
     private val bloqueoAjustes = Any()
     private val principal = Handler(Looper.getMainLooper())
     @Volatile
@@ -110,7 +116,8 @@ object Cuenta {
             preferencias.getString(CLAVE_NOMBRE, "") ?: "",
             preferencias.getString(CLAVE_ROL, "") ?: "",
             debeCambiarContrasena =
-                preferencias.getBoolean(CLAVE_DEBE_CAMBIAR, false)
+                preferencias.getBoolean(CLAVE_DEBE_CAMBIAR, false),
+            apareceEnRanking = aparecerEnRanking(contexto)
         )
     }
 
@@ -184,6 +191,11 @@ object Cuenta {
             objeto.optBoolean("debeCambiarContrasena", false)
         } else {
             preferencias.getBoolean(CLAVE_DEBE_CAMBIAR, false)
+        },
+        apareceEnRanking = if (objeto.has("apareceEnRanking")) {
+            objeto.optBoolean("apareceEnRanking", true)
+        } else {
+            null
         }
     )
 
@@ -191,12 +203,13 @@ object Cuenta {
         preferencias: SharedPreferences,
         usuario: UsuarioCuenta
     ) {
-        preferencias.edit()
+        val editor = preferencias.edit()
             .putString(CLAVE_CORREO, usuario.correo)
             .putString(CLAVE_NOMBRE, usuario.nombre)
             .putString(CLAVE_ROL, usuario.rol)
             .putBoolean(CLAVE_DEBE_CAMBIAR, usuario.debeCambiarContrasena)
-            .apply()
+        usuario.apareceEnRanking?.let { editor.putBoolean(CLAVE_RANKING_VISIBLE, it) }
+        editor.apply()
     }
 
     private fun comprobarNoBloqueado(contexto: Context, usuario: UsuarioCuenta) {
@@ -431,6 +444,130 @@ object Cuenta {
             }
             alTerminar?.invoke(exito)
             avisarPendientes(exito)
+        }.start()
+    }
+
+    fun enviarDeteccionEnSegundoPlano(contexto: Context, tema: TemaReconocido) {
+        val contextoAplicacion = contexto.applicationContext
+        val titulo = tema.titulo.trim()
+        val artista = tema.artista.trim()
+        if (titulo.isEmpty() || artista.isEmpty()) return
+        if (!haySesion(contextoAplicacion) ||
+            debeCambiarContrasena(contextoAplicacion)
+        ) {
+            return
+        }
+        val correo = preferencias(contextoAplicacion).getString(CLAVE_CORREO, "") ?: ""
+        val ahora = System.currentTimeMillis()
+        val huella = huellaDeteccion(correo, artista, titulo)
+        synchronized(bloqueoDetecciones) {
+            val ultimas = leerUltimasDetecciones(contextoAplicacion)
+            val ultima = ultimas[huella] ?: 0L
+            if (ahora - ultima < ESPERA_DETECCION_MS) return
+            ultimas.entries.removeAll { ahora - it.value >= ESPERA_DETECCION_MS }
+            ultimas[huella] = ahora
+            preferencias(contextoAplicacion).edit()
+                .putString(
+                    CLAVE_ULTIMAS_DETECCIONES,
+                    JSONObject(ultimas as Map<*, *>).toString()
+                )
+                .apply()
+        }
+        val momento = if (tema.momento > 0L) tema.momento else ahora
+        Thread {
+            try {
+                val correoActual =
+                    preferencias(contextoAplicacion).getString(CLAVE_CORREO, "") ?: ""
+                if (!haySesion(contextoAplicacion) ||
+                    debeCambiarContrasena(contextoAplicacion) ||
+                    (correo.isNotEmpty() &&
+                        !EleccionFusion.mismaCuenta(correo, correoActual))
+                ) {
+                    return@Thread
+                }
+                val cuerpo = JSONObject()
+                    .put("titulo", titulo.take(300))
+                    .put("artista", artista.take(300))
+                    .put("momento", Instant.ofEpochMilli(momento).toString())
+                if (tema.genero.isNotBlank()) {
+                    cuerpo.put("genero", tema.genero.trim().take(300))
+                }
+                if (tema.album.isNotBlank()) {
+                    cuerpo.put("album", tema.album.trim().take(300))
+                }
+                if (tema.sello.isNotBlank()) {
+                    cuerpo.put("sello", tema.sello.trim().take(300))
+                }
+                if (tema.lanzamiento.isNotBlank()) {
+                    cuerpo.put("lanzamiento", tema.lanzamiento.trim().take(300))
+                }
+                peticion(contextoAplicacion, "POST", "/detecciones", cuerpo, true)
+            } catch (excepcion: ExcepcionCuenta) {
+                if (excepcion.codigo == 401 ||
+                    EstadoCuenta.esBloqueada(excepcion.codigoApi)
+                ) {
+                    limpiarSesion(contextoAplicacion)
+                    if (EstadoCuenta.esBloqueada(excepcion.codigoApi)) {
+                        preferencias(contextoAplicacion).edit()
+                            .putBoolean(CLAVE_AVISO_BLOQUEO, true).apply()
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }.start()
+    }
+
+    private fun leerUltimasDetecciones(contexto: Context): MutableMap<String, Long> {
+        val texto = preferencias(contexto).getString(CLAVE_ULTIMAS_DETECCIONES, "") ?: ""
+        if (texto.isBlank()) return mutableMapOf()
+        return try {
+            val objeto = JSONObject(texto)
+            val mapa = mutableMapOf<String, Long>()
+            objeto.keys().forEach { clave -> mapa[clave] = objeto.optLong(clave) }
+            mapa
+        } catch (_: Exception) {
+            mutableMapOf()
+        }
+    }
+
+    private fun huellaDeteccion(correo: String, artista: String, titulo: String): String {
+        val texto = correo.trim().lowercase() + "\u0000" +
+            HistorialTemas.claveNormalizada(artista, titulo)
+        val resumen = MessageDigest.getInstance("SHA-256")
+            .digest(texto.toByteArray(Charsets.UTF_8))
+        return resumen.joinToString("") { "%02x".format(it) }
+    }
+
+    fun aparecerEnRanking(contexto: Context): Boolean =
+        preferencias(contexto).getBoolean(CLAVE_RANKING_VISIBLE, true)
+
+    fun guardarAparecerEnRanking(contexto: Context, aparecer: Boolean) {
+        val contextoAplicacion = contexto.applicationContext
+        preferencias(contextoAplicacion).edit()
+            .putBoolean(CLAVE_RANKING_VISIBLE, aparecer).apply()
+        if (!haySesion(contextoAplicacion) ||
+            debeCambiarContrasena(contextoAplicacion)
+        ) {
+            return
+        }
+        Thread {
+            try {
+                peticion(
+                    contextoAplicacion, "PATCH", "/ranking/visibilidad",
+                    JSONObject().put("visible", aparecer), true
+                )
+            } catch (excepcion: ExcepcionCuenta) {
+                if (excepcion.codigo == 401 ||
+                    EstadoCuenta.esBloqueada(excepcion.codigoApi)
+                ) {
+                    limpiarSesion(contextoAplicacion)
+                    if (EstadoCuenta.esBloqueada(excepcion.codigoApi)) {
+                        preferencias(contextoAplicacion).edit()
+                            .putBoolean(CLAVE_AVISO_BLOQUEO, true).apply()
+                    }
+                }
+            } catch (_: Exception) {
+            }
         }.start()
     }
 
@@ -1021,6 +1158,7 @@ object Cuenta {
             .putLong(CLAVE_CADUCA_EN, caducaEn)
             .putBoolean(CLAVE_INVITADO, false)
             .putString(CLAVE_ULTIMO_ERROR, "")
+        usuario.apareceEnRanking?.let { editor.putBoolean(CLAVE_RANKING_VISIBLE, it) }
         if (EleccionFusion.pendienteAlEntrar(correoDatosLocales, usuario.correo)) {
             editor.putString(CLAVE_ELECCION_PENDIENTE, usuario.correo)
             editor.putBoolean(CLAVE_DESCARTAR_LOCAL, false)

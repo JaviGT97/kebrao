@@ -211,14 +211,19 @@ const estilosCuenta = readFileSync(new URL("../assets/cuenta-web.css", import.me
 assert.ok(!estilosCuenta.includes(".admin-"), "cuenta-web.css sin estilos del panel retirado");
 assert.match(paginaGestion, /name="robots" content="noindex, nofollow"/);
 assert.ok(paginaGestion.includes('rel="manifest" href="gestion.webmanifest"'));
-assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261230-admin2/);
-assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261230-admin2/);
+assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261230-admin3/);
+assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261230-admin3/);
 assert.ok(paginaGestion.includes("Añadir a pantalla de inicio"));
 for (const id of ["gestionAcceso", "gestionFormulario", "gestionCorreo", "gestionContrasena",
   "gestionEntrar", "gestionPanel", "gestionTotal", "gestionAdministradores", "gestionBuscar",
   "gestionFiltro", "gestionActualizar", "gestionSalir", "gestionLista", "gestionMensaje",
   "gestionPerfilNombre", "gestionPerfilCorreo", "gestionPerfilAvatar",
-  "gestionSeccionResumen", "gestionSeccionUsuarios", "gestionSeccionActividad",
+  "gestionSeccionResumen", "gestionSeccionPatron", "gestionSeccionUsuarios", "gestionSeccionActividad",
+  "gestionPestanaPatron", "gestionPatronUsuario", "gestionPatronDias", "gestionPatronActualizar",
+  "gestionPatronResumen", "gestionPatronVacio", "gestionPatronContenido", "gestionPatronValoracion",
+  "gestionPatronComparacion", "gestionPatronAvisos", "gestionPatronCifras",
+  "gestionPatronCanciones", "gestionPatronArtistas", "gestionPatronCalor",
+  "gestionPatronFranjas", "gestionPatronJuntas", "gestionPatronNovedades",
   "gestionBloqueados", "gestionSesionesActivas", "gestionAltas7", "gestionAltas30",
   "gestionAccesos24", "gestionAccesos7", "gestionFallos24", "gestionEventos24",
   "gestionGrafica", "gestionGraficaTabla", "gestionEventosRecientes", "gestionVerActividad",
@@ -238,10 +243,10 @@ for (const id of ["gestionAcceso", "gestionFormulario", "gestionCorreo", "gestio
   "gestionConfirmarAceptar", "gestionConfirmarError"]) {
   assert.ok(paginaGestion.includes('id="' + id + '"'), "falta #" + id + " en gestión");
   assert.ok(guionGestion.includes('"' + id + '"') ||
-    ["gestionEntrar", "gestionCrearEnviar"].includes(id),
+    ["gestionEntrar", "gestionCrearEnviar", "gestionPestanaPatron"].includes(id),
     "falta el enlace de #" + id + " en gestión");
 }
-for (const seccion of ["resumen", "usuarios", "actividad"]) {
+for (const seccion of ["resumen", "patron", "usuarios", "actividad"]) {
   assert.ok(paginaGestion.includes('data-seccion="' + seccion + '"'),
     "falta la pestaña " + seccion);
 }
@@ -249,7 +254,7 @@ assert.ok(paginaGestion.includes("Crear usuario") &&
   paginaGestion.includes("Exportar CSV") &&
   paginaGestion.includes("Se muestra una sola vez"));
 for (const ruta of ['"/acceso"', '"/perfil"', '"/admin/resumen"', '"/admin/usuarios"',
-  '"/admin/usuarios/"', '"/admin/actividad"', '"/sesiones"', '"/salir"']) {
+  '"/admin/usuarios/"', '"/admin/actividad"', '"/admin/patron"', '"/sesiones"', '"/salir"']) {
   assert.ok(guionGestion.includes(ruta), "falta la ruta " + ruta + " en gestión");
 }
 assert.ok(guionGestion.includes('dispositivo: "Gestión web"'),
@@ -282,6 +287,93 @@ assert.equal(manifiestoGestion.icons[0].src, "assets/icon.svg");
 assert.ok(!new RegExp(["funk" + "tasty", "duck" + "dns"].join("|"), "i")
   .test(pagina + guion + paginaGestion + guionGestion + estilosGestion + estilosCuenta),
   "sin referencias prohibidas en la web");
+
+assert.equal(logicaGestion.parametrosPatron({ usuario: "yo", dias: 14 }), "?usuario=yo&dias=14");
+assert.equal(logicaGestion.parametrosPatron({ usuario: "inventado", dias: 15 }),
+  "?usuario=todos&dias=30");
+assert.equal(logicaGestion.parametrosPatron({ usuario: "a".repeat(32), dias: 90 }),
+  "?usuario=" + "a".repeat(32) + "&dias=90");
+const patronLimpio = logicaGestion.limpiarPatron({
+  periodo: { dias: 14 },
+  totales: { detecciones: 9, cancionesDistintas: 4, artistasDistintos: 3, usuarios: 2 },
+  topCanciones: [{ titulo: "<b>Tema</b>", artista: "Artista", veces: 5, usuarios: 2,
+    intervaloMedioMinutos: null, horasPunta: [{ hora: 18, veces: 3 }] }],
+  mapaCalor: [{ dia: "lunes", horas: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7] }],
+  comparacion: { actual7: { detecciones: 5 }, anterior7: { detecciones: 4 },
+    textoValoracion: "Valoración", concentracionActual: 60.5, concentracionAnterior: null,
+    variedad: { actual: 0.5, anterior: null } },
+  avisos: [{ nivel: "aviso", titulo: "Aviso", explicacion: "Explicación" },
+    { nivel: "raro", titulo: "Info", explicacion: "" }]
+});
+assert.equal(patronLimpio.periodo.dias, 14);
+assert.equal(patronLimpio.totales.detecciones, 9);
+assert.equal(patronLimpio.topCanciones[0].titulo, "<b>Tema</b>");
+assert.equal(patronLimpio.topCanciones[0].intervaloMedioMinutos, null);
+assert.equal(patronLimpio.mapaCalor.length, 7);
+assert.equal(patronLimpio.mapaCalor[0].horas.length, 24);
+assert.equal(patronLimpio.mapaCalor[0].horas[18], 7);
+assert.equal(patronLimpio.comparacion.concentracionAnterior, null);
+assert.equal(patronLimpio.avisos[1].nivel, "info");
+assert.equal(logicaGestion.intensidadCalor(5, 10), 0.5);
+assert.equal(logicaGestion.intensidadCalor(0, 10), 0);
+assert.match(logicaGestion.textoIntervalo(45), /cada 45 minutos/);
+assert.match(logicaGestion.textoIntervalo(125), /cada 2 horas y 5 min/);
+assert.equal(logicaGestion.textoIntervalo(null), "sin intervalo todavía");
+assert.equal(logicaGestion.textoHoraPatron(8), "08:00");
+assert.ok(paginaGestion.includes("Patrón de emisión") &&
+  paginaGestion.includes("Solo cuentan las identificaciones hechas con cuenta") &&
+  paginaGestion.includes("Los datos empiezan con la app nueva") &&
+  paginaGestion.includes("Mapa de calor"));
+assert.ok(estilosGestion.includes(".gestion-patron-calor") &&
+  estilosGestion.includes("repeat(4,minmax(0,1fr))"));
+
+assert.equal(logica.parametrosRanking("total"), "?periodo=total");
+assert.equal(logica.parametrosRanking("inventado"), "?periodo=7dias");
+const rankingLimpio = logica.limpiarRanking({
+  periodo: "total",
+  categorias: {
+    identificaciones: [{ nombre: "  Lucía  ", valor: 12, correo: "lucia@ejemplo.es" },
+      { nombre: "", valor: 3 }, { nombre: "Cero", valor: 0 }],
+    horasEscuchadas: [{ nombre: "Oyente KEBRAO", valor: 5400 }]
+  }
+});
+assert.equal(rankingLimpio.categorias.identificaciones.length, 2);
+assert.equal(rankingLimpio.categorias.identificaciones[0].nombre, "Lucía");
+assert.equal(rankingLimpio.categorias.identificaciones[0].correo, undefined);
+assert.equal(rankingLimpio.categorias.identificaciones[1].nombre, "Oyente KEBRAO");
+assert.equal(rankingLimpio.categorias.meGusta.length, 0);
+assert.equal(logica.formatoValorRanking("horasEscuchadas", 5400), "1 h 30 min");
+assert.equal(logica.formatoValorRanking("horasEscuchadas", 2700), "45 min");
+assert.equal(logica.formatoValorRanking("identificaciones", 1), "1 tema");
+assert.equal(logica.formatoValorRanking("cancionesDistintas", 64), "64 canciones");
+assert.equal(logica.formatoValorRanking("meGusta", 37), "37 favoritos");
+assert.ok(pagina.includes('id="vistaRanking"') && pagina.includes('id="rankingTitulo"'));
+for (const id of ["rankingPeriodoSemana",
+  "rankingPeriodoTotal", "rankingActualizar", "rankingMensaje", "rankingCategorias",
+  "rankingVisible", "heroCancion", "heroCaratula", "heroEtiqueta", "heroTitulo",
+  "heroArtista"]) {
+  assert.ok(pagina.includes('id="' + id + '"'), "falta #\" + id + \" en la página");
+  assert.ok(guion.includes('$("' + id + '")'), "falta el enlace de #\" + id + \"");
+}
+assert.ok(pagina.includes('data-navegacion="ranking"') &&
+  pagina.includes('data-vista="ranking"') &&
+  pagina.includes("La comunidad, en cifras") &&
+  pagina.includes("Aparecer en el ranking"));
+assert.ok(guion.includes('"/ranking"') && guion.includes('"/ranking/visibilidad"') &&
+  guion.includes("function pintarRanking") && guion.includes("function pintarHero"));
+assert.ok(!pagina.includes('id="share"'), "sin botón de compartir en la cabecera");
+assert.ok(!pagina.includes('class="logo"'), "sin logo gigante en el hero");
+assert.ok(pagina.includes("Todavía no sabemos qué suena") &&
+  guion.includes("ÚLTIMA CANCIÓN IDENTIFICADA"));
+assert.match(pagina, /Detecciones con cuenta/);
+assert.match(pagina, /se conservan 180 días, solo pueden verlas los administradores/);
+assert.match(pagina, /Como invitado no se envía ninguna detección/);
+assert.match(pagina, /Ranking público/);
+assert.match(pagina, /apagando «Aparecer en el ranking»/);
+assert.match(pagina, /Como invitado no apareces ni se suben tus datos/);
+assert.ok(estilosCuenta.includes(".ranking-podio") &&
+  estilosCuenta.includes(".hero-caratula") &&
+  estilosCuenta.includes(".ranking-interruptor"));
 
 const resumenCorrupto = logica.resumenEstadisticas({
   canciones: [], borradas: [],
@@ -316,8 +408,8 @@ const respuestaPrueba = logica.fusionarEstados(enviadoPrueba, cambiosPrueba);
 assert.equal(respuestaPrueba.canciones[0].favorito, true);
 assert.equal(respuestaPrueba.ajustes.ganancia_db.valor, "12");
 
-assert.match(pagina, /assets\/cuenta-web\.css\?v=20261230-204/);
-assert.match(pagina, /assets\/cuenta-web\.js\?v=20261230-204/);
+assert.match(pagina, /assets\/cuenta-web\.css\?v=20261230-patron1/);
+assert.match(pagina, /assets\/cuenta-web\.js\?v=20261230-patron1/);
 assert.ok(guion.includes("accediendo"));
 assert.ok(pagina.includes("Number.isInteger(oyentes)"));
 assert.ok(pagina.includes("enteroSaneado"));

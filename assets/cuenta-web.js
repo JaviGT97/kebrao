@@ -481,6 +481,62 @@
       return !datos.sesion && !datos.invitado && !datos.recuperacion && !datos.destino;
     }
 
+    function parametrosRanking(periodo) {
+      return "?periodo=" + (periodo === "total" ? "total" : "7dias");
+    }
+
+    function limpiarRanking(datosCrudos) {
+      const datos = datosCrudos && typeof datosCrudos === "object" ? datosCrudos : {};
+      const categoriasCrudas = datos.categorias && typeof datos.categorias === "object"
+        ? datos.categorias : {};
+      const categorias = {};
+      for (const clave of ["identificaciones", "horasEscuchadas", "meGusta",
+        "cancionesDistintas"]) {
+        categorias[clave] = (Array.isArray(categoriasCrudas[clave])
+          ? categoriasCrudas[clave] : [])
+          .map(entrada => entrada && typeof entrada === "object" ? {
+            nombre: String(entrada.nombre || "").trim() || "Oyente KEBRAO",
+            valor: numeroSeguro(entrada.valor)
+          } : null)
+          .filter(entrada => entrada && entrada.valor > 0)
+          .slice(0, 10)
+          .map((entrada, indice) => ({ posicion: indice + 1, ...entrada }));
+      }
+      return {
+        periodo: datos.periodo === "total" ? "total" : "7dias",
+        generadoEn: datos.generadoEn ?? null,
+        categorias
+      };
+    }
+
+    function formatoValorRanking(categoria, valor) {
+      const cantidad = numeroSeguro(valor);
+      let numero;
+      try {
+        numero = new Intl.NumberFormat("es-ES").format(cantidad);
+      } catch {
+        numero = String(cantidad);
+      }
+      if (categoria === "horasEscuchadas") {
+        if (cantidad < 60) return cantidad + " s";
+        const minutos = Math.round(cantidad / 60);
+        if (minutos < 60) return minutos + " min";
+        const horas = Math.floor(minutos / 60);
+        const resto = minutos % 60;
+        return horas + " h" + (resto ? " " + resto + " min" : "");
+      }
+      if (categoria === "identificaciones") {
+        return numero + (cantidad === 1 ? " tema" : " temas");
+      }
+      if (categoria === "cancionesDistintas") {
+        return numero + (cantidad === 1 ? " canción" : " canciones");
+      }
+      if (categoria === "meGusta") {
+        return numero + (cantidad === 1 ? " favorito" : " favoritos");
+      }
+      return numero;
+    }
+
     return {
       normalizarClave, claveCancion, limpiarCancion, limpiarEstado,
       fusionarEstados, resumenEstadisticas, portadaSegura, estadoVacio,
@@ -490,6 +546,7 @@
       errorContrasena, errorNombre, fortalezaContrasena, mensajeErrorAcceso,
       debeMostrarBienvenida, inicialPerfil, rachaEscucha, buscarCanciones,
       cancionesInicio, cancionDestacada, esCuentaBloqueada,
+      parametrosRanking, limpiarRanking, formatoValorRanking,
       requiereCambioContrasena, estadoCuenta,
       MENSAJE_CUENTA_BLOQUEADA, MENSAJE_CAMBIO_OBLIGATORIO
     };
@@ -520,12 +577,13 @@
   let cancionSeleccionadaClave = "";
   let ultimaVistaPrincipal = "inicio";
   let temporizadorAviso = 0;
-  const VISTAS_PRINCIPALES = ["inicio", "biblioteca", "buscar", "cuenta"];
+  const VISTAS_PRINCIPALES = ["inicio", "biblioteca", "buscar", "ranking", "cuenta"];
   const VISTAS = [...VISTAS_PRINCIPALES, "audio", "apagado", "estadisticas", "privacidad", "cancion"];
   const TITULOS_VISTA = {
     inicio: "Kebrao · Breakbeat 24/7",
     biblioteca: "Biblioteca · Kebrao",
     buscar: "Buscar · Kebrao",
+    ranking: "Ranking · Kebrao",
     cuenta: "Cuenta · Kebrao",
     audio: "Ecualizador y audio · Kebrao",
     apagado: "Apagado automático · Kebrao",
@@ -548,7 +606,7 @@
     sesion: haySesion(),
     invitado: esInvitado(),
     recuperacion: Boolean(logica.tokenRecuperacionDesdeUrl(location.href)),
-    destino: ["#privacidad", "#cuenta", "#biblioteca", "#estadisticas"].includes(location.hash)
+    destino: ["#privacidad", "#cuenta", "#biblioteca", "#estadisticas", "#ranking"].includes(location.hash)
   });
 
   function leerJson(almacen, clave, defecto) {
@@ -663,6 +721,7 @@
     }
     if (destino === "inicio" || destino === "cuenta") pintarPreferencias();
     if (destino === "inicio") dispatchEvent(new Event("resize"));
+    if (destino === "ranking") cargarRanking();
     if (opciones.desplazar !== false) {
       window.scrollTo({ top: 0, behavior: comportamientoDesplazamiento() });
     }
@@ -1520,13 +1579,161 @@
     if (aviso) aviso.classList.toggle("hidden", !obligatorio);
     if (!obligatorio) return;
     for (const identificador of ["cuentaSincronizar", "cuentaCambiarCuenta",
-      "perfilNombreGuardar", "cuentaPasarLocal", "cuentaSoloCuenta"]) {
+      "perfilNombreGuardar", "cuentaPasarLocal", "cuentaSoloCuenta", "rankingVisible"]) {
       const elemento = $(identificador);
       if (elemento) elemento.disabled = true;
     }
     $("perfilNombre").disabled = true;
     $("cuentaEleccion").classList.add("hidden");
     $("enlaceGestion").classList.add("hidden");
+  }
+
+  const CATEGORIAS_RANKING = [
+    ["identificaciones", "Cazadores de temas",
+      "Temas identificados con la app, con cuenta."],
+    ["horasEscuchadas", "Horas de radio",
+      "Tiempo de escucha sincronizado con la cuenta."],
+    ["meGusta", "Coleccionistas de favoritos",
+      "Temas guardados en Me gusta; en 7 días cuentan los actualizados esa semana."],
+    ["cancionesDistintas", "Oído variado",
+      "Canciones distintas identificadas, sin repetir."]
+  ];
+  let rankingPeriodo = "7dias";
+  let rankingCargadoEn = 0;
+  let secuenciaRanking = 0;
+
+  function mensajeRanking(texto, tipo = "") {
+    const elemento = $("rankingMensaje");
+    elemento.textContent = texto || "";
+    elemento.className = "cuenta-mensaje" + (tipo ? " " + tipo : "");
+  }
+
+  function pintarRanking(datos) {
+    const zona = $("rankingCategorias");
+    zona.replaceChildren();
+    for (const [clave, titulo, texto] of CATEGORIAS_RANKING) {
+      const entradas = datos.categorias[clave] || [];
+      const tarjeta = document.createElement("article");
+      tarjeta.className = "ranking-categoria";
+      tarjeta.append(textoElemento("h3", "ranking-categoria-titulo", titulo));
+      tarjeta.append(textoElemento("p", "ranking-categoria-texto", texto));
+      if (!entradas.length) {
+        tarjeta.append(textoElemento("div", "ranking-vacia",
+          datos.periodo === "total"
+            ? "Todavía no hay actividad suficiente en esta clasificación. En cuanto la comunidad empiece a sumar, aquí aparecerán los primeros nombres."
+            : "Nadie ha sumado en esta clasificación durante los últimos 7 días. Prueba con el total o vuelve cuando la comunidad esté más activa."));
+        zona.append(tarjeta);
+        continue;
+      }
+      const podio = document.createElement("div");
+      podio.className = "ranking-podio";
+      const ordenPodio = [entradas[1], entradas[0], entradas[2]].filter(Boolean);
+      for (const entrada of ordenPodio) {
+        const puesto = document.createElement("div");
+        puesto.className = "ranking-podio-puesto" +
+          (entrada.posicion === 1 ? " primero" : "");
+        puesto.append(textoElemento("span", "ranking-podio-medalla",
+          String(entrada.posicion)));
+        puesto.append(textoElemento("span", "ranking-podio-nombre", entrada.nombre));
+        puesto.append(textoElemento("span", "ranking-podio-valor",
+          logica.formatoValorRanking(clave, entrada.valor)));
+        podio.append(puesto);
+      }
+      tarjeta.append(podio);
+      if (entradas.length > 3) {
+        const lista = document.createElement("ol");
+        lista.className = "ranking-lista";
+        for (const entrada of entradas.slice(3)) {
+          const fila = document.createElement("li");
+          fila.className = "ranking-fila";
+          fila.append(textoElemento("span", "ranking-posicion", String(entrada.posicion)));
+          fila.append(textoElemento("span", "ranking-nombre", entrada.nombre));
+          fila.append(textoElemento("span", "ranking-valor",
+            logica.formatoValorRanking(clave, entrada.valor)));
+          lista.append(fila);
+        }
+        tarjeta.append(lista);
+      }
+      zona.append(tarjeta);
+    }
+  }
+
+  async function cargarRanking(forzar = false) {
+    if (!forzar && rankingCargadoEn && Date.now() - rankingCargadoEn < 60000) return;
+    const secuencia = ++secuenciaRanking;
+    mensajeRanking("Cargando el ranking…");
+    $("rankingCategorias").setAttribute("aria-busy", "true");
+    try {
+      const datos = logica.limpiarRanking(
+        await peticion("/ranking" + logica.parametrosRanking(rankingPeriodo)));
+      if (secuencia !== secuenciaRanking) return;
+      rankingPeriodo = datos.periodo;
+      pintarPeriodoRanking();
+      pintarRanking(datos);
+      rankingCargadoEn = Date.now();
+      mensajeRanking(datos.periodo === "total"
+        ? "Clasificaciones de todo el tiempo registrado. Las identificaciones cuentan los últimos 180 días, que es lo que se conserva."
+        : "Clasificaciones de los últimos 7 días.");
+    } catch (fallo) {
+      if (secuencia !== secuenciaRanking) return;
+      mensajeRanking("No se ha podido cargar el ranking ahora mismo. " +
+        "La radio sigue sonando; inténtalo de nuevo en un momento.", "error");
+    } finally {
+      $("rankingCategorias").removeAttribute("aria-busy");
+    }
+  }
+
+  function pintarPeriodoRanking() {
+    const esSemana = rankingPeriodo !== "total";
+    $("rankingPeriodoSemana").classList.toggle("activa", esSemana);
+    $("rankingPeriodoSemana").setAttribute("aria-pressed", String(esSemana));
+    $("rankingPeriodoTotal").classList.toggle("activa", !esSemana);
+    $("rankingPeriodoTotal").setAttribute("aria-pressed", String(!esSemana));
+  }
+
+  function cambiarPeriodoRanking(periodo) {
+    if (rankingPeriodo === periodo && rankingCargadoEn) return;
+    rankingPeriodo = periodo;
+    rankingCargadoEn = 0;
+    pintarPeriodoRanking();
+    cargarRanking(true);
+  }
+
+  async function cambiarVisibilidadRanking() {
+    const interruptor = $("rankingVisible");
+    if (!haySesion()) return;
+    if (debeCambiarContrasena()) {
+      interruptor.checked = perfil.apareceEnRanking !== false;
+      mostrarCambioObligatorio();
+      mensaje(logica.MENSAJE_CAMBIO_OBLIGATORIO, "error", "cuenta");
+      return;
+    }
+    const visible = interruptor.checked;
+    interruptor.disabled = true;
+    mensaje(visible ? "Volviendo al ranking…" : "Saliendo del ranking…", "", "cuenta");
+    try {
+      const datos = await peticion("/ranking/visibilidad", {
+        metodo: "PATCH", autenticada: true, cuerpo: { visible }
+      });
+      if (datos.usuario) {
+        perfil = datos.usuario;
+        guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
+      } else if (perfil) {
+        perfil.apareceEnRanking = visible;
+        guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
+      }
+      rankingCargadoEn = 0;
+      pintarCuenta();
+      mensaje(visible
+        ? "Ya apareces en el ranking con tu nombre visible."
+        : "Ya no apareces en el ranking. Tu cuenta y tus datos siguen igual.",
+        "bien", "cuenta");
+    } catch (fallo) {
+      interruptor.checked = perfil?.apareceEnRanking !== false;
+      if (!manejarFalloCuenta(fallo)) mensaje(fallo.message, "error", "cuenta");
+    } finally {
+      interruptor.disabled = debeCambiarContrasena();
+    }
   }
 
   function pintarCuenta() {
@@ -1575,8 +1782,12 @@
       if (document.activeElement !== $("perfilNombre")) {
         $("perfilNombre").value = perfil.nombre || "";
       }
+      $("rankingVisible").checked = perfil.apareceEnRanking !== false;
     }
-    if (!debeCambiarContrasena()) $("perfilNombre").disabled = false;
+    if (!debeCambiarContrasena()) {
+      $("perfilNombre").disabled = false;
+      $("rankingVisible").disabled = false;
+    }
     aplicarRestriccionesCambioObligatorio();
   }
 
@@ -1776,7 +1987,49 @@
     return fila;
   }
 
+  function pintarHero() {
+    const cancion = logica.cancionDestacada(estado.canciones);
+    const zona = $("heroCaratula");
+    zona.replaceChildren();
+    if (!cancion) {
+      const vacia = document.createElement("span");
+      vacia.className = "hero-caratula-vacia";
+      vacia.append(textoElemento("strong", "", "K"));
+      vacia.append(textoElemento("small", "", "BREAKBEAT 24/7"));
+      zona.append(vacia);
+      $("heroEtiqueta").textContent = "EN DIRECTO · BREAKBEAT 24/7";
+      $("heroTitulo").textContent = "Todavía no sabemos qué suena";
+      $("heroArtista").textContent = haySesion()
+        ? "Dale al play y a disfrutar. Cuando identifiques un tema con la app, su carátula aparecerá aquí."
+        : "Dale al play y a disfrutar. Inicia sesión o identifica un tema con la app y su carátula aparecerá aquí.";
+      $("heroCancion").setAttribute("aria-label", "Ver qué está sonando");
+      return;
+    }
+    const portadaUrl = logica.portadaSegura(cancion.caratula);
+    if (portadaUrl) {
+      const imagen = document.createElement("img");
+      imagen.src = portadaUrl;
+      imagen.alt = "Carátula de " + cancion.titulo;
+      imagen.referrerPolicy = "no-referrer";
+      zona.append(imagen);
+    } else {
+      const vacia = document.createElement("span");
+      vacia.className = "hero-caratula-vacia";
+      vacia.append(textoElemento("strong", "",
+        logica.inicialPerfil(cancion.artista, cancion.titulo)));
+      vacia.append(textoElemento("small", "", "KEBRAO"));
+      zona.append(vacia);
+    }
+    $("heroEtiqueta").textContent = "ÚLTIMA CANCIÓN IDENTIFICADA";
+    $("heroTitulo").textContent = cancion.titulo;
+    $("heroArtista").textContent = cancion.artista +
+      (cancion.genero ? " · " + cancion.genero : "");
+    $("heroCancion").setAttribute("aria-label",
+      "Ver canción: " + cancion.titulo + ", de " + cancion.artista);
+  }
+
   function pintarInicio() {
+    pintarHero();
     const inicio = logica.cancionesInicio(estado.canciones, 4);
     const resumen = logica.resumenEstadisticas(estado);
     const racha = logica.rachaEscucha(estado);
@@ -2049,6 +2302,15 @@
 
   function enlazarEventos() {
     $("cuentaAcceso").addEventListener("click", () => irVista("cuenta"));
+    $("heroCancion").addEventListener("click", () => {
+      const cancion = logica.cancionDestacada(estado.canciones);
+      if (cancion) abrirCancion(cancion);
+      else irVista("cancion");
+    });
+    $("rankingPeriodoSemana").addEventListener("click", () => cambiarPeriodoRanking("7dias"));
+    $("rankingPeriodoTotal").addEventListener("click", () => cambiarPeriodoRanking("total"));
+    $("rankingActualizar").addEventListener("click", () => cargarRanking(true));
+    $("rankingVisible").addEventListener("change", cambiarVisibilidadRanking);
     addEventListener("hashchange", () => {
       if (bienvenidaVisible) mostrarVista(vistaDesdeHash(), { enfocar: false, desplazar: false });
       else mostrarVista(vistaDesdeHash(), { enfocar: true });

@@ -45,6 +45,12 @@
             android:screenOrientation="portrait" />
 
         <activity
+            android:name=".RankingActivity"
+            android:exported="false"
+            android:label="Ranking"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".CuentaActivity"
             android:exported="false"
             android:label="Cuenta"

@@ -58,16 +58,6 @@
                                 android:textSize="13sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
-
-                        <ImageButton
-                            android:id="@+id/shareButton"
-                            android:layout_width="48dp"
-                            android:layout_height="48dp"
-                            android:layout_alignParentEnd="true"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:contentDescription="Compartir aplicación"
-                            android:src="@drawable/ic_share"
-                            app:tint="@color/accent" />
                     </RelativeLayout>
 
                     <com.google.android.material.card.MaterialCardView
@@ -138,21 +128,33 @@
                                     android:textStyle="bold" />
                             </LinearLayout>
 
-                            <ImageView
+                            <com.google.android.material.card.MaterialCardView
                                 android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="14dp"
-                                android:adjustViewBounds="true"
-                                android:contentDescription="Kebrao - Breakbeat 24/7"
-                                android:src="@drawable/kebrao_logo" />
+                                android:layout_height="252dp"
+                                android:layout_marginTop="16dp"
+                                app:cardBackgroundColor="@color/surface"
+                                app:cardCornerRadius="20dp"
+                                app:cardElevation="0dp"
+                                app:strokeColor="@color/stroke"
+                                app:strokeWidth="1dp">
+
+                                <ImageView
+                                    android:id="@+id/caratulaInicio"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:contentDescription="Carátula de KEBRAO"
+                                    android:scaleType="centerCrop"
+                                    android:src="@drawable/kebrao_cover" />
+                            </com.google.android.material.card.MaterialCardView>
 
                             <TextView
+                                android:id="@+id/etiquetaHero"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="14dp"
+                                android:layout_marginTop="16dp"
                                 android:fontFamily="monospace"
                                 android:letterSpacing="0.15"
-                                android:text="EN REPRODUCCIÓN"
+                                android:text="EN DIRECTO"
                                 android:textColor="@color/muted"
                                 android:textSize="10sp" />
 
@@ -160,19 +162,32 @@
                                 android:id="@+id/nowPlaying"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:ellipsize="marquee"
-                                android:marqueeRepeatLimit="marquee_forever"
-                                android:singleLine="true"
+                                android:layout_marginTop="4dp"
                                 android:background="?attr/selectableItemBackground"
                                 android:clickable="true"
                                 android:contentDescription="Ver la canción"
+                                android:ellipsize="end"
                                 android:focusable="true"
-                                android:minHeight="48dp"
+                                android:lineSpacingMultiplier="1.1"
+                                android:maxLines="2"
+                                android:paddingTop="2dp"
+                                android:paddingBottom="2dp"
                                 android:text="Breakbeat 24/7"
                                 android:textColor="@color/text"
-                                android:textSize="18sp"
+                                android:textSize="21sp"
                                 android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/artistaInicio"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:lineSpacingMultiplier="1.15"
+                                android:maxLines="2"
+                                android:text="Identifica una canción y su carátula aparecerá aquí."
+                                android:textColor="@color/muted"
+                                android:textSize="15sp" />
 
                             <TextView
                                 android:id="@+id/pistaCancion"
@@ -187,8 +202,8 @@
                             <com.kebrao.radio.EqualizerView
                                 android:id="@+id/equalizer"
                                 android:layout_width="match_parent"
-                                android:layout_height="84dp"
-                                android:layout_marginTop="16dp" />
+                                android:layout_height="64dp"
+                                android:layout_marginTop="14dp" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/playButton"
@@ -308,7 +323,76 @@
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 
-                    <com.google.android.material.card.MaterialCardView
+                                        <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/tarjetaRankingInicio"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:clickable="true"
+                        android:contentDescription="Ver el ranking de la comunidad"
+                        android:focusable="true"
+                        app:cardBackgroundColor="@color/surface"
+                        app:cardCornerRadius="20dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/stroke"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:minHeight="72dp"
+                            android:orientation="horizontal"
+                            android:paddingStart="18dp"
+                            android:paddingTop="14dp"
+                            android:paddingEnd="12dp"
+                            android:paddingBottom="14dp">
+
+                            <ImageView
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_ranking"
+                                app:tint="@color/accent" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="14dp"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Ranking de la comunidad"
+                                    android:textColor="@color/text"
+                                    android:textSize="16sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:lineSpacingMultiplier="1.15"
+                                    android:text="Escucha, identificaciones y me gusta, en un solo vistazo."
+                                    android:textColor="@color/muted"
+                                    android:textSize="13sp" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_chevron"
+                                app:tint="@color/accent" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+<com.google.android.material.card.MaterialCardView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"

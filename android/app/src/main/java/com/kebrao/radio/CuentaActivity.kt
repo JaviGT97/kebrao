@@ -27,6 +27,7 @@ import com.google.common.util.concurrent.MoreExecutors
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import java.text.SimpleDateFormat
@@ -78,6 +79,7 @@ class CuentaActivity : AppCompatActivity() {
     private lateinit var campoContrasenaBorrar: TextInputEditText
     private lateinit var avisoCambioObligatorio: View
     private lateinit var textoPrivacidad: TextView
+    private lateinit var interruptorRanking: MaterialSwitch
     private lateinit var botonPrivacidad: MaterialButton
     private var operando = false
     private var creandoCuenta = false
@@ -149,6 +151,7 @@ class CuentaActivity : AppCompatActivity() {
         campoContrasenaBorrar = findViewById(R.id.campoContrasenaBorrar)
         avisoCambioObligatorio = findViewById(R.id.avisoCambioObligatorio)
         textoPrivacidad = findViewById(R.id.textoPrivacidad)
+        interruptorRanking = findViewById(R.id.interruptorRanking)
         botonPrivacidad = findViewById(R.id.botonPrivacidad)
         avatarPerfil = findViewById(R.id.avatarPerfil)
         nombrePerfil = findViewById(R.id.nombrePerfil)
@@ -225,6 +228,21 @@ class CuentaActivity : AppCompatActivity() {
             } else {
                 sincronizarAhora()
             }
+        }
+        interruptorRanking.setOnCheckedChangeListener { _, marcado ->
+            if (marcado != Cuenta.aparecerEnRanking(this)) {
+                Cuenta.guardarAparecerEnRanking(this, marcado)
+                mostrarMensaje(
+                    if (marcado) {
+                        "Aparecerás en el ranking con tu nombre visible."
+                    } else {
+                        "Ya no aparecerás en el ranking."
+                    }
+                )
+            }
+        }
+        findViewById<MaterialButton>(R.id.botonVerRanking).setOnClickListener {
+            startActivity(Intent(this, RankingActivity::class.java))
         }
         findViewById<MaterialButton>(R.id.botonMostrarCambiarContrasena).setOnClickListener {
             if (Cuenta.debeCambiarContrasena(this)) {
@@ -616,6 +634,7 @@ class CuentaActivity : AppCompatActivity() {
                 "Sincroniza tu biblioteca, tus estadísticas y tus ajustes, o entra como invitado."
         }
         if (modo == ModoCuenta.CON_SESION) {
+            interruptorRanking.isChecked = Cuenta.aparecerEnRanking(this)
             val usuario = Cuenta.usuarioActual(this)
             textoNombreCuenta.text = usuario?.nombre?.ifBlank { usuario.correo } ?: ""
             textoCorreoCuenta.text = usuario?.correo ?: ""
@@ -646,6 +665,7 @@ class CuentaActivity : AppCompatActivity() {
     private fun aplicarRestriccionesCambioObligatorio() {
         val obligatorio = Cuenta.debeCambiarContrasena(this)
         avisoCambioObligatorio.visibility = if (obligatorio) View.VISIBLE else View.GONE
+        interruptorRanking.isEnabled = !obligatorio
         if (!obligatorio) return
         seccionCambiarContrasena.visibility = View.VISIBLE
         seccionBorrarCuenta.visibility = View.GONE

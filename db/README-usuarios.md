@@ -19,10 +19,10 @@ devuelve 503, así que desplegar este código no rompe la radio.
 En producción la D1 `kebrao-usuarios` ya existe con un esquema anterior y no hay que
 tocarla a mano: la primera petición con base de datos (todas salvo `GET /api/salud` y
 `OPTIONS`) migra sola de forma idempotente. Crea si faltan las tablas
-`canciones_borradas`, `recuperaciones` y `actividad` con sus índices, y añade si faltan
-las columnas `actualizado_en` y `letra` en `canciones`; `bloqueado`, `bloqueado_en`,
-`motivo_bloqueo` y `debe_cambiar_contrasena` en `usuarios`; e `ip` y `ultimo_uso_en` en
-`sesiones`. El esquema versionado ya incluye todo para instalaciones nuevas. Las
+`canciones_borradas`, `recuperaciones`, `actividad` y `detecciones` con sus índices, y
+añade si faltan las columnas `actualizado_en` y `letra` en `canciones`; `bloqueado`,
+`bloqueado_en`, `motivo_bloqueo`, `debe_cambiar_contrasena` y `aparece_en_ranking` en
+`usuarios`; e `ip` y `ultimo_uso_en` en `sesiones`. El esquema versionado ya incluye todo para instalaciones nuevas. Las
 canciones antiguas sin `actualizado_en` se sirven con `actualizadoEn` igual a su
 `momento` hasta que una sincronización las actualice.
 
@@ -46,7 +46,14 @@ UPDATE usuarios SET rol = 'administrador' WHERE correo = 'correo-de-javier';
 - `POST /api/salir` y `POST /api/salir-todas`
 - `POST /api/cambiar-contrasena` con `actual` y `nueva`
 - `DELETE /api/cuenta` con `contrasena` (borra también sesiones, recuperaciones, canciones,
-  tumbas, estadísticas y ajustes)
+  tumbas, estadísticas, ajustes y detecciones)
+- `POST /api/detecciones` con sesión y `titulo`, `artista` y, opcionales, `genero`,
+  `album`, `sello`, `lanzamiento` y `momento` ISO: guarda una identificación para el
+  patrón de emisión (ver la sección de abajo)
+- `GET /api/ranking?periodo=7dias|total` público, sin sesión: clasificaciones agregadas
+  de la comunidad, solo con nombre visible (ver la sección de abajo)
+- `PATCH /api/ranking/visibilidad` con sesión y `visible` verdadero o falso: entra o
+  sale del ranking público; devuelve el `usuario` actualizado
 - `POST /api/recuperacion` con `correo` (sin sesión; respuesta genérica idéntica exista o no
   la cuenta, con `envioActivado` según la configuración de correo)
 - `POST /api/recuperacion/confirmar` con `token` y `contrasenaNueva` (sin sesión)
@@ -73,6 +80,9 @@ UPDATE usuarios SET rol = 'administrador' WHERE correo = 'correo-de-javier';
 - `DELETE /api/admin/usuarios/:id` solo administrador, borra al usuario y todos sus datos
 - `DELETE /api/admin/usuarios/:id/sesiones` solo administrador, revoca todas sus sesiones
 - `DELETE /api/admin/usuarios/:id/sesiones/:sesion` solo administrador, revoca una sesión
+- `GET /api/admin/patron` solo administrador, con `usuario`
+  (`todos`, `yo` o un identificador) y `dias` (7, 14, 30 o 90; 30 por defecto):
+  patrón de emisión calculado en el servidor en hora de Europa/Madrid (ver abajo)
 - `GET /api/admin/actividad` solo administrador, con `tipo`, `usuario` (identificador o
   correo), `busqueda`, `desde`, `hasta`, `pagina` y `porPagina`: devuelve `eventos` con
   `detalle` ya como objeto, `total`, `pagina`, `porPagina`, `paginas` y `tipos`
@@ -81,8 +91,8 @@ UPDATE usuarios SET rol = 'administrador' WHERE correo = 'correo-de-javier';
 
 Las rutas con sesión piden la cabecera `Authorization: Bearer <token>`. El token solo se
 devuelve al registrarse o iniciar sesión y en la base de datos se guarda su huella. El
-perfil público incluye `bloqueado`, `bloqueadoEn`, `motivoBloqueo` y
-`debeCambiarContrasena`, nunca huellas ni tokens. Todas las rutas admin vuelven a exigir
+perfil público incluye `bloqueado`, `bloqueadoEn`, `motivoBloqueo`,
+`debeCambiarContrasena` y `apareceEnRanking`, nunca huellas ni tokens. Todas las rutas admin vuelven a exigir
 el rol `administrador` en cada petición, leído de la base de datos en ese momento.
 
 Entrar como invitado no necesita API: la radio y la identificación siguen funcionando sin
@@ -94,11 +104,12 @@ cuenta, con la biblioteca local en cada dispositivo, como hasta ahora.
 La gestión vive en `gestion.html`, separada de la web pública y de la app. Pide iniciar
 sesión de nuevo, guarda el token solo en `sessionStorage` con claves propias y la API
 exige rol `administrador` en cada petición, así que separar la página no es la seguridad.
-Un administrador puede ver el resumen y la actividad, buscar y filtrar usuarios, crear
+Un administrador puede ver el resumen, el patrón de emisión y la actividad, buscar y
+filtrar usuarios, crear
 cuentas con contraseña temporal o enlace de recuperación, editar nombre y rol, bloquear
 y desbloquear con motivo, restablecer contraseñas, revocar sesiones y borrar usuarios
 con todos sus datos sincronizados (sesiones, recuperaciones, canciones, tumbas,
-estadísticas y ajustes). Su propia cuenta está protegida en el panel: no puede cambiarse
+estadísticas, ajustes y detecciones). Su propia cuenta está protegida en el panel: no puede cambiarse
 el rol, bloquearse, restablecerse, revocarse las sesiones ni borrarse; la API responde
 403. Para borrar su propia cuenta sigue existiendo `DELETE /api/cuenta` con su
 contraseña. Borrar o degradar a otro administrador sí está permitido, así que conviene
@@ -113,6 +124,83 @@ salir, salir de todas y borrar su cuenta, pero el resto de rutas responde 403 co
 `codigo: "cambio_contrasena_requerido"` hasta que la cambie. Cambiarla con sesión o
 confirmar un enlace de recuperación limpia esa marca. Restablecer revoca las sesiones y
 los enlaces anteriores.
+
+## Patrón de emisión y ranking de la comunidad
+
+La app, cuando identifica un tema con sesión iniciada, puede enviarlo a
+`POST /api/detecciones` con `titulo`, `artista` y, si los tiene, `genero`, `album`,
+`sello`, `lanzamiento` y `momento` en ISO (sin `momento` se usa la hora del servidor).
+Como invitado no se envía nada: sin sesión la ruta responde 401, y una cuenta bloqueada
+o con cambio de contraseña pendiente recibe el mismo 403 que en sincronización. Título y
+artista son obligatorios y todos los textos admiten hasta 300 caracteres; el `momento`
+no puede estar más de 15 minutos en el futuro ni más de 7 días atrás. Si la misma cuenta
+ya detectó el mismo tema (artista y título normalizados, sin acentos ni mayúsculas)
+dentro de una ventana de 8 minutos, responde 200 con
+`{"guardada": false, "duplicada": true}` y no inserta nada; si es nueva, 201 con
+`{"guardada": true}`. Cada fila guarda identificador, usuario, correo, título, artista,
+clave normalizada, género, álbum, sello, lanzamiento, `detectado_en` y `creado_en`, con
+índices por fecha, por usuario y fecha y por clave y fecha. La retención es de 180 días:
+cada escritura poda las detecciones más antiguas. Borrar la cuenta, por el propio usuario
+o desde el panel, borra también sus detecciones. No se registra actividad por cada
+detección, para no inundar el registro.
+
+`GET /api/admin/patron` es solo para administradores (401 sin sesión, 403 sin rol) y
+acepta `usuario=todos|yo|<identificador>` y `dias=7|14|30|90` (30 por defecto; valores
+fuera de eso, 400, y usuario inexistente, 404). Todo se calcula en el servidor con la
+zona Europe/Madrid y se devuelve en una sola respuesta: `generadoEn`, `periodo`
+(`dias`, `desde`, `hasta`), `filtro`, `usuariosDisponibles` (identificador, correo,
+nombre, detecciones en el periodo y `esYo`, para el selector del panel), `totales`
+(detecciones, canciones y artistas distintos, usuarios, primera y última), `topCanciones`
+(10, con veces, cuentas, última vez, intervalo medio en minutos entre detecciones del
+mismo tema o `null` si solo hay una, y sus tres horas punta), `topArtistas` (10, con
+veces, temas distintos, cuentas y última vez), `mapaCalor` de 7 días (lunes a domingo)
+por 24 horas, `franjasFuertes` (las 5 casillas día-hora con más detecciones y su
+porcentaje), `juntas` (parejas de temas detectados seguidos, a 15 minutos o menos, al
+menos dos veces, hasta 8), `comparacion` y `avisos`.
+
+La comparación es siempre de los últimos 7 días frente a los 7 anteriores, con el mismo
+filtro de usuario, sea cual sea el periodo elegido: `actual7` y `anterior7` con sus
+conteos, `textoValoracion` generado por reglas en lenguaje llano, `temasNuevos` y
+`temasDesaparecidos` (hasta 5; vacíos si alguna semana no tiene datos, para no inventar
+novedades), `concentracionActual` y `concentracionAnterior` (porcentaje de detecciones
+que suman los cinco temas más detectados, o `null` sin datos) y `variedad` (temas
+distintos por detección en cada semana, o `null`). Cada detección cuenta una vez: si
+varias cuentas identifican el mismo tema a la vez, son varias detecciones, y el panel lo
+dice tal cual en vez de fingir emisiones exactas.
+
+Los `avisos` usan umbrales prudentes y nunca se inventan con pocos datos: tema disparado
+(5 o más detecciones esta semana, al menos el doble que la anterior y 4 o más de
+diferencia), caída de detecciones (semana anterior con 20 o más y caída del 40 % o más),
+caída de variedad (ambas semanas con 20 o más y la proporción de temas distintos baja
+0,15 o más) y franja fuerte que se mueve (ambas semanas con 20 o más, hora punta con el
+20 % o más de las detecciones en cada semana y desplazamiento de 3 horas o más). Si el
+periodo tiene menos de 10 detecciones o alguna de las dos semanas está vacía, el aviso es
+de datos insuficientes; si una semana tiene menos de 10, la comparación se marca como
+orientativa. En el panel, la sección «Patrón» muestra filtros por cuenta y periodo, la
+valoración destacada, los avisos, las tarjetas de totales, los tops con barras e
+intervalos, el mapa de calor día por hora con leyenda, las franjas fuertes, las parejas
+que suenan juntas y las novedades de la semana, con un estado vacío honesto mientras no
+haya detecciones.
+
+El ranking público, `GET /api/ranking?periodo=7dias|total` (7 días por defecto; otro
+valor, 400), no pide sesión y devuelve solo agregados seguros: top 10 por categoría con
+`posicion`, `nombre` (el nombre visible, o «Oyente KEBRAO» si la cuenta no tiene nombre)
+y `valor`. Nunca salen correos ni identificadores. Las categorías son `identificaciones`
+(detecciones en el periodo), `cancionesDistintas` (temas distintos detectados),
+`horasEscuchadas` (segundos de escucha sincronizados; en 7 días, los últimos 7 días de
+calendario en hora de Madrid hasta hoy) y `meGusta` (temas en Me gusta; en 7 días, los
+actualizados esa semana). En el total, identificaciones y canciones distintas cuentan lo
+conservado, es decir, los últimos 180 días. Quedan fuera las cuentas bloqueadas y las que
+hayan salido del ranking. Como antiabuso hay un límite de 120 consultas por minuto e IP
+(429 al superarlo) y la respuesta lleva `Cache-Control: public, max-age=30`, así que un
+cambio de visibilidad puede tardar hasta medio minuto en verse en una copia cacheada.
+
+Aparecer en el ranking es lo normal al crear la cuenta (columna `aparece_en_ranking` a 1
+por defecto, también en cuentas antiguas al migrar). Con sesión,
+`PATCH /api/ranking/visibilidad` con `{"visible": false}` sale de todas las categorías y
+con `true` vuelve; el perfil público lo refleja en `apareceEnRanking`, la web lo ofrece
+como interruptor en la cuenta y el cambio queda en la actividad como `cambio_ranking`.
+Como invitado no se aparece ni se sube ningún dato, aunque el ranking sí se puede ver.
 
 ## Bloqueos y actividad
 
@@ -215,8 +303,12 @@ contraseñas y tokens como huella, sin venta ni seguimiento publicitario, que no
 cifrado de extremo a extremo, borrado de cuenta desde la propia página y contacto de
 derechos en el correo público de Javier. Con el portal admin se guardan además la IP y
 el último uso de cada sesión y el registro de actividad con IP y dispositivo, con
-retención de 90 días; el texto de privacidad de la web y de la app debe reflejarlo. Si
-cambia lo que se guarda, hay que actualizar esa sección a la vez que el código.
+retención de 90 días; el texto de privacidad de la web y de la app debe reflejarlo. La
+web incluye además las detecciones con cuenta (canción, artista, hora y datos del tema,
+para el patrón de emisión, 180 días, solo administradores, invitado no envía) y el
+ranking público (solo nombre visible y cifras agregadas, cómo salir desde la cuenta,
+invitado no aparece). Si cambia lo que se guarda, hay que actualizar esa sección a la
+vez que el código.
 
 ## Sincronización
 
@@ -323,4 +415,13 @@ resucita ni con fecha igual, revival posterior, estadísticas por máximo sin do
 al resincronizar, ajustes por fecha, fusión de `estadisticas_detalle`, rechazos de
 validación sin tocar el estado, 401 sin sesión, el registro de sincronización una vez
 por hora, la migración automática desde el esquema de fase 1 y que borrar la cuenta
-borra también canciones, tumbas, estadísticas y ajustes.
+borra también canciones, tumbas, estadísticas y ajustes. De detecciones y patrón prueba
+el 401 de invitado, la deduplicación de 8 minutos con acentos y mayúsculas, la validación
+de textos y de momento, la poda de 180 días, el patrón con totales, tops, intervalos,
+mapa de calor en hora de Madrid, franjas, parejas, comparación de 7 días con valoración,
+temas nuevos y desaparecidos, concentración, variedad y avisos por umbral, el estado
+vacío honesto, los filtros por usuario y periodo, el 403 de quien no es administrador y
+que borrar la cuenta borra sus detecciones. Del ranking prueba el acceso público sin
+sesión, los periodos de 7 días y total en las cuatro categorías, el alias «Oyente
+KEBRAO» sin correo ni identificadores en la respuesta, la salida y vuelta al ranking con
+el interruptor de cuenta y que el invitado no aparece.

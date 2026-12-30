@@ -365,6 +365,11 @@ object Reconocedor {
             contexto,
             resultado.estado == EstadoReconocimiento.RECONOCIDO
         )
+        if (resultado.estado == EstadoReconocimiento.RECONOCIDO &&
+            resultado.tema != null
+        ) {
+            Cuenta.enviarDeteccionEnSegundoPlano(contexto, resultado.tema)
+        }
         return resultado
     }
 

@@ -21,9 +21,18 @@ const MAXIMO_CARACTERES_CUERPO = 16384;
 const DIAS_ACTIVIDAD = 90;
 const MINUTOS_SINCRONIZACION_ACTIVIDAD = 60;
 const DIAS_ENLACE_ADMIN = 7;
+const MINUTOS_DUPLICADA_DETECCION = 8;
+const DIAS_RETENCION_DETECCIONES = 180;
+const DIAS_MOMENTO_DETECCION = 7;
+const MINUTOS_FUTURO_DETECCION = 15;
+const MAXIMO_DETECCIONES_PATRON = 50000;
+const MAXIMO_RANKING_POR_CATEGORIA = 10;
+const MAXIMO_PETICIONES_RANKING_MINUTO = 120;
+const peticionesRanking = new Map();
 const TIPOS_ACTIVIDAD = [
   "registro", "acceso_correcto", "acceso_fallido", "acceso_bloqueado",
   "cierre_sesion", "cierre_todas_sesiones", "cambio_contrasena", "cambio_nombre",
+  "cambio_ranking",
   "sincronizacion", "recuperacion_solicitada", "recuperacion_completada",
   "cuenta_borrada", "admin_crear_usuario", "admin_bloquear", "admin_desbloquear",
   "admin_cambiar_rol", "admin_borrar_usuario", "admin_revocar_sesiones",
@@ -141,7 +150,9 @@ function perfilPublico(usuario) {
     bloqueadoEn: usuario.bloqueado_en || null,
     motivoBloqueo: usuario.motivo_bloqueo || "",
     debeCambiarContrasena: usuario.debe_cambiar_contrasena === 1 ||
-      usuario.debe_cambiar_contrasena === true
+      usuario.debe_cambiar_contrasena === true,
+    apareceEnRanking: !(usuario.aparece_en_ranking === 0 ||
+      usuario.aparece_en_ranking === false)
   };
 }
 
@@ -440,6 +451,27 @@ async function asegurarMigracion(base) {
   await base.prepare(
     "CREATE INDEX IF NOT EXISTS actividad_por_actor_creado ON actividad(actor, creado_en)"
   ).run();
+  await base.prepare(
+    "CREATE TABLE IF NOT EXISTS detecciones (" +
+    "identificador TEXT PRIMARY KEY, " +
+    "usuario TEXT NOT NULL REFERENCES usuarios(identificador) ON DELETE CASCADE, " +
+    "correo TEXT NOT NULL DEFAULT '', " +
+    "titulo TEXT NOT NULL, artista TEXT NOT NULL, clave TEXT NOT NULL, " +
+    "genero TEXT NOT NULL DEFAULT '', album TEXT NOT NULL DEFAULT '', " +
+    "sello TEXT NOT NULL DEFAULT '', lanzamiento TEXT NOT NULL DEFAULT '', " +
+    "detectado_en TEXT NOT NULL, creado_en TEXT NOT NULL)"
+  ).run();
+  await base.prepare(
+    "CREATE INDEX IF NOT EXISTS detecciones_por_detectado ON detecciones(detectado_en)"
+  ).run();
+  await base.prepare(
+    "CREATE INDEX IF NOT EXISTS detecciones_por_usuario_detectado " +
+    "ON detecciones(usuario, detectado_en)"
+  ).run();
+  await base.prepare(
+    "CREATE INDEX IF NOT EXISTS detecciones_por_clave_detectado " +
+    "ON detecciones(clave, detectado_en)"
+  ).run();
   const columnas = [
     "ALTER TABLE canciones ADD COLUMN actualizado_en INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE canciones ADD COLUMN letra TEXT NOT NULL DEFAULT ''",
@@ -447,6 +479,7 @@ async function asegurarMigracion(base) {
     "ALTER TABLE usuarios ADD COLUMN bloqueado_en TEXT",
     "ALTER TABLE usuarios ADD COLUMN motivo_bloqueo TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE usuarios ADD COLUMN debe_cambiar_contrasena INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE usuarios ADD COLUMN aparece_en_ranking INTEGER NOT NULL DEFAULT 1",
     "ALTER TABLE sesiones ADD COLUMN ip TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE sesiones ADD COLUMN ultimo_uso_en TEXT"
   ];
@@ -1149,7 +1182,7 @@ async function confirmarRecuperacion(contexto, base, datos) {
 }
 
 async function borrarDatosUsuario(base, identificador) {
-  for (const tabla of ["sesiones", "recuperaciones", "canciones", "canciones_borradas", "estadisticas", "ajustes"]) {
+  for (const tabla of ["detecciones", "sesiones", "recuperaciones", "canciones", "canciones_borradas", "estadisticas", "ajustes"]) {
     await base.prepare("DELETE FROM " + tabla + " WHERE usuario = ?").bind(identificador).run();
   }
   await base.prepare("DELETE FROM usuarios WHERE identificador = ?").bind(identificador).run();
@@ -1661,6 +1694,611 @@ async function actividadAdmin(contexto, base) {
   });
 }
 
+const FORMATO_MADRID = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Madrid", weekday: "short", hour: "2-digit", hourCycle: "h23",
+  year: "numeric", month: "2-digit", day: "2-digit"
+});
+const DIAS_SEMANA_MADRID = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
+const NOMBRES_DIA = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+
+function partesMadrid(fecha) {
+  const partes = {};
+  for (const parte of FORMATO_MADRID.formatToParts(fecha)) partes[parte.type] = parte.value;
+  return {
+    diaSemana: DIAS_SEMANA_MADRID[partes.weekday] ?? 0,
+    hora: Number(partes.hour) % 24,
+    fecha: partes.year + "-" + partes.month + "-" + partes.day
+  };
+}
+
+function validarDeteccion(datos, ahora) {
+  if (!esObjeto(datos)) throw errorValidacion("El cuerpo debe ser un objeto JSON.");
+  const { artista, titulo } = validarArtistaTitulo(datos, "deteccion");
+  let momento = ahora.getTime();
+  if (datos.momento !== undefined && datos.momento !== null && datos.momento !== "") {
+    momento = typeof datos.momento === "number" ? datos.momento : Date.parse(datos.momento);
+    if (!Number.isFinite(momento)) {
+      throw errorValidacion("deteccion.momento debe ser una fecha ISO válida.");
+    }
+  }
+  if (momento > ahora.getTime() + MINUTOS_FUTURO_DETECCION * 60 * 1000) {
+    throw errorValidacion("deteccion.momento no puede estar en el futuro.");
+  }
+  if (momento < ahora.getTime() - DIAS_MOMENTO_DETECCION * 24 * 60 * 60 * 1000) {
+    throw errorValidacion("deteccion.momento es demasiado antiguo: máximo 7 días atrás.");
+  }
+  return {
+    artista,
+    titulo,
+    genero: validarTexto(datos.genero, "deteccion.genero", 300, false),
+    album: validarTexto(datos.album, "deteccion.album", 300, false),
+    sello: validarTexto(datos.sello, "deteccion.sello", 300, false),
+    lanzamiento: validarTexto(datos.lanzamiento, "deteccion.lanzamiento", 300, false),
+    momento: Math.floor(momento)
+  };
+}
+
+async function guardarDeteccion(contexto, base, usuario) {
+  const datos = await leerJson(contexto.request);
+  if (!datos) return error(contexto.request, 400, "Datos no válidos.");
+  let deteccion;
+  try {
+    deteccion = validarDeteccion(datos, new Date());
+  } catch (fallo) {
+    if (fallo && fallo.estado) return error(contexto.request, fallo.estado, fallo.message);
+    throw fallo;
+  }
+  const ahora = new Date();
+  const limiteRetencion = new Date(
+    ahora.getTime() - DIAS_RETENCION_DETECCIONES * 24 * 60 * 60 * 1000).toISOString();
+  await base.prepare("DELETE FROM detecciones WHERE detectado_en < ?")
+    .bind(limiteRetencion).run();
+  const clave = claveCancion(deteccion.artista, deteccion.titulo);
+  const ventanaMs = MINUTOS_DUPLICADA_DETECCION * 60 * 1000;
+  const duplicada = await base.prepare(
+    "SELECT identificador FROM detecciones WHERE usuario = ? AND clave = ? " +
+    "AND detectado_en >= ? AND detectado_en <= ? LIMIT 1"
+  ).bind(
+    usuario.identificador, clave,
+    new Date(deteccion.momento - ventanaMs).toISOString(),
+    new Date(deteccion.momento + ventanaMs).toISOString()
+  ).first();
+  if (duplicada) {
+    return respuesta(contexto.request, 200, { guardada: false, duplicada: true });
+  }
+  await base.prepare(
+    "INSERT INTO detecciones (identificador, usuario, correo, titulo, artista, clave, " +
+    "genero, album, sello, lanzamiento, detectado_en, creado_en) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(
+    aleatorioHex(16), usuario.identificador, usuario.correo,
+    deteccion.titulo, deteccion.artista, clave,
+    deteccion.genero, deteccion.album, deteccion.sello, deteccion.lanzamiento,
+    new Date(deteccion.momento).toISOString(), ahora.toISOString()
+  ).run();
+  return respuesta(contexto.request, 201, { guardada: true });
+}
+
+function filasDeteccion(filas) {
+  return (filas || []).map(fila => ({
+    usuario: fila.usuario,
+    titulo: fila.titulo,
+    artista: fila.artista,
+    clave: fila.clave,
+    artistaClave: String(fila.clave || "").split("\n")[0],
+    momento: Date.parse(fila.detectado_en)
+  })).filter(fila => Number.isFinite(fila.momento))
+    .sort((a, b) => a.momento - b.momento);
+}
+
+function agruparCanciones(filas) {
+  const mapa = new Map();
+  for (const fila of filas) {
+    let cancion = mapa.get(fila.clave);
+    if (!cancion) {
+      cancion = {
+        clave: fila.clave, titulo: fila.titulo, artista: fila.artista,
+        veces: 0, usuarios: new Set(), momentos: [], horas: new Map()
+      };
+      mapa.set(fila.clave, cancion);
+    }
+    cancion.titulo = fila.titulo;
+    cancion.artista = fila.artista;
+    cancion.veces++;
+    cancion.usuarios.add(fila.usuario);
+    cancion.momentos.push(fila.momento);
+    const hora = partesMadrid(new Date(fila.momento)).hora;
+    cancion.horas.set(hora, (cancion.horas.get(hora) || 0) + 1);
+  }
+  return mapa;
+}
+
+function intervaloMedioMinutos(momentos) {
+  if (!momentos || momentos.length < 2) return null;
+  let suma = 0;
+  for (let indice = 1; indice < momentos.length; indice++) {
+    suma += momentos[indice] - momentos[indice - 1];
+  }
+  return Math.round(suma / (momentos.length - 1) / 60000);
+}
+
+function resumenDetecciones(filas) {
+  return {
+    detecciones: filas.length,
+    cancionesDistintas: new Set(filas.map(fila => fila.clave)).size,
+    artistasDistintos: new Set(filas.map(fila => fila.artistaClave)).size,
+    usuarios: new Set(filas.map(fila => fila.usuario)).size
+  };
+}
+
+function concentracionDetecciones(filas) {
+  if (!filas.length) return null;
+  const canciones = [...agruparCanciones(filas).values()]
+    .sort((a, b) => b.veces - a.veces).slice(0, 5);
+  const suma = canciones.reduce((total, cancion) => total + cancion.veces, 0);
+  return Math.round(suma / filas.length * 1000) / 10;
+}
+
+function variedadDetecciones(filas) {
+  if (!filas.length) return null;
+  const distintas = new Set(filas.map(fila => fila.clave)).size;
+  return Math.round(distintas / filas.length * 1000) / 1000;
+}
+
+function horaPunta(filas) {
+  if (!filas.length) return null;
+  const horas = new Map();
+  for (const fila of filas) {
+    const hora = partesMadrid(new Date(fila.momento)).hora;
+    horas.set(hora, (horas.get(hora) || 0) + 1);
+  }
+  const [hora, veces] = [...horas.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+  return { hora, veces, porcentaje: Math.round(veces / filas.length * 1000) / 10 };
+}
+
+function textoHora(hora) {
+  return String(hora).padStart(2, "0") + ":00";
+}
+
+function valoracionPatron(actual, anterior, concentracionActual, concentracionAnterior) {
+  if (!actual.length && !anterior.length) {
+    return "Todavía no hay detecciones para valorar la emisión. Cuando la app nueva " +
+      "identifique temas con cuenta durante al menos dos semanas, aquí aparecerá la comparación.";
+  }
+  if (!anterior.length) {
+    return "Es la primera semana con datos: " + actual.length +
+      (actual.length === 1 ? " detección" : " detecciones") +
+      ". Aún no hay semana anterior con la que comparar, así que cualquier conclusión sería precipitada.";
+  }
+  if (!actual.length) {
+    return "Esta semana no se ha registrado ninguna detección, frente a " + anterior.length +
+      " la anterior. Puede deberse a que nadie ha identificado temas con cuenta, " +
+      "no necesariamente a un cambio en la emisión.";
+  }
+  const frases = [];
+  if (Math.min(actual.length, anterior.length) < 10) {
+    frases.push("Hay pocas detecciones (" + actual.length + " frente a " + anterior.length +
+      " la semana anterior), así que esta comparación es solo orientativa.");
+  }
+  const cambio = Math.round((actual.length - anterior.length) / anterior.length * 100);
+  if (cambio >= 20) {
+    frases.push("Se han registrado " + actual.length + " detecciones, un " + cambio +
+      " % más que la semana anterior (" + anterior.length + ").");
+  } else if (cambio <= -20) {
+    frases.push("Se han registrado " + actual.length + " detecciones, un " +
+      Math.abs(cambio) + " % menos que la semana anterior (" + anterior.length + ").");
+  } else {
+    frases.push("El volumen de detecciones se mantiene parecido: " + actual.length +
+      " frente a " + anterior.length + " la semana anterior.");
+  }
+  const distintasActual = new Set(actual.map(fila => fila.clave)).size;
+  const distintasAnterior = new Set(anterior.map(fila => fila.clave)).size;
+  if (distintasActual > distintasAnterior) {
+    frases.push("Han sonado más temas distintos (" + distintasActual + " frente a " +
+      distintasAnterior + "), señal de una rotación más variada.");
+  } else if (distintasActual < distintasAnterior) {
+    frases.push("Han sonado menos temas distintos (" + distintasActual + " frente a " +
+      distintasAnterior + "), señal de una rotación más concentrada.");
+  } else {
+    frases.push("El número de temas distintos se mantiene en " + distintasActual + ".");
+  }
+  if (concentracionActual !== null && concentracionAnterior !== null &&
+      Math.abs(concentracionActual - concentracionAnterior) >= 10) {
+    frases.push(concentracionActual > concentracionAnterior
+      ? "Los cinco temas más detectados concentran el " + concentracionActual +
+        " % de las detecciones, más que el " + concentracionAnterior + " % anterior."
+      : "Los cinco temas más detectados concentran el " + concentracionActual +
+        " % de las detecciones, menos que el " + concentracionAnterior + " % anterior.");
+  }
+  return frases.join(" ");
+}
+
+function avisosPatron(periodo, actual, anterior) {
+  const avisos = [];
+  const cancionesActual = agruparCanciones(actual);
+  const cancionesAnterior = agruparCanciones(anterior);
+  for (const cancion of [...cancionesActual.values()].sort((a, b) => b.veces - a.veces)) {
+    const antes = cancionesAnterior.get(cancion.clave)?.veces || 0;
+    if (cancion.veces >= 5 && antes >= 1 && cancion.veces >= antes * 2 &&
+        cancion.veces - antes >= 4) {
+      avisos.push({
+        nivel: "aviso",
+        titulo: "Tema disparado: " + cancion.titulo,
+        explicacion: "«" + cancion.titulo + "» de " + cancion.artista + " se ha detectado " +
+          cancion.veces + " veces esta semana, frente a " + antes +
+          " la anterior. Conviene revisar si está sonando demasiado."
+      });
+      break;
+    }
+  }
+  if (anterior.length >= 20 && actual.length <= anterior.length * 0.6) {
+    avisos.push({
+      nivel: "aviso",
+      titulo: "Caída de detecciones",
+      explicacion: "Esta semana hay " + actual.length + " detecciones frente a " +
+        anterior.length + " la anterior, una caída de al menos el 40 %. " +
+        "Puede ser menos escucha con cuenta o un problema de identificación."
+    });
+  }
+  const variedadActual = variedadDetecciones(actual);
+  const variedadAnterior = variedadDetecciones(anterior);
+  if (actual.length >= 20 && anterior.length >= 20 &&
+      variedadActual !== null && variedadAnterior !== null &&
+      variedadAnterior - variedadActual >= 0.15) {
+    avisos.push({
+      nivel: "aviso",
+      titulo: "Menos variedad en la rotación",
+      explicacion: "La proporción de temas distintos por detección ha bajado de " +
+        Math.round(variedadAnterior * 100) + " % a " + Math.round(variedadActual * 100) +
+        " %. La emisión se está repitiendo más que la semana anterior."
+    });
+  }
+  const puntaActual = horaPunta(actual);
+  const puntaAnterior = horaPunta(anterior);
+  if (actual.length >= 20 && anterior.length >= 20 && puntaActual && puntaAnterior &&
+      puntaActual.porcentaje >= 20 && puntaAnterior.porcentaje >= 20 &&
+      Math.abs(puntaActual.hora - puntaAnterior.hora) >= 3) {
+    avisos.push({
+      nivel: "info",
+      titulo: "La franja fuerte se ha movido",
+      explicacion: "La hora con más detecciones ha pasado de las " +
+        textoHora(puntaAnterior.hora) + " a las " + textoHora(puntaActual.hora) +
+        " (hora de Madrid). Puede reflejar un cambio de horario de escucha o de programación."
+    });
+  }
+  if (periodo.length < 10 || !actual.length || !anterior.length) {
+    avisos.push({
+      nivel: "info",
+      titulo: "Datos insuficientes todavía",
+      explicacion: "Con las detecciones actuales no se pueden sacar conclusiones fiables " +
+        "sobre el patrón de emisión. Los datos empiezan con la app nueva y solo cuentan " +
+        "las identificaciones hechas con cuenta."
+    });
+  } else if (Math.min(actual.length, anterior.length) < 10) {
+    avisos.push({
+      nivel: "info",
+      titulo: "Comparación orientativa",
+      explicacion: "Una de las dos semanas tiene menos de 10 detecciones, así que los " +
+        "cambios pueden deberse al azar. Mejor esperar a tener más datos antes de tocar la rotación."
+    });
+  }
+  return avisos.slice(0, 6);
+}
+
+function calcularPatron(periodo, actual, anterior) {
+  const canciones = agruparCanciones(periodo);
+  const topCanciones = [...canciones.values()]
+    .sort((a, b) => b.veces - a.veces ||
+      b.momentos[b.momentos.length - 1] - a.momentos[a.momentos.length - 1])
+    .slice(0, 10)
+    .map(cancion => ({
+      titulo: cancion.titulo,
+      artista: cancion.artista,
+      veces: cancion.veces,
+      usuarios: cancion.usuarios.size,
+      ultima: new Date(cancion.momentos[cancion.momentos.length - 1]).toISOString(),
+      intervaloMedioMinutos: intervaloMedioMinutos(cancion.momentos),
+      horasPunta: [...cancion.horas.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 3)
+        .map(([hora, veces]) => ({ hora, veces }))
+    }));
+  const artistas = new Map();
+  for (const fila of periodo) {
+    let artista = artistas.get(fila.artistaClave);
+    if (!artista) {
+      artista = {
+        artista: fila.artista, veces: 0, canciones: new Set(),
+        usuarios: new Set(), ultima: fila.momento
+      };
+      artistas.set(fila.artistaClave, artista);
+    }
+    artista.artista = fila.artista;
+    artista.veces++;
+    artista.canciones.add(fila.clave);
+    artista.usuarios.add(fila.usuario);
+    artista.ultima = Math.max(artista.ultima, fila.momento);
+  }
+  const topArtistas = [...artistas.values()]
+    .sort((a, b) => b.veces - a.veces || b.ultima - a.ultima)
+    .slice(0, 10)
+    .map(artista => ({
+      artista: artista.artista,
+      veces: artista.veces,
+      canciones: artista.canciones.size,
+      usuarios: artista.usuarios.size,
+      ultima: new Date(artista.ultima).toISOString()
+    }));
+  const mapaCalor = NOMBRES_DIA.map(dia => ({ dia, horas: Array(24).fill(0) }));
+  for (const fila of periodo) {
+    const partes = partesMadrid(new Date(fila.momento));
+    mapaCalor[partes.diaSemana].horas[partes.hora]++;
+  }
+  const franjasFuertes = [];
+  mapaCalor.forEach((filaDia, diaSemana) => {
+    filaDia.horas.forEach((veces, hora) => {
+      if (veces > 0) {
+        franjasFuertes.push({
+          dia: filaDia.dia, diaSemana, hora, detecciones: veces,
+          porcentaje: periodo.length
+            ? Math.round(veces / periodo.length * 1000) / 10 : 0
+        });
+      }
+    });
+  });
+  franjasFuertes.sort((a, b) => b.detecciones - a.detecciones ||
+    a.diaSemana - b.diaSemana || a.hora - b.hora);
+  const pares = new Map();
+  for (let indice = 1; indice < periodo.length; indice++) {
+    const previa = periodo[indice - 1];
+    const siguiente = periodo[indice];
+    if (previa.clave === siguiente.clave) continue;
+    if (siguiente.momento - previa.momento > 15 * 60 * 1000) continue;
+    const clavePar = previa.clave + "\n" + siguiente.clave;
+    let par = pares.get(clavePar);
+    if (!par) {
+      par = {
+        primera: { titulo: previa.titulo, artista: previa.artista },
+        segunda: { titulo: siguiente.titulo, artista: siguiente.artista },
+        veces: 0, ultima: siguiente.momento
+      };
+      pares.set(clavePar, par);
+    }
+    par.primera = { titulo: previa.titulo, artista: previa.artista };
+    par.segunda = { titulo: siguiente.titulo, artista: siguiente.artista };
+    par.veces++;
+    par.ultima = Math.max(par.ultima, siguiente.momento);
+  }
+  const juntas = [...pares.values()]
+    .filter(par => par.veces >= 2)
+    .sort((a, b) => b.veces - a.veces || b.ultima - a.ultima)
+    .slice(0, 8)
+    .map(par => ({
+      primera: par.primera, segunda: par.segunda, veces: par.veces,
+      ultima: new Date(par.ultima).toISOString()
+    }));
+  const concentracionActual = concentracionDetecciones(actual);
+  const concentracionAnterior = concentracionDetecciones(anterior);
+  const cancionesActual = agruparCanciones(actual);
+  const cancionesAnterior = agruparCanciones(anterior);
+  const hayComparacion = actual.length > 0 && anterior.length > 0;
+  const temasNuevos = hayComparacion
+    ? [...cancionesActual.values()]
+      .filter(cancion => !cancionesAnterior.has(cancion.clave))
+      .sort((a, b) => b.veces - a.veces).slice(0, 5)
+      .map(cancion => ({ titulo: cancion.titulo, artista: cancion.artista, veces: cancion.veces }))
+    : [];
+  const temasDesaparecidos = hayComparacion
+    ? [...cancionesAnterior.values()]
+      .filter(cancion => !cancionesActual.has(cancion.clave))
+      .sort((a, b) => b.veces - a.veces).slice(0, 5)
+      .map(cancion => ({ titulo: cancion.titulo, artista: cancion.artista, veces: cancion.veces }))
+    : [];
+  return {
+    totales: {
+      ...resumenDetecciones(periodo),
+      primera: periodo.length ? new Date(periodo[0].momento).toISOString() : null,
+      ultima: periodo.length
+        ? new Date(periodo[periodo.length - 1].momento).toISOString() : null
+    },
+    topCanciones,
+    topArtistas,
+    mapaCalor,
+    franjasFuertes: franjasFuertes.slice(0, 5),
+    juntas,
+    comparacion: {
+      actual7: resumenDetecciones(actual),
+      anterior7: resumenDetecciones(anterior),
+      textoValoracion: valoracionPatron(
+        actual, anterior, concentracionActual, concentracionAnterior),
+      temasNuevos,
+      temasDesaparecidos,
+      concentracionActual,
+      concentracionAnterior,
+      variedad: {
+        actual: variedadDetecciones(actual),
+        anterior: variedadDetecciones(anterior)
+      }
+    },
+    avisos: avisosPatron(periodo, actual, anterior)
+  };
+}
+
+async function patronAdmin(contexto, base, administrador) {
+  const parametros = new URL(contexto.request.url).searchParams;
+  const usuarioParam = (parametros.get("usuario") || "todos").trim();
+  const diasParam = parametros.get("dias");
+  const dias = diasParam === null ? 30 : Number(diasParam);
+  if (![7, 14, 30, 90].includes(dias)) {
+    return error(contexto.request, 400, "El periodo debe ser de 7, 14, 30 o 90 días.");
+  }
+  let filtroIdentificador = null;
+  let filtroNombre = "";
+  let filtroCorreo = "";
+  if (usuarioParam === "yo") {
+    filtroIdentificador = administrador.identificador;
+    filtroNombre = administrador.nombre_visible || "";
+    filtroCorreo = administrador.correo;
+  } else if (usuarioParam !== "todos") {
+    if (!/^[a-f0-9]{32}$/i.test(usuarioParam)) {
+      return error(contexto.request, 400,
+        "El filtro de usuario debe ser «todos», «yo» o un identificador válido.");
+    }
+    const objetivo = await obtenerObjetivoAdmin(base, usuarioParam.toLowerCase());
+    if (!objetivo) return error(contexto.request, 404, "Usuario no encontrado.");
+    filtroIdentificador = objetivo.identificador;
+    filtroNombre = objetivo.nombre_visible || "";
+    filtroCorreo = objetivo.correo;
+  }
+  const ahora = new Date();
+  const diaMs = 24 * 60 * 60 * 1000;
+  const desdePeriodo = new Date(ahora.getTime() - dias * diaMs);
+  const desdeActual = new Date(ahora.getTime() - 7 * diaMs);
+  const desdeAnterior = new Date(ahora.getTime() - 14 * diaMs);
+  const desdeCarga = new Date(Math.min(desdePeriodo.getTime(), desdeAnterior.getTime()));
+  const hasta = new Date(ahora.getTime() + MINUTOS_FUTURO_DETECCION * 60 * 1000);
+  const condicionUsuario = filtroIdentificador ? " AND usuario = ?" : "";
+  const valores = filtroIdentificador
+    ? [desdeCarga.toISOString(), hasta.toISOString(), filtroIdentificador, MAXIMO_DETECCIONES_PATRON]
+    : [desdeCarga.toISOString(), hasta.toISOString(), MAXIMO_DETECCIONES_PATRON];
+  const filas = filasDeteccion((await base.prepare(
+    "SELECT usuario, titulo, artista, clave, detectado_en FROM detecciones " +
+    "WHERE detectado_en >= ? AND detectado_en <= ?" + condicionUsuario +
+    " ORDER BY detectado_en ASC LIMIT ?"
+  ).bind(...valores).all()).results);
+  const periodo = filas.filter(fila => fila.momento >= desdePeriodo.getTime());
+  const actual = filas.filter(fila => fila.momento >= desdeActual.getTime());
+  const anterior = filas.filter(fila =>
+    fila.momento >= desdeAnterior.getTime() && fila.momento < desdeActual.getTime());
+  const disponibles = (await base.prepare(
+    "SELECT u.identificador, u.correo, u.nombre_visible, COUNT(d.identificador) AS detecciones " +
+    "FROM usuarios u LEFT JOIN detecciones d ON d.usuario = u.identificador " +
+    "AND d.detectado_en >= ? AND d.detectado_en <= ? " +
+    "GROUP BY u.identificador ORDER BY detecciones DESC, u.correo ASC LIMIT 500"
+  ).bind(desdePeriodo.toISOString(), hasta.toISOString()).all()).results || [];
+  return respuesta(contexto.request, 200, {
+    generadoEn: ahora.toISOString(),
+    periodo: { dias, desde: desdePeriodo.toISOString(), hasta: ahora.toISOString() },
+    filtro: {
+      usuario: usuarioParam === "yo" ? "yo" : filtroIdentificador || "todos",
+      identificador: filtroIdentificador,
+      correo: filtroCorreo,
+      nombre: filtroNombre
+    },
+    usuariosDisponibles: disponibles.map(fila => ({
+      identificador: fila.identificador,
+      correo: fila.correo,
+      nombre: fila.nombre_visible || "",
+      detecciones: Number(fila.detecciones) || 0,
+      esYo: fila.identificador === administrador.identificador
+    })),
+    ...calcularPatron(periodo, actual, anterior)
+  });
+}
+
+function rankingPermitido(peticion) {
+  const ip = (peticion.headers.get("CF-Connecting-IP") || "sin-ip").trim().slice(0, 64);
+  const ahora = Date.now();
+  if (peticionesRanking.size > 1000) {
+    for (const [clave, registro] of peticionesRanking) {
+      if (ahora - registro.inicio >= 60000) peticionesRanking.delete(clave);
+    }
+  }
+  const registro = peticionesRanking.get(ip);
+  if (!registro || ahora - registro.inicio >= 60000) {
+    peticionesRanking.set(ip, { inicio: ahora, cantidad: 1 });
+    return true;
+  }
+  registro.cantidad++;
+  return registro.cantidad <= MAXIMO_PETICIONES_RANKING_MINUTO;
+}
+
+async function rankingPublico(contexto, base) {
+  const parametros = new URL(contexto.request.url).searchParams;
+  const periodo = parametros.get("periodo") || "7dias";
+  if (periodo !== "7dias" && periodo !== "total") {
+    return error(contexto.request, 400, "El periodo debe ser «7dias» o «total».");
+  }
+  if (!rankingPermitido(contexto.request)) {
+    return error(contexto.request, 429,
+      "Demasiadas consultas al ranking. Espera un minuto e inténtalo de nuevo.");
+  }
+  const ahora = new Date();
+  const esSemana = periodo === "7dias";
+  const limiteIso = new Date(ahora.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const hoyMadrid = partesMadrid(ahora).fecha;
+  const partesHoy = hoyMadrid.split("-").map(Number);
+  const diaLimite = new Date(Date.UTC(partesHoy[0], partesHoy[1] - 1, partesHoy[2] - 6))
+    .toISOString().slice(0, 10);
+  const visible = "u.aparece_en_ranking = 1 AND u.bloqueado = 0";
+  const orden = " ORDER BY valor DESC, u.nombre_visible ASC, u.identificador ASC LIMIT ?";
+  const consultas = {
+    identificaciones: {
+      sql: "SELECT u.nombre_visible AS nombre, COUNT(*) AS valor FROM detecciones d " +
+        "JOIN usuarios u ON u.identificador = d.usuario WHERE " + visible +
+        (esSemana ? " AND d.detectado_en >= ?" : "") + " GROUP BY d.usuario" + orden,
+      valores: esSemana ? [limiteIso, MAXIMO_RANKING_POR_CATEGORIA]
+        : [MAXIMO_RANKING_POR_CATEGORIA]
+    },
+    cancionesDistintas: {
+      sql: "SELECT u.nombre_visible AS nombre, COUNT(DISTINCT d.clave) AS valor " +
+        "FROM detecciones d JOIN usuarios u ON u.identificador = d.usuario WHERE " + visible +
+        (esSemana ? " AND d.detectado_en >= ?" : "") + " GROUP BY d.usuario" + orden,
+      valores: esSemana ? [limiteIso, MAXIMO_RANKING_POR_CATEGORIA]
+        : [MAXIMO_RANKING_POR_CATEGORIA]
+    },
+    horasEscuchadas: {
+      sql: "SELECT u.nombre_visible AS nombre, SUM(e.segundos_escucha) AS valor " +
+        "FROM estadisticas e JOIN usuarios u ON u.identificador = e.usuario WHERE " + visible +
+        " AND e.dia <= ?" + (esSemana ? " AND e.dia >= ?" : "") +
+        " GROUP BY e.usuario HAVING valor > 0" + orden,
+      valores: esSemana ? [hoyMadrid, diaLimite, MAXIMO_RANKING_POR_CATEGORIA]
+        : [hoyMadrid, MAXIMO_RANKING_POR_CATEGORIA]
+    },
+    meGusta: {
+      sql: "SELECT u.nombre_visible AS nombre, COUNT(*) AS valor FROM canciones c " +
+        "JOIN usuarios u ON u.identificador = c.usuario WHERE " + visible +
+        " AND c.me_gusta = 1" + (esSemana ? " AND c.actualizado_en >= ?" : "") +
+        " GROUP BY c.usuario" + orden,
+      valores: esSemana ? [ahora.getTime() - 7 * 24 * 60 * 60 * 1000,
+        MAXIMO_RANKING_POR_CATEGORIA] : [MAXIMO_RANKING_POR_CATEGORIA]
+    }
+  };
+  const categorias = {};
+  for (const [categoria, consulta] of Object.entries(consultas)) {
+    const filas = (await base.prepare(consulta.sql).bind(...consulta.valores).all()).results || [];
+    categorias[categoria] = filas
+      .filter(fila => Number(fila.valor) > 0)
+      .map((fila, indice) => ({
+        posicion: indice + 1,
+        nombre: String(fila.nombre || "").trim() || "Oyente KEBRAO",
+        valor: Number(fila.valor) || 0
+      }));
+  }
+  const cab = cabeceras(contexto.request);
+  cab["Cache-Control"] = "public, max-age=30";
+  return new Response(JSON.stringify({
+    periodo, generadoEn: ahora.toISOString(), categorias
+  }), { status: 200, headers: cab });
+}
+
+async function cambiarVisibilidadRanking(contexto, base, usuario) {
+  const datos = await leerJson(contexto.request);
+  if (!datos || typeof datos.visible !== "boolean") {
+    return error(contexto.request, 400,
+      "Indica si quieres aparecer en el ranking con «visible»: verdadero o falso.");
+  }
+  await base.prepare("UPDATE usuarios SET aparece_en_ranking = ? WHERE identificador = ?")
+    .bind(datos.visible ? 1 : 0, usuario.identificador).run();
+  usuario.aparece_en_ranking = datos.visible ? 1 : 0;
+  await registrarActividad(base, contexto.request, {
+    tipo: "cambio_ranking", resultado: "correcto",
+    actor: usuario.identificador, actorCorreo: usuario.correo,
+    objetivo: usuario.identificador, objetivoCorreo: usuario.correo,
+    dispositivo: usuario.sesion_dispositivo, detalle: { visible: datos.visible }
+  });
+  return respuesta(contexto.request, 200, { usuario: perfilPublico(usuario) });
+}
+
 export async function onRequest(contexto) {
   const peticion = contexto.request;
   const ruta = new URL(peticion.url).pathname.replace(/\/+$/, "") || "/api";
@@ -1678,6 +2316,9 @@ export async function onRequest(contexto) {
   if (!base) return error(peticion, 503, "Las cuentas aún no están activadas.");
   await asegurarMigracion(base);
 
+  if (ruta === "/api/ranking" && peticion.method === "GET") {
+    return rankingPublico(contexto, base);
+  }
   if (ruta === "/api/registro" && peticion.method === "POST") {
     const datos = await leerJson(peticion);
     return datos ? registrar(contexto, base, datos) : error(peticion, 400, "Datos no válidos.");
@@ -1730,6 +2371,18 @@ export async function onRequest(contexto) {
       if (fallo && fallo.estado) return error(peticion, fallo.estado, fallo.message);
       throw fallo;
     }
+  }
+  if (ruta === "/api/detecciones") {
+    if (peticion.method !== "POST") {
+      return error(peticion, 405, "Método no permitido para detecciones.");
+    }
+    return guardarDeteccion(contexto, base, usuario);
+  }
+  if (ruta === "/api/ranking/visibilidad") {
+    if (peticion.method !== "PATCH") {
+      return error(peticion, 405, "Método no permitido para la visibilidad en el ranking.");
+    }
+    return cambiarVisibilidadRanking(contexto, base, usuario);
   }
   if (ruta === "/api/perfil" && peticion.method === "GET") {
     return respuesta(peticion, 200, { usuario: perfilPublico(usuario) });
@@ -1837,6 +2490,9 @@ export async function onRequest(contexto) {
     if (ruta === "/api/admin/actividad" && peticion.method === "GET") {
       return actividadAdmin(contexto, base);
     }
+    if (ruta === "/api/admin/patron" && peticion.method === "GET") {
+      return patronAdmin(contexto, base, usuario);
+    }
     const coincidenciaSesiones = ruta.match(
       /^\/api\/admin\/usuarios\/([a-f0-9]{32})\/sesiones(?:\/([a-f0-9]{32}))?$/
     );
@@ -1865,5 +2521,6 @@ export const _pruebas = {
   huellaContrasena, huellaTexto, igualesSeguro, aleatorioHex,
   normalizarClave, fusionarDetalleEstadisticas, validarSincronizacion,
   configuracionCorreoRecuperacion, MINUTOS_RECUPERACION, TIPOS_ACTIVIDAD,
-  registrarActividad, generarContrasenaTemporal
+  registrarActividad, generarContrasenaTemporal,
+  validarDeteccion, calcularPatron, partesMadrid
 };

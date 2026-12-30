@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS usuarios (
   bloqueado INTEGER NOT NULL DEFAULT 0,
   bloqueado_en TEXT,
   motivo_bloqueo TEXT NOT NULL DEFAULT '',
-  debe_cambiar_contrasena INTEGER NOT NULL DEFAULT 0
+  debe_cambiar_contrasena INTEGER NOT NULL DEFAULT 0,
+  aparece_en_ranking INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS sesiones (
@@ -114,3 +115,22 @@ CREATE INDEX IF NOT EXISTS actividad_por_creado ON actividad(creado_en);
 CREATE INDEX IF NOT EXISTS actividad_por_tipo_creado ON actividad(tipo, creado_en);
 CREATE INDEX IF NOT EXISTS actividad_por_objetivo_creado ON actividad(objetivo, creado_en);
 CREATE INDEX IF NOT EXISTS actividad_por_actor_creado ON actividad(actor, creado_en);
+
+CREATE TABLE IF NOT EXISTS detecciones (
+  identificador TEXT PRIMARY KEY,
+  usuario TEXT NOT NULL REFERENCES usuarios(identificador) ON DELETE CASCADE,
+  correo TEXT NOT NULL DEFAULT '',
+  titulo TEXT NOT NULL,
+  artista TEXT NOT NULL,
+  clave TEXT NOT NULL,
+  genero TEXT NOT NULL DEFAULT '',
+  album TEXT NOT NULL DEFAULT '',
+  sello TEXT NOT NULL DEFAULT '',
+  lanzamiento TEXT NOT NULL DEFAULT '',
+  detectado_en TEXT NOT NULL,
+  creado_en TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS detecciones_por_detectado ON detecciones(detectado_en);
+CREATE INDEX IF NOT EXISTS detecciones_por_usuario_detectado ON detecciones(usuario, detectado_en);
+CREATE INDEX IF NOT EXISTS detecciones_por_clave_detectado ON detecciones(clave, detectado_en);
