@@ -217,7 +217,7 @@
         identificaciones: correctas,
         intentos,
         aciertos: correctas,
-        porcentaje: intentos > 0 ? Math.round(correctas * 100 / intentos) : null,
+        porcentaje: intentos > 0 ? Math.min(100, Math.round(correctas * 100 / intentos)) : null,
         diasConEscucha: estado.estadisticas.filter(dia => dia.segundosEscucha > 0).length,
         artistas: [...artistas].map(([artista, veces]) => ({ artista, veces }))
           .sort((a, b) => b.veces - a.veces || a.artista.localeCompare(b.artista, "es")).slice(0, 5),
@@ -253,6 +253,52 @@
       }
     }
 
+    function cambiosDuranteSincronizacion(enviadoCrudo, actualCrudo) {
+      const enviado = limpiarEstado(enviadoCrudo);
+      const actual = limpiarEstado(actualCrudo);
+      const cancionesEnviadas = new Map(enviado.canciones.map(cancion =>
+        [claveCancion(cancion), JSON.stringify(cancion)]));
+      const borradasEnviadas = new Map(enviado.borradas.map(borrada =>
+        [claveCancion(borrada), borrada.borradoEn]));
+      const estadisticasEnviadas = new Map(enviado.estadisticas.map(dia =>
+        [dia.dia, JSON.stringify(dia)]));
+      const ajustes = {};
+      for (const [clave, ajuste] of Object.entries(actual.ajustes)) {
+        const previo = enviado.ajustes[clave];
+        if (!previo || previo.valor !== ajuste.valor ||
+            previo.actualizadoEn !== ajuste.actualizadoEn) {
+          ajustes[clave] = ajuste;
+        }
+      }
+      return limpiarEstado({
+        canciones: actual.canciones.filter(cancion =>
+          cancionesEnviadas.get(claveCancion(cancion)) !== JSON.stringify(cancion)),
+        borradas: actual.borradas.filter(borrada =>
+          (borradasEnviadas.get(claveCancion(borrada)) ?? -1) < borrada.borradoEn),
+        estadisticas: actual.estadisticas.filter(dia =>
+          estadisticasEnviadas.get(dia.dia) !== JSON.stringify(dia)),
+        ajustes
+      });
+    }
+
+    function hayCambiosSincronizacion(cambios) {
+      return Boolean(cambios && (cambios.canciones.length || cambios.borradas.length ||
+        cambios.estadisticas.length || Object.keys(cambios.ajustes).length));
+    }
+
+    function fechaTexto(momento) {
+      if (momento === null || momento === undefined || momento === "" || momento === 0) return "";
+      const fecha = new Date(momento);
+      if (Number.isNaN(fecha.getTime())) return "";
+      try {
+        return new Intl.DateTimeFormat("es-ES", {
+          day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
+        }).format(fecha);
+      } catch {
+        return "";
+      }
+    }
+
     function textoEstadoEnvioRecuperacion(activado) {
       if (activado === true) {
         return "Si ese correo tiene una cuenta, te llegará un enlace que caduca en 30 minutos " +
@@ -263,6 +309,10 @@
           "El flujo está preparado y, en cuanto el correo se active, el enlace caducará en 30 minutos " +
           "y servirá una sola vez.";
       }
+      if (activado === "desconocido") {
+        return "No hemos podido comprobar si el envío por correo está activado. " +
+          "Inténtalo de nuevo en unos minutos.";
+      }
       return "Comprobando si el envío por correo está activado…";
     }
 
@@ -270,7 +320,8 @@
       normalizarClave, claveCancion, limpiarCancion, limpiarEstado,
       fusionarEstados, resumenEstadisticas, portadaSegura, estadoVacio,
       esAdministrador, puedeGestionarUsuario, tokenRecuperacionDesdeUrl,
-      textoEstadoEnvioRecuperacion
+      textoEstadoEnvioRecuperacion, cambiosDuranteSincronizacion,
+      hayCambiosSincronizacion, fechaTexto
     };
   })();
 
@@ -301,6 +352,7 @@
   let correoRecuperacionActivado = null;
   let usuariosAdminCargados = false;
   let cargandoUsuariosAdmin = false;
+  let accediendo = false;
 
   function leerJson(almacen, clave, defecto) {
     try {
@@ -494,22 +546,26 @@
     sincronizando = true;
     ocupados(true);
     if (avisar) mensaje("Sincronizando tu biblioteca…");
+    let necesitaResincronizar = false;
     try {
       prepararAjustesParaSincronizar();
+      const enviado = logica.limpiarEstado(estado);
       const datos = modo === "soloCuenta"
         ? await peticion("/sincronizacion", { autenticada: true })
         : await peticion("/sincronizacion", {
             metodo: "POST",
             autenticada: true,
             cuerpo: {
-              canciones: estado.canciones,
-              borradas: estado.borradas,
-              estadisticas: estado.estadisticas,
-              ajustes: estado.ajustes,
+              canciones: enviado.canciones,
+              borradas: enviado.borradas,
+              estadisticas: enviado.estadisticas,
+              ajustes: enviado.ajustes,
               sincronizadoEn: Date.now()
             }
           });
-      estado = logica.limpiarEstado(datos);
+      const cambios = logica.cambiosDuranteSincronizacion(enviado, estado);
+      necesitaResincronizar = logica.hayCambiosSincronizacion(cambios);
+      estado = logica.fusionarEstados(datos, cambios);
       guardarBiblioteca();
       marcarPropietario();
       aplicarAjustesRemotos();
@@ -529,6 +585,7 @@
     } finally {
       sincronizando = false;
       ocupados(false);
+      if (necesitaResincronizar) programarSincronizacion();
     }
   }
 
@@ -556,6 +613,16 @@
   }
 
   async function acceder(crear) {
+    if (accediendo) return;
+    accediendo = true;
+    try {
+      await accederInterno(crear);
+    } finally {
+      accediendo = false;
+    }
+  }
+
+  async function accederInterno(crear) {
     const correo = $("cuentaCorreo").value.trim();
     const contrasena = $("cuentaContrasena").value;
     const nombre = $("cuentaNombre").value.trim();
@@ -665,7 +732,7 @@
       const datos = await peticion("/salud");
       correoRecuperacionActivado = datos.correoRecuperacion === true;
     } catch {
-      correoRecuperacionActivado = false;
+      correoRecuperacionActivado = "desconocido";
     }
     pintarEstadoEnvioRecuperacion();
   }
@@ -868,12 +935,7 @@
     return elemento;
   }
 
-  function fechaTexto(momento) {
-    if (!momento) return "";
-    return new Intl.DateTimeFormat("es-ES", {
-      day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
-    }).format(new Date(momento));
-  }
+  const fechaTexto = logica.fechaTexto;
 
   function duracionTexto(segundos) {
     if (segundos < 60) return segundos + " s";
@@ -1098,8 +1160,6 @@
     $("cuentaAcceso").addEventListener("click", () => {
       $("cuenta").scrollIntoView({ behavior: "smooth", block: "start" });
     });
-    $("cuentaIniciar").addEventListener("click", () => acceder(false));
-    $("cuentaCrear").addEventListener("click", () => acceder(true));
     $("cuentaInvitadoBoton").addEventListener("click", entrarComoInvitado);
     $("cuentaInvitadoAcceder").addEventListener("click", () => {
       try { localStorage.removeItem(CLAVE_INVITADO); } catch {}
@@ -1108,7 +1168,7 @@
     });
     $("cuentaFormulario").addEventListener("submit", evento => {
       evento.preventDefault();
-      acceder(false);
+      acceder(evento.submitter?.id === "cuentaCrear");
     });
     $("cuentaPasarLocal").addEventListener("click", async () => {
       $("cuentaEleccion").classList.add("hidden");

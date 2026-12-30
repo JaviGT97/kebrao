@@ -133,12 +133,16 @@ class RadioService : MediaLibraryService() {
                     else -> bufferizandoDesde = 0L
                 }
             }
-            if (quiereSonar) handler.postDelayed(this, 10_000L)
+            if (quiereSonar && !pausedByFocus) {
+                handler.removeCallbacks(this)
+                handler.postDelayed(this, 10_000L)
+            }
         }
     }
 
     private fun arrancarVigilante() {
         handler.removeCallbacks(vigilante)
+        if (quiereSonar && !pausedByFocus) handler.postDelayed(vigilante, 10_000L)
     }
 
     private fun reconectar() {
@@ -216,6 +220,7 @@ class RadioService : MediaLibraryService() {
                 salirDelSilencioPorFoco()
                 if (pausedByFocus && quiereSonar) {
                     pausedByFocus = false
+                    arrancarVigilante()
                     player.prepare()
                     player.play()
                 }
@@ -313,6 +318,7 @@ class RadioService : MediaLibraryService() {
                             }
                             EstadoReconocimiento.NO_RECONOCIDO -> "no reconocido"
                             EstadoReconocimiento.ERROR -> "error"
+                            EstadoReconocimiento.LIMITE_TEMPORAL -> "limite temporal"
                         }
                     } catch (_: Exception) {
                     } finally {
@@ -438,6 +444,7 @@ class RadioService : MediaLibraryService() {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) {
                     quiereSonar = true
+                    pausedByFocus = false
                     publicarEstadoExterno()
                     if (bajandoVolumen && prefs.getLong(PREF_SLEEP_END, 0L) <= System.currentTimeMillis()) {
                         cancelarBajadaSuave(true)
@@ -476,7 +483,6 @@ class RadioService : MediaLibraryService() {
         val setFx = SessionCommand(CMD_SET_FX, Bundle.EMPTY)
         val sleep = SessionCommand(CMD_SLEEP, Bundle.EMPTY)
         val temaReconocido = SessionCommand(CMD_TEMA_RECONOCIDO, Bundle.EMPTY)
-        handler.postDelayed(vigilante, 10_000L)
         prefs.registerOnSharedPreferenceChangeListener(oyentePreferencias)
         session = MediaLibrarySession.Builder(this, player, object : MediaLibrarySession.Callback {
                 override fun onConnect(

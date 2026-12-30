@@ -349,12 +349,14 @@ object HistorialTemas {
     }
 }
 
-enum class EstadoReconocimiento { RECONOCIDO, NO_RECONOCIDO, ERROR }
+enum class EstadoReconocimiento { RECONOCIDO, NO_RECONOCIDO, ERROR, LIMITE_TEMPORAL }
 
 data class ResultadoReconocimiento(val estado: EstadoReconocimiento, val tema: TemaReconocido? = null)
 
 object Reconocedor {
     private const val MUESTRAS_MAXIMAS = 16000 * 12
+
+    private class LimiteTemporalReconocimiento : Exception()
 
     @Synchronized
     fun reconocer(contexto: Context): ResultadoReconocimiento {
@@ -367,7 +369,11 @@ object Reconocedor {
     }
 
     private fun reconocerInterno(contexto: Context): ResultadoReconocimiento {
-        val archivo = capturar(contexto) ?: return ResultadoReconocimiento(EstadoReconocimiento.ERROR)
+        val archivo = try {
+            capturar(contexto)
+        } catch (_: LimiteTemporalReconocimiento) {
+            return ResultadoReconocimiento(EstadoReconocimiento.LIMITE_TEMPORAL)
+        } ?: return ResultadoReconocimiento(EstadoReconocimiento.ERROR)
         try {
             val decodificadas = decodificar(archivo) ?: return ResultadoReconocimiento(EstadoReconocimiento.ERROR)
             val muestras = if (decodificadas.size > MUESTRAS_MAXIMAS) {
@@ -388,8 +394,9 @@ object Reconocedor {
         val conexion = URL(RadioService.STREAM_URL).openConnection() as HttpURLConnection
         conexion.connectTimeout = 10000
         conexion.readTimeout = 15000
-        conexion.setRequestProperty("User-Agent", "Kebrao/1.12")
+        conexion.setRequestProperty("User-Agent", "Kebrao/1.31")
         return try {
+            if (conexion.responseCode == 429) throw LimiteTemporalReconocimiento()
             conexion.inputStream.use { entrada ->
                 archivo.outputStream().use { salida ->
                     val limite = System.currentTimeMillis() + 12000
@@ -402,6 +409,8 @@ object Reconocedor {
                 }
             }
             if (archivo.length() > 20000) archivo else null
+        } catch (limite: LimiteTemporalReconocimiento) {
+            throw limite
         } catch (_: Exception) {
             null
         } finally {
@@ -508,6 +517,9 @@ object Reconocedor {
         conexion.setRequestProperty("Accept-Language", "es-ES")
         return try {
             conexion.outputStream.use { it.write(cuerpo.toString().toByteArray(Charsets.UTF_8)) }
+            if (conexion.responseCode == 429) {
+                return ResultadoReconocimiento(EstadoReconocimiento.LIMITE_TEMPORAL)
+            }
             if (conexion.responseCode !in 200..299) return ResultadoReconocimiento(EstadoReconocimiento.ERROR)
             val respuesta = JSONObject(conexion.inputStream.bufferedReader().readText())
             val pista = respuesta.optJSONObject("track")
@@ -785,10 +797,15 @@ object HuellaShazam {
 }
 
 object CargadorCaratulas {
+    private const val TOPE_DESCARGA_BYTES = 4 * 1024 * 1024
+    private const val TOPE_DISCO_BYTES = 20L * 1024L * 1024L
+    private const val ESPERA_TRAS_FALLO_MS = 120_000L
     private val memoria = object : LruCache<String, Bitmap>(4 * 1024) {
         override fun sizeOf(clave: String, mapa: Bitmap): Int = mapa.byteCount / 1024
     }
     private val principal = Handler(Looper.getMainLooper())
+    private val fallosRecientes = mutableMapOf<String, Long>()
+    private val enCurso = mutableSetOf<String>()
 
     fun mostrar(contexto: Context, vista: ImageView, url: String) {
         vista.tag = url
@@ -801,8 +818,25 @@ object CargadorCaratulas {
             return
         }
         vista.setImageResource(R.drawable.kebrao_cover)
+        synchronized(fallosRecientes) {
+            val ultimoFallo = fallosRecientes[url] ?: 0L
+            if (System.currentTimeMillis() - ultimoFallo < ESPERA_TRAS_FALLO_MS) return
+            if (!enCurso.add(url)) return
+        }
         Thread {
-            val mapa = descargar(contexto, url)
+            val mapa = try {
+                descargar(contexto, url)
+            } catch (_: Exception) {
+                null
+            }
+            synchronized(fallosRecientes) {
+                enCurso.remove(url)
+                if (mapa == null) {
+                    fallosRecientes[url] = System.currentTimeMillis()
+                } else {
+                    fallosRecientes.remove(url)
+                }
+            }
             if (mapa != null) {
                 memoria.put(url, mapa)
                 principal.post {
@@ -814,26 +848,66 @@ object CargadorCaratulas {
 
     fun descargar(contexto: Context, url: String): Bitmap? {
         val carpeta = File(contexto.cacheDir, "caratulas").apply { mkdirs() }
-        val archivo = File(carpeta, url.hashCode().toString() + ".img")
-        if (archivo.exists() && archivo.length() > 0) {
-            decodificarReducido(archivo.readBytes())?.let { return it }
+        val archivo = File(carpeta, nombreArchivo(url))
+        if (archivo.exists() && archivo.length() in 1..TOPE_DESCARGA_BYTES.toLong()) {
+            decodificarReducido(archivo.readBytes())?.let {
+                archivo.setLastModified(System.currentTimeMillis())
+                return it
+            }
+            archivo.delete()
         }
+        val conexion = URL(url).openConnection() as HttpURLConnection
+        conexion.connectTimeout = 8000
+        conexion.readTimeout = 10000
         return try {
-            val conexion = URL(url).openConnection() as HttpURLConnection
-            conexion.connectTimeout = 8000
-            conexion.readTimeout = 10000
-            val bytes = conexion.inputStream.use { it.readBytes() }
-            conexion.disconnect()
+            if (conexion.responseCode !in 200..299) return null
+            if (conexion.contentLengthLong > TOPE_DESCARGA_BYTES) return null
+            val bytes = conexion.inputStream.use { entrada ->
+                val salida = java.io.ByteArrayOutputStream()
+                val bufer = ByteArray(16384)
+                var total = 0
+                while (true) {
+                    val leidos = entrada.read(bufer)
+                    if (leidos < 0) break
+                    total += leidos
+                    if (total > TOPE_DESCARGA_BYTES) return null
+                    salida.write(bufer, 0, leidos)
+                }
+                salida.toByteArray()
+            }
+            val mapa = decodificarReducido(bytes) ?: return null
             archivo.writeBytes(bytes)
-            decodificarReducido(bytes)
+            podarCarpeta(carpeta, archivo)
+            mapa
         } catch (_: Exception) {
             null
+        } finally {
+            conexion.disconnect()
+        }
+    }
+
+    private fun nombreArchivo(url: String): String {
+        val huella = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(url.toByteArray(Charsets.UTF_8))
+        return huella.joinToString("") { "%02x".format(it) } + ".img"
+    }
+
+    private fun podarCarpeta(carpeta: File, conservar: File) {
+        val archivos = carpeta.listFiles()?.filter { it.isFile } ?: return
+        var total = archivos.sumOf { it.length() }
+        if (total <= TOPE_DISCO_BYTES) return
+        for (archivo in archivos.sortedBy { it.lastModified() }) {
+            if (total <= TOPE_DISCO_BYTES) break
+            if (archivo.absolutePath == conservar.absolutePath) continue
+            val tamano = archivo.length()
+            if (archivo.delete()) total -= tamano
         }
     }
 
     private fun decodificarReducido(bytes: ByteArray): Bitmap? {
         val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, limites)
+        if (limites.outWidth <= 0 || limites.outHeight <= 0) return null
         var reduccion = 1
         while (limites.outWidth / (reduccion * 2) >= 256 && limites.outHeight / (reduccion * 2) >= 256) {
             reduccion *= 2
@@ -847,4 +921,8 @@ object CargadorCaratulas {
 private val formatoMomento = SimpleDateFormat("dd/MM HH:mm", Locale("es", "ES"))
 
 fun formatearMomento(momento: Long): String =
-    synchronized(formatoMomento) { formatoMomento.format(Date(momento)) }
+    if (momento in 1L..253_402_300_799_999L) {
+        synchronized(formatoMomento) { formatoMomento.format(Date(momento)) }
+    } else {
+        ""
+    }

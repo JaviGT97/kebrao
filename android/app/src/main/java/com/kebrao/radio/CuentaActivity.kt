@@ -162,7 +162,7 @@ class CuentaActivity : AppCompatActivity() {
             textoRolCuenta.text = rol
             textoRolCuenta.visibility = if (rol.isBlank()) View.GONE else View.VISIBLE
             val ultima = Cuenta.ultimaSincronizacion(this)
-            textoUltimaSincronizacion.text = if (ultima > 0L) {
+            textoUltimaSincronizacion.text = if (ultima in 1L..253_402_300_799_999L) {
                 "Última sincronización: " +
                     SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "ES")).format(Date(ultima))
             } else {
@@ -594,13 +594,17 @@ class CuentaActivity : AppCompatActivity() {
             strokeColor = ColorStateList.valueOf(Color.parseColor(colorBorde))
             strokeWidth = dp(1)
             cornerRadius = dp(16)
+            minHeight = dp(52)
+            maxLines = 2
+            ellipsize = null
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }
         }
 
     private fun formatearFecha(momento: Long): String =
-        if (momento > 0L) {
+        if (momento in 1L..253_402_300_799_999L) {
             SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "ES")).format(Date(momento))
         } else {
             "sin datos"

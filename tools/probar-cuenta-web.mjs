@@ -94,4 +94,48 @@ assert.ok(guion.includes('"/admin/usuarios"') && guion.includes('"/admin/usuario
 assert.ok(!new RegExp(["funk" + "tasty", "duck" + "dns"].join("|"), "i").test(pagina + guion),
   "sin referencias prohibidas en la web");
 
+const resumenCorrupto = logica.resumenEstadisticas({
+  canciones: [], borradas: [],
+  estadisticas: [{ dia: "2026-12-30", segundosEscucha: 10, identificaciones: 2, aciertos: 9 }],
+  ajustes: { estadisticas_detalle: { valor: JSON.stringify({ intentos: 3, correctas: 8 }), actualizadoEn: 1 } }
+});
+assert.equal(resumenCorrupto.porcentaje, 100);
+assert.equal(logica.fechaTexto("fecha-corrupta"), "");
+assert.equal(logica.fechaTexto(Number.NaN), "");
+assert.equal(logica.fechaTexto(999999999999999999), "");
+assert.equal(logica.fechaTexto(0), "");
+assert.match(logica.fechaTexto("2026-12-30T10:00:00.000Z"), /30\/12\/2026/);
+assert.match(logica.textoEstadoEnvioRecuperacion("desconocido"), /No hemos podido comprobar/);
+
+const enviadoPrueba = {
+  canciones: [{ artista: "A", titulo: "B", momento: 1000, actualizadoEn: 1000, favorito: false, veces: 1 }],
+  borradas: [], estadisticas: [], ajustes: { ganancia_db: { valor: "9", actualizadoEn: 1000 } }
+};
+const actualPrueba = {
+  canciones: [{ artista: "A", titulo: "B", momento: 1000, actualizadoEn: 5000, favorito: true, veces: 1 }],
+  borradas: [{ artista: "C", titulo: "D", borradoEn: 5000 }],
+  estadisticas: [], ajustes: { ganancia_db: { valor: "12", actualizadoEn: 5000 } }
+};
+const cambiosPrueba = logica.cambiosDuranteSincronizacion(enviadoPrueba, actualPrueba);
+assert.equal(logica.hayCambiosSincronizacion(cambiosPrueba), true);
+assert.equal(cambiosPrueba.canciones[0].favorito, true);
+assert.equal(cambiosPrueba.borradas.length, 1);
+assert.equal(cambiosPrueba.ajustes.ganancia_db.valor, "12");
+assert.equal(logica.hayCambiosSincronizacion(
+  logica.cambiosDuranteSincronizacion(enviadoPrueba, enviadoPrueba)), false);
+const respuestaPrueba = logica.fusionarEstados(enviadoPrueba, cambiosPrueba);
+assert.equal(respuestaPrueba.canciones[0].favorito, true);
+assert.equal(respuestaPrueba.ajustes.ganancia_db.valor, "12");
+
+assert.match(pagina, /assets\/cuenta-web\.css\?v=[^"]+/);
+assert.match(pagina, /assets\/cuenta-web\.js\?v=[^"]+/);
+assert.match(pagina, /id="cuentaCrear" type="submit"/);
+assert.ok(!guion.includes('$("cuentaIniciar").addEventListener("click"'));
+assert.ok(!guion.includes('$("cuentaCrear").addEventListener("click"'));
+assert.ok(guion.includes("evento.submitter"));
+assert.ok(guion.includes("accediendo"));
+assert.ok(pagina.includes("Number.isInteger(oyentes)"));
+assert.ok(pagina.includes("enteroSaneado"));
+assert.ok(guion.includes('correoRecuperacionActivado = "desconocido"'));
+
 console.log("Cuenta web: pruebas locales en verde");

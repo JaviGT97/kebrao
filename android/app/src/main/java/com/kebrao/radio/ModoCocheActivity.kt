@@ -25,6 +25,7 @@ class ModoCocheActivity : AppCompatActivity() {
     private val principal = Handler(Looper.getMainLooper())
     private var temaActual: TemaReconocido? = null
     private var identificando = false
+    private var avisoLimiteHasta = 0L
 
     private lateinit var estado: TextView
     private lateinit var cancion: TextView
@@ -120,7 +121,12 @@ class ModoCocheActivity : AppCompatActivity() {
     private fun refrescar() {
         val sonando = controlador?.playWhenReady == true &&
             controlador?.playbackState != Player.STATE_IDLE
-        estado.text = if (identificando) "IDENTIFICANDO…" else if (sonando) "EN DIRECTO" else "EN ESPERA"
+        estado.text = when {
+            identificando -> "IDENTIFICANDO…"
+            System.currentTimeMillis() < avisoLimiteHasta -> "LÍMITE TEMPORAL, ESPERA UNOS MINUTOS"
+            sonando -> "EN DIRECTO"
+            else -> "EN ESPERA"
+        }
         botonReproducir.text = if (sonando) "Detener" else "Reproducir"
         botonReproducir.setIconResource(if (sonando) R.drawable.ic_pause else R.drawable.ic_play)
     }
@@ -137,6 +143,9 @@ class ModoCocheActivity : AppCompatActivity() {
             }
             runOnUiThread {
                 identificando = false
+                if (resultado.estado == EstadoReconocimiento.LIMITE_TEMPORAL) {
+                    avisoLimiteHasta = System.currentTimeMillis() + 60_000L
+                }
                 if (resultado.estado == EstadoReconocimiento.RECONOCIDO && resultado.tema != null) {
                     HistorialTemas.guardar(this, resultado.tema)
                     val guardado = HistorialTemas.leer(this).firstOrNull {

@@ -377,7 +377,9 @@ const respuestaInexistente = await llamar("/api/recuperacion", "POST", { correo:
 const respuestaExistente = await llamar("/api/recuperacion", "POST", { correo: "victima@ejemplo.es" });
 comprobar(respuestaInexistente.estado === 200 &&
   JSON.stringify(respuestaInexistente.datos) === JSON.stringify(respuestaExistente.datos) &&
-  respuestaExistente.datos.envioActivado === false,
+  respuestaExistente.datos.envioActivado === false &&
+  /aún no está activado/.test(respuestaExistente.datos.estado) &&
+  /no se ha enviado/.test(respuestaExistente.datos.estado),
   "recuperación responde idéntico exista o no la cuenta, sin fingir envío");
 let filaRecuperacion = bd.prepare("SELECT * FROM recuperaciones WHERE usuario = ?").get(idVictima);
 const minutosCaducidad = (Date.parse(filaRecuperacion.caduca_en) - Date.parse(filaRecuperacion.creado_en)) / 60000;

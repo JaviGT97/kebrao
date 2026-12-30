@@ -820,7 +820,9 @@ async function solicitarRecuperacion(contexto, base, datos) {
   const correo = normalizarCorreo(datos.correo);
   const envioActivado = configuracionCorreoRecuperacion(contexto.env).activa;
   const respuestaGenerica = () => respuesta(contexto.request, 200, {
-    estado: "Si ese correo tiene una cuenta, el enlace de recuperación llegará a esa dirección.",
+    estado: envioActivado
+      ? "Si ese correo tiene una cuenta, el enlace de recuperación llegará a esa dirección."
+      : "El envío por correo aún no está activado: no se ha enviado ningún enlace de recuperación.",
     envioActivado
   });
   const claveIp = await claveIntentos(contexto.request, "recuperacion|" + correo);

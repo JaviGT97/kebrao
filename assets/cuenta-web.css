@@ -1,4 +1,4 @@
-.cuenta-acceso{border:1px solid var(--stroke2);background:transparent;color:var(--text);border-radius:999px;padding:9px 15px;font:800 12px var(--sans);letter-spacing:.08em;cursor:pointer}
+.cuenta-acceso{border:1px solid var(--stroke2);background:transparent;color:var(--text);border-radius:999px;padding:9px 15px;font:800 12px var(--sans);letter-spacing:.08em;cursor:pointer;max-width:min(42vw,230px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cuenta-acceso:hover{border-color:var(--accent);color:var(--accent)}
 .cuenta-zona{display:grid;gap:14px;margin-top:14px}
 @media(min-width:880px){.cuenta-zona{grid-template-columns:1fr 1.35fr;align-items:start}.cuenta-estadisticas{grid-column:1/-1}}
@@ -70,3 +70,6 @@
 .cuenta-boton:disabled:hover{border-color:var(--stroke2);color:var(--text)}
 .privacidad-lista{display:grid;gap:10px;margin-top:14px;padding-left:20px;color:var(--muted);line-height:1.6}
 .privacidad-lista b{color:var(--text)}
+#cuentaNombreVisible,#cuentaCorreoVisible{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.privacidad-lista a{overflow-wrap:anywhere}
+@media(max-width:380px){.cuenta-acceso{max-width:36vw;padding:9px 11px}.biblioteca-cabecera{gap:8px}.cuenta-estado{gap:6px}}

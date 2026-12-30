@@ -892,15 +892,15 @@ object Cuenta {
             .take(80)
 
     private fun tokenActual(contexto: Context): String? {
-        tokenEnMemoria?.let { return it }
         val preferencias = preferencias(contexto)
-        val cifrado = preferencias.getString(CLAVE_TOKEN_CIFRADO, null) ?: return null
-        val vector = preferencias.getString(CLAVE_TOKEN_VECTOR, null) ?: return null
         val caducaEn = preferencias.getLong(CLAVE_CADUCA_EN, 0L)
         if (caducaEn > 0L && caducaEn <= System.currentTimeMillis()) {
             limpiarSesion(contexto)
             return null
         }
+        tokenEnMemoria?.let { return it }
+        val cifrado = preferencias.getString(CLAVE_TOKEN_CIFRADO, null) ?: return null
+        val vector = preferencias.getString(CLAVE_TOKEN_VECTOR, null) ?: return null
         return try {
             val cifrador = Cipher.getInstance("AES/GCM/NoPadding")
             cifrador.init(

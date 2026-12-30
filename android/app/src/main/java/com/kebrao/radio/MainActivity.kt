@@ -483,6 +483,10 @@ class MainActivity : AppCompatActivity() {
                         texto.text = "No se ha podido identificar. Comprueba tu conexión e inténtalo de nuevo."
                         temaActual?.let { findViewById<View>(R.id.enlacesTema).visibility = View.VISIBLE }
                     }
+                    EstadoReconocimiento.LIMITE_TEMPORAL -> {
+                        texto.text = "El identificador ha alcanzado su límite temporal. Espera unos minutos e inténtalo de nuevo."
+                        temaActual?.let { findViewById<View>(R.id.enlacesTema).visibility = View.VISIBLE }
+                    }
                 }
             }
         }.start()
@@ -798,10 +802,10 @@ class MainActivity : AppCompatActivity() {
                     addView(botonBorrar)
                 }
                 fun enlace(etiqueta: String, base: String, ultimo: Boolean): MaterialButton =
-                    botonContorno(etiqueta, colorAcento, "#33450F", 38).apply {
+                    botonContorno(etiqueta, colorAcento, "#33450F", 48).apply {
                         textSize = 12f
                         backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#101408"))
-                        layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(38), 1f)
+                        layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(48), 1f)
                             .apply { if (!ultimo) marginEnd = dp(8) }
                         setOnClickListener { abrirBusqueda(tema, base) }
                     }
@@ -1328,7 +1332,9 @@ class MainActivity : AppCompatActivity() {
                 )
             )
         } else {
-            val porcentaje = datos.identificacionesCorrectas * 100 / datos.intentosIdentificacion
+            val porcentaje = (datos.identificacionesCorrectas.toLong()
+                .coerceIn(0L, datos.intentosIdentificacion.toLong()) * 100L /
+                datos.intentosIdentificacion).toInt()
             columna(
                 filaDato("Acierto", "$porcentaje %"),
                 filaDato("Identificadas", datos.identificacionesCorrectas.toString()),
