@@ -38,6 +38,8 @@ Está pensada para el móvil primero, pero funciona igual en el ordenador, la ta
 | **Compartir** | Enlace directo con el botón de compartir del móvil |
 | **Memoria** | Recuerda tu volumen, modo de sonido y amplificación |
 | **Cuenta opcional** | Iniciar sesión, crear cuenta o entrar como invitado |
+| **Panel de administrador** | Solo con rol administrador: ver usuarios, promoverlos o borrarlos |
+| **Privacidad** | Sección en la propia página: qué se guarda, para qué y cómo borrarlo |
 | **Biblioteca** | Historial y Me gusta sincronizados con la app, con búsqueda y exportación |
 | **Estadísticas** | Tiempo de escucha, identificaciones, acierto, artistas y canciones más oídas |
 
@@ -121,6 +123,7 @@ Y abre `http://localhost:8000`. El reproductor tirará del proxy público, así 
 
 - **Web:** GitHub Pages, rama `main`, carpeta raíz.
 - **Proxy y cuentas:** Cloudflare Pages con `functions/stream.js`, la API de cuentas y la base D1 `kebrao-usuarios`. La variable secreta `EMISION_URL` apunta al servidor de emisión y nunca se sube al repositorio.
+- **Recuperación de contraseña:** el flujo está hecho (enlace de un solo uso, 30 minutos), pero el envío por correo aún no está activado: falta dominio verificado y servicio de correo transaccional. Detalle y variables en `db/README-usuarios.md`.
 
 ## Identidad
 

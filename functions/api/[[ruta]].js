@@ -10,6 +10,11 @@ const MAXIMO_CARACTERES_SINCRONIZACION = 4 * 1024 * 1024;
 const MAXIMO_CARACTERES_LETRA = 30000;
 const MAXIMO_CARACTERES_AJUSTE = 262144;
 const MAXIMO_MOMENTO = Date.UTC(2100, 0, 1);
+const MINUTOS_RECUPERACION = 30;
+const MAXIMO_SOLICITUDES_RECUPERACION_IP = 3;
+const MAXIMO_SOLICITUDES_RECUPERACION_CORREO = 5;
+const VENTANA_RECUPERACION_CORREO_MS = 60 * 60 * 1000;
+const MAXIMO_FALLOS_CONFIRMACION = 10;
 const basesMigradas = new WeakSet();
 const ORIGENES_PERMITIDOS = new Set([
   "https://javigt97.github.io",
@@ -143,12 +148,12 @@ async function claveIntentos(peticion, correo) {
   return huellaTexto(ip + "|" + correo);
 }
 
-async function bloqueadoPorIntentos(base, clave) {
-  const desde = new Date(Date.now() - VENTANA_INTENTOS_MS).toISOString();
+async function bloqueadoPorIntentos(base, clave, ventanaMs = VENTANA_INTENTOS_MS, maximo = MAXIMO_FALLOS) {
+  const desde = new Date(Date.now() - ventanaMs).toISOString();
   const fila = await base.prepare(
     "SELECT COUNT(*) AS fallos FROM intentos_acceso WHERE clave = ? AND exito = 0 AND creado_en > ?"
   ).bind(clave, desde).first();
-  return fila && fila.fallos >= MAXIMO_FALLOS;
+  return Boolean(fila && fila.fallos >= maximo);
 }
 
 async function registrarIntento(base, clave, exito) {
@@ -223,6 +228,19 @@ async function asegurarMigracion(base) {
     "artista_normalizado TEXT NOT NULL, titulo_normalizado TEXT NOT NULL, " +
     "borrado_en INTEGER NOT NULL DEFAULT 0, " +
     "PRIMARY KEY (usuario, artista_normalizado, titulo_normalizado))"
+  ).run();
+  await base.prepare(
+    "CREATE TABLE IF NOT EXISTS recuperaciones (" +
+    "identificador TEXT PRIMARY KEY, " +
+    "usuario TEXT NOT NULL REFERENCES usuarios(identificador) ON DELETE CASCADE, " +
+    "huella_token TEXT NOT NULL UNIQUE, " +
+    "creado_en TEXT NOT NULL, caduca_en TEXT NOT NULL, usado_en TEXT)"
+  ).run();
+  await base.prepare(
+    "CREATE INDEX IF NOT EXISTS recuperaciones_por_usuario ON recuperaciones(usuario)"
+  ).run();
+  await base.prepare(
+    "CREATE INDEX IF NOT EXISTS recuperaciones_por_caducidad ON recuperaciones(caduca_en)"
   ).run();
   const columnas = [
     "ALTER TABLE canciones ADD COLUMN actualizado_en INTEGER NOT NULL DEFAULT 0",
@@ -743,6 +761,147 @@ async function sincronizar(contexto, base, usuario, entrante) {
   return respuesta(contexto.request, 200, estadoPublico(estado));
 }
 
+
+function configuracionCorreoRecuperacion(entorno) {
+  const clave = typeof entorno.CORREO_RESEND_CLAVE === "string" ? entorno.CORREO_RESEND_CLAVE.trim() : "";
+  const remitente = typeof entorno.CORREO_REMITENTE === "string" ? entorno.CORREO_REMITENTE.trim() : "";
+  const urlBase = typeof entorno.URL_BASE_RECUPERACION === "string" ? entorno.URL_BASE_RECUPERACION.trim() : "";
+  let url = null;
+  try {
+    url = new URL(urlBase);
+  } catch {
+    url = null;
+  }
+  const coincidenciaRemitente = remitente.match(/<([^>]+)>$/);
+  const correoRemitente = coincidenciaRemitente ? coincidenciaRemitente[1].trim() : remitente;
+  const activa = Boolean(clave && correoValido(correoRemitente.toLowerCase()) &&
+    url && url.protocol === "https:");
+  return { activa, clave, remitente, url };
+}
+
+async function enviarCorreoRecuperacion(entorno, correo, token) {
+  const configuracion = configuracionCorreoRecuperacion(entorno);
+  if (!configuracion.activa) return false;
+  const enlace = new URL(configuracion.url.href);
+  enlace.searchParams.set("recuperacion", token);
+  const enlaceTexto = enlace.href;
+  const enlaceHtml = enlaceTexto.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  const respuestaCorreo = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + configuracion.clave,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      from: configuracion.remitente,
+      to: [correo],
+      subject: "Recupera tu contraseña de KEBRAO",
+      text: "Has pedido recuperar tu contraseña de KEBRAO.\n\n" +
+        "Abre este enlace para elegir una contraseña nueva. Caduca en " + MINUTOS_RECUPERACION +
+        " minutos y solo sirve una vez:\n" + enlaceTexto + "\n\n" +
+        "Si no lo has pedido tú, ignora este correo y tu contraseña seguirá igual.",
+      html: "<div style=\"background:#070707;color:#F4F1E8;font-family:Arial,sans-serif;padding:28px\">" +
+        "<p style=\"color:#C8FF2E;font-weight:800;letter-spacing:2px\">KEBRAO</p>" +
+        "<h1 style=\"font-size:22px\">Recupera tu contraseña</h1>" +
+        "<p>Abre el enlace para elegir una contraseña nueva. Caduca en " + MINUTOS_RECUPERACION +
+        " minutos y solo sirve una vez.</p>" +
+        "<p><a href=\"" + enlaceHtml + "\" style=\"color:#070707;background:#C8FF2E;" +
+        "padding:12px 18px;border-radius:999px;text-decoration:none;font-weight:800\">" +
+        "Elegir contraseña nueva</a></p>" +
+        "<p style=\"color:#8C8B84\">Si no lo has pedido tú, ignora este correo y tu contraseña seguirá igual.</p></div>"
+    })
+  });
+  if (!respuestaCorreo.ok) throw new Error("El servicio de correo rechazó el envío.");
+  return true;
+}
+
+async function solicitarRecuperacion(contexto, base, datos) {
+  await asegurarMigracion(base);
+  const correo = normalizarCorreo(datos.correo);
+  const envioActivado = configuracionCorreoRecuperacion(contexto.env).activa;
+  const respuestaGenerica = () => respuesta(contexto.request, 200, {
+    estado: "Si ese correo tiene una cuenta, el enlace de recuperación llegará a esa dirección.",
+    envioActivado
+  });
+  const claveIp = await claveIntentos(contexto.request, "recuperacion|" + correo);
+  const claveCorreo = await huellaTexto("recuperacion-correo|" + correo);
+  const bloqueadaIp = await bloqueadoPorIntentos(
+    base, claveIp, VENTANA_INTENTOS_MS, MAXIMO_SOLICITUDES_RECUPERACION_IP
+  );
+  const bloqueadaCorreo = await bloqueadoPorIntentos(
+    base, claveCorreo, VENTANA_RECUPERACION_CORREO_MS, MAXIMO_SOLICITUDES_RECUPERACION_CORREO
+  );
+  if (bloqueadaIp || bloqueadaCorreo) return respuestaGenerica();
+  await registrarIntento(base, claveIp, false);
+  await registrarIntento(base, claveCorreo, false);
+  const token = aleatorioHex(32);
+  const huella = await huellaTexto(token);
+  const usuario = correoValido(correo)
+    ? await base.prepare("SELECT identificador, correo FROM usuarios WHERE correo = ?").bind(correo).first()
+    : null;
+  if (usuario) {
+    const ahora = new Date();
+    const caduca = new Date(ahora.getTime() + MINUTOS_RECUPERACION * 60 * 1000);
+    await base.prepare("DELETE FROM recuperaciones WHERE usuario = ?").bind(usuario.identificador).run();
+    await base.prepare(
+      "INSERT INTO recuperaciones (identificador, usuario, huella_token, creado_en, caduca_en, usado_en) " +
+      "VALUES (?, ?, ?, ?, ?, NULL)"
+    ).bind(aleatorioHex(16), usuario.identificador, huella, ahora.toISOString(), caduca.toISOString()).run();
+    const envio = enviarCorreoRecuperacion(contexto.env, usuario.correo, token).catch(() => {
+      console.error("No se pudo enviar el correo de recuperación.");
+    });
+    if (typeof contexto.waitUntil === "function") contexto.waitUntil(envio);
+    else await envio;
+  }
+  return respuestaGenerica();
+}
+
+async function confirmarRecuperacion(contexto, base, datos) {
+  if (!contrasenaValida(datos.contrasenaNueva)) {
+    return error(contexto.request, 400, "La contraseña nueva debe tener al menos 10 caracteres.");
+  }
+  const token = typeof datos.token === "string" ? datos.token.trim().toLowerCase() : "";
+  const claveIp = await claveIntentos(contexto.request, "recuperacion-confirmar");
+  if (await bloqueadoPorIntentos(base, claveIp, VENTANA_INTENTOS_MS, MAXIMO_FALLOS_CONFIRMACION)) {
+    return error(contexto.request, 429, "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.");
+  }
+  const enlaceInvalido = async () => {
+    await registrarIntento(base, claveIp, false);
+    return error(contexto.request, 400,
+      "El enlace de recuperación no es válido o ha caducado. Pide uno nuevo.");
+  };
+  if (!/^[a-f0-9]{64}$/.test(token)) return enlaceInvalido();
+  await asegurarMigracion(base);
+  const ahora = new Date().toISOString();
+  const fila = await base.prepare(
+    "SELECT r.identificador AS recuperacion, r.usuario, r.caduca_en, r.usado_en " +
+    "FROM recuperaciones r WHERE r.huella_token = ?"
+  ).bind(await huellaTexto(token)).first();
+  if (!fila || fila.usado_en || fila.caduca_en <= ahora) return enlaceInvalido();
+  const marca = await base.prepare(
+    "UPDATE recuperaciones SET usado_en = ? WHERE identificador = ? AND usado_en IS NULL AND caduca_en > ?"
+  ).bind(ahora, fila.recuperacion, ahora).run();
+  if (marca && marca.meta && marca.meta.changes === 0) return enlaceInvalido();
+  const sal = aleatorioHex(16);
+  const huella = await huellaContrasena(datos.contrasenaNueva, sal, ITERACIONES);
+  await base.prepare(
+    "UPDATE usuarios SET huella_contrasena = ?, sal_contrasena = ?, iteraciones = ? WHERE identificador = ?"
+  ).bind(huella, sal, ITERACIONES, fila.usuario).run();
+  await base.prepare("DELETE FROM sesiones WHERE usuario = ?").bind(fila.usuario).run();
+  await base.prepare("DELETE FROM recuperaciones WHERE usuario = ?").bind(fila.usuario).run();
+  return respuesta(contexto.request, 200, {
+    estado: "Contraseña cambiada. Inicia sesión con la nueva; las sesiones anteriores se han cerrado."
+  });
+}
+
+async function borrarDatosUsuario(base, identificador) {
+  await asegurarMigracion(base);
+  for (const tabla of ["sesiones", "recuperaciones", "canciones", "canciones_borradas", "estadisticas", "ajustes"]) {
+    await base.prepare("DELETE FROM " + tabla + " WHERE usuario = ?").bind(identificador).run();
+  }
+  await base.prepare("DELETE FROM usuarios WHERE identificador = ?").bind(identificador).run();
+}
+
 export async function onRequest(contexto) {
   const peticion = contexto.request;
   const ruta = new URL(peticion.url).pathname.replace(/\/+$/, "") || "/api";
@@ -750,7 +909,11 @@ export async function onRequest(contexto) {
     return new Response(null, { status: 204, headers: cabeceras(peticion) });
   }
   if (ruta === "/api/salud" && peticion.method === "GET") {
-    return respuesta(peticion, 200, { estado: "ok", cuentas: Boolean(contexto.env.BASE_USUARIOS) });
+    return respuesta(peticion, 200, {
+      estado: "ok",
+      cuentas: Boolean(contexto.env.BASE_USUARIOS),
+      correoRecuperacion: configuracionCorreoRecuperacion(contexto.env).activa
+    });
   }
   const base = contexto.env.BASE_USUARIOS;
   if (!base) return error(peticion, 503, "Las cuentas aún no están activadas.");
@@ -762,6 +925,16 @@ export async function onRequest(contexto) {
   if (ruta === "/api/acceso" && peticion.method === "POST") {
     const datos = await leerJson(peticion);
     return datos ? acceder(contexto, base, datos) : error(peticion, 400, "Datos no válidos.");
+  }
+
+  if (ruta === "/api/recuperacion" && peticion.method === "POST") {
+    const datos = await leerJson(peticion);
+    return solicitarRecuperacion(contexto, base, datos || {});
+  }
+  if (ruta === "/api/recuperacion/confirmar" && peticion.method === "POST") {
+    const datos = await leerJson(peticion);
+    return datos ? confirmarRecuperacion(contexto, base, datos)
+      : error(peticion, 400, "Datos no válidos.");
   }
 
   const usuario = await usuarioDeSesion(base, peticion);
@@ -814,6 +987,8 @@ export async function onRequest(contexto) {
       .bind(await huellaContrasena(datos.nueva, sal, ITERACIONES), sal, ITERACIONES, usuario.identificador).run();
     await base.prepare("DELETE FROM sesiones WHERE usuario = ? AND identificador <> ?")
       .bind(usuario.identificador, usuario.sesion).run();
+    await asegurarMigracion(base);
+    await base.prepare("DELETE FROM recuperaciones WHERE usuario = ?").bind(usuario.identificador).run();
     return respuesta(peticion, 200, { estado: "contraseña cambiada" });
   }
   if (ruta === "/api/cuenta" && peticion.method === "DELETE") {
@@ -825,11 +1000,7 @@ export async function onRequest(contexto) {
     if (!igualesSeguro(huella, usuario.huella_contrasena)) {
       return error(peticion, 401, "La contraseña no es correcta.");
     }
-    await asegurarMigracion(base);
-    for (const tabla of ["sesiones", "canciones", "canciones_borradas", "estadisticas", "ajustes"]) {
-      await base.prepare("DELETE FROM " + tabla + " WHERE usuario = ?").bind(usuario.identificador).run();
-    }
-    await base.prepare("DELETE FROM usuarios WHERE identificador = ?").bind(usuario.identificador).run();
+    await borrarDatosUsuario(base, usuario.identificador);
     return respuesta(peticion, 200, { estado: "cuenta borrada" });
   }
   if (ruta === "/api/admin/usuarios" && peticion.method === "GET") {
@@ -839,11 +1010,39 @@ export async function onRequest(contexto) {
     ).all();
     return respuesta(peticion, 200, { usuarios: (lista.results || []).map(perfilPublico) });
   }
+  const coincidenciaAdmin = ruta.match(/^\/api\/admin\/usuarios\/([a-f0-9]{32})$/);
+  if (coincidenciaAdmin && (peticion.method === "PATCH" || peticion.method === "DELETE")) {
+    if (usuario.rol !== "administrador") return error(peticion, 403, "Sin permisos de administrador.");
+    const identificadorObjetivo = coincidenciaAdmin[1];
+    if (identificadorObjetivo === usuario.identificador) {
+      return error(peticion, 403, peticion.method === "PATCH"
+        ? "No puedes cambiar tu propio rol desde el panel."
+        : "No puedes borrar tu propia cuenta desde el panel.");
+    }
+    const objetivo = await base.prepare(
+      "SELECT identificador, correo, nombre_visible, rol, creado_en, ultimo_acceso_en " +
+      "FROM usuarios WHERE identificador = ?"
+    ).bind(identificadorObjetivo).first();
+    if (!objetivo) return error(peticion, 404, "Usuario no encontrado.");
+    if (peticion.method === "PATCH") {
+      const datos = await leerJson(peticion);
+      if (!datos || (datos.rol !== "usuario" && datos.rol !== "administrador")) {
+        return error(peticion, 400, "El rol debe ser «usuario» o «administrador».");
+      }
+      await base.prepare("UPDATE usuarios SET rol = ? WHERE identificador = ?")
+        .bind(datos.rol, identificadorObjetivo).run();
+      objetivo.rol = datos.rol;
+      return respuesta(peticion, 200, { usuario: perfilPublico(objetivo) });
+    }
+    await borrarDatosUsuario(base, identificadorObjetivo);
+    return respuesta(peticion, 200, { estado: "usuario borrado", identificador: identificadorObjetivo });
+  }
   return error(peticion, 404, "Ruta no encontrada.");
 }
 
 export const _pruebas = {
   ITERACIONES, correoValido, contrasenaValida, normalizarCorreo,
   huellaContrasena, huellaTexto, igualesSeguro, aleatorioHex,
-  normalizarClave, fusionarDetalleEstadisticas, validarSincronizacion
+  normalizarClave, fusionarDetalleEstadisticas, validarSincronizacion,
+  configuracionCorreoRecuperacion, MINUTOS_RECUPERACION
 };

@@ -77,3 +77,15 @@ CREATE TABLE IF NOT EXISTS ajustes (
   actualizado_en TEXT NOT NULL,
   PRIMARY KEY (usuario, clave)
 );
+
+CREATE TABLE IF NOT EXISTS recuperaciones (
+  identificador TEXT PRIMARY KEY,
+  usuario TEXT NOT NULL REFERENCES usuarios(identificador) ON DELETE CASCADE,
+  huella_token TEXT NOT NULL UNIQUE,
+  creado_en TEXT NOT NULL,
+  caduca_en TEXT NOT NULL,
+  usado_en TEXT
+);
+
+CREATE INDEX IF NOT EXISTS recuperaciones_por_usuario ON recuperaciones(usuario);
+CREATE INDEX IF NOT EXISTS recuperaciones_por_caducidad ON recuperaciones(caduca_en);

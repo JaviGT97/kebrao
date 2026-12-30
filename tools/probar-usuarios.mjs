@@ -11,7 +11,10 @@ function preparar(sql) {
     bind(...nuevos) { valores = nuevos; return this; },
     async first() { return bd.prepare(sql).get(...valores) || null; },
     async all() { return { results: bd.prepare(sql).all(...valores) }; },
-    async run() { bd.prepare(sql).run(...valores); return { success: true }; }
+    async run() {
+      const info = bd.prepare(sql).run(...valores);
+      return { success: true, meta: { changes: Number(info.changes) } };
+    }
   };
 }
 const base = {
@@ -22,15 +25,18 @@ const base = {
   }
 };
 
-async function llamar(ruta, metodo, datos, token, baseUsada = base) {
-  const cabeceras = { "Content-Type": "application/json", Origin: "https://javigt97.github.io" };
+async function llamar(ruta, metodo, datos, token, baseUsada = base, opciones = {}) {
+  const cabeceras = {
+    "Content-Type": "application/json", Origin: "https://javigt97.github.io",
+    "CF-Connecting-IP": opciones.ip || "203.0.113.10"
+  };
   if (token) cabeceras.Authorization = "Bearer " + token;
   const respuesta = await onRequest({
     request: new Request("https://kebrao-stream.pages.dev" + ruta, {
       method: metodo, headers: cabeceras,
       body: datos === undefined ? undefined : JSON.stringify(datos)
     }),
-    env: { BASE_USUARIOS: baseUsada }
+    env: { BASE_USUARIOS: baseUsada, ...(opciones.env || {}) }
   });
   return { estado: respuesta.status, datos: await respuesta.json() };
 }
@@ -313,5 +319,194 @@ comprobar(bd.prepare("SELECT COUNT(*) AS n FROM canciones").get().n === 0, "canc
 comprobar(bd.prepare("SELECT COUNT(*) AS n FROM canciones_borradas").get().n === 0, "tumbas borradas con la cuenta");
 comprobar(bd.prepare("SELECT COUNT(*) AS n FROM estadisticas").get().n === 0, "estadísticas borradas con la cuenta");
 comprobar(bd.prepare("SELECT COUNT(*) AS n FROM ajustes").get().n === 0, "ajustes borrados con la cuenta");
+
+
+comprobar(!_pruebas.configuracionCorreoRecuperacion({}).activa &&
+  !_pruebas.configuracionCorreoRecuperacion({
+    CORREO_RESEND_CLAVE: "clave-de-prueba", CORREO_REMITENTE: "KEBRAO <cuentas@ejemplo.es>",
+    URL_BASE_RECUPERACION: "http://ejemplo.es/"
+  }).activa &&
+  _pruebas.configuracionCorreoRecuperacion({
+    CORREO_RESEND_CLAVE: "clave-de-prueba", CORREO_REMITENTE: "KEBRAO <cuentas@ejemplo.es>",
+    URL_BASE_RECUPERACION: "https://ejemplo.es/"
+  }).activa, "gancho de correo solo activo con clave, remitente y URL HTTPS");
+
+r = await llamar("/api/salud", "GET");
+comprobar(r.estado === 200 && r.datos.correoRecuperacion === false,
+  "salud declara el correo de recuperación no activado sin variables");
+
+r = await llamar("/api/registro", "POST",
+  { correo: "admin@ejemplo.es", contrasena: "contrasena-admin-larga", nombre: "Admin" });
+comprobar(r.estado === 201, "registro de la cuenta que será administradora");
+const tokenAdmin = r.datos.sesion.token;
+const idAdmin = r.datos.usuario.identificador;
+bd.prepare("UPDATE usuarios SET rol = 'administrador' WHERE identificador = ?").run(idAdmin);
+
+r = await llamar("/api/registro", "POST",
+  { correo: "victima@ejemplo.es", contrasena: "contrasena-victima-larga", nombre: "Víctima" });
+comprobar(r.estado === 201, "registro de usuario normal para el panel");
+let tokenVictima = r.datos.sesion.token;
+const idVictima = r.datos.usuario.identificador;
+
+r = await llamar("/api/admin/usuarios", "GET", undefined, tokenAdmin);
+const clavesAdmin = r.datos.usuarios.flatMap(usuario => Object.keys(usuario));
+comprobar(r.estado === 200 && r.datos.usuarios.length === 2 &&
+  r.datos.usuarios.every(usuario => usuario.identificador && usuario.correo && usuario.rol &&
+    "nombre" in usuario && "creadoEn" in usuario && "ultimoAccesoEn" in usuario) &&
+  !clavesAdmin.some(clave => /huella|token|sal|contrasena/i.test(clave)),
+  "lista admin con id, nombre, correo, rol y fechas, sin huellas ni tokens");
+
+r = await llamar("/api/admin/usuarios/" + idAdmin, "PATCH", { rol: "administrador" }, tokenVictima);
+comprobar(r.estado === 403, "usuario normal no puede cambiar roles");
+r = await llamar("/api/admin/usuarios/" + idAdmin, "DELETE", undefined, tokenVictima);
+comprobar(r.estado === 403, "usuario normal no puede borrar usuarios");
+r = await llamar("/api/admin/usuarios/" + idAdmin, "PATCH", { rol: "usuario" }, tokenAdmin);
+comprobar(r.estado === 403 && /propio rol/.test(r.datos.error), "administrador no puede cambiarse su propio rol");
+r = await llamar("/api/admin/usuarios/" + idAdmin, "DELETE", undefined, tokenAdmin);
+comprobar(r.estado === 403 && /propia cuenta/.test(r.datos.error), "administrador no puede borrarse desde el panel");
+r = await llamar("/api/admin/usuarios/" + idVictima, "PATCH", { rol: "jefe" }, tokenAdmin);
+comprobar(r.estado === 400, "rol no válido rechazado");
+r = await llamar("/api/admin/usuarios/" + "0".repeat(32), "PATCH", { rol: "administrador" }, tokenAdmin);
+comprobar(r.estado === 404, "cambiar rol de usuario inexistente devuelve 404");
+r = await llamar("/api/admin/usuarios/" + idVictima, "PATCH", { rol: "administrador" }, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.usuario.rol === "administrador", "promover a administrador");
+r = await llamar("/api/admin/usuarios/" + idVictima, "PATCH", { rol: "usuario" }, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.usuario.rol === "usuario", "quitar administrador");
+
+const respuestaInexistente = await llamar("/api/recuperacion", "POST", { correo: "nadie@ejemplo.es" });
+const respuestaExistente = await llamar("/api/recuperacion", "POST", { correo: "victima@ejemplo.es" });
+comprobar(respuestaInexistente.estado === 200 &&
+  JSON.stringify(respuestaInexistente.datos) === JSON.stringify(respuestaExistente.datos) &&
+  respuestaExistente.datos.envioActivado === false,
+  "recuperación responde idéntico exista o no la cuenta, sin fingir envío");
+let filaRecuperacion = bd.prepare("SELECT * FROM recuperaciones WHERE usuario = ?").get(idVictima);
+const minutosCaducidad = (Date.parse(filaRecuperacion.caduca_en) - Date.parse(filaRecuperacion.creado_en)) / 60000;
+comprobar(filaRecuperacion && filaRecuperacion.huella_token.length === 64 &&
+  filaRecuperacion.usado_en === null && minutosCaducidad === _pruebas.MINUTOS_RECUPERACION,
+  "token de recuperación guardado solo como huella y caduca en 30 minutos");
+const huellaPrimera = filaRecuperacion.huella_token;
+
+const envCorreo = {
+  CORREO_RESEND_CLAVE: "clave-de-prueba",
+  CORREO_REMITENTE: "KEBRAO <cuentas@ejemplo.es>",
+  URL_BASE_RECUPERACION: "https://ejemplo.es/kebrao/"
+};
+const envios = [];
+const fetchOriginal = globalThis.fetch;
+globalThis.fetch = async (url, opciones) => {
+  envios.push({ url: String(url), opciones, cuerpo: JSON.parse(opciones.body) });
+  return new Response(JSON.stringify({ id: "correo-de-prueba" }), { status: 200 });
+};
+try {
+  r = await llamar("/api/salud", "GET", undefined, undefined, base, { env: envCorreo });
+  comprobar(r.datos.correoRecuperacion === true, "salud declara el correo activado con las variables puestas");
+  r = await llamar("/api/recuperacion", "POST", { correo: "victima@ejemplo.es" },
+    undefined, base, { env: envCorreo });
+} finally {
+  globalThis.fetch = fetchOriginal;
+}
+comprobar(r.estado === 200 && r.datos.envioActivado === true && envios.length === 1 &&
+  envios[0].url === "https://api.resend.com/emails" &&
+  envios[0].opciones.headers.Authorization === "Bearer clave-de-prueba" &&
+  envios[0].cuerpo.from === "KEBRAO <cuentas@ejemplo.es>" &&
+  JSON.stringify(envios[0].cuerpo.to) === JSON.stringify(["victima@ejemplo.es"]),
+  "gancho Resend envía solo con variables de entorno configuradas");
+const coincidenciaToken = envios[0].cuerpo.text.match(/recuperacion=([a-f0-9]{64})/);
+comprobar(Boolean(coincidenciaToken) && !JSON.stringify(r.datos).includes(coincidenciaToken[1]),
+  "el token viaja en el enlace del correo y nunca en la respuesta");
+const tokenRecuperacion = coincidenciaToken[1];
+filaRecuperacion = bd.prepare("SELECT * FROM recuperaciones WHERE usuario = ?").get(idVictima);
+comprobar(bd.prepare("SELECT COUNT(*) AS n FROM recuperaciones WHERE usuario = ?").get(idVictima).n === 1 &&
+  filaRecuperacion.huella_token !== huellaPrimera && filaRecuperacion.huella_token !== tokenRecuperacion,
+  "pedir otro enlace invalida el anterior y la huella no es el token");
+
+r = await llamar("/api/recuperacion/confirmar", "POST",
+  { token: "f".repeat(64), contrasenaNueva: "contrasena-recuperada-larga" });
+comprobar(r.estado === 400, "token de recuperación falso rechazado");
+r = await llamar("/api/recuperacion/confirmar", "POST",
+  { token: tokenRecuperacion, contrasenaNueva: "corta" });
+comprobar(r.estado === 400 &&
+  bd.prepare("SELECT COUNT(*) AS n FROM recuperaciones WHERE usuario = ?").get(idVictima).n === 1,
+  "contraseña nueva corta rechazada sin consumir el enlace");
+r = await llamar("/api/recuperacion/confirmar", "POST",
+  { token: tokenRecuperacion, contrasenaNueva: "contrasena-recuperada-larga" });
+comprobar(r.estado === 200, "confirmar recuperación cambia la contraseña");
+comprobar(bd.prepare("SELECT COUNT(*) AS n FROM recuperaciones WHERE usuario = ?").get(idVictima).n === 0,
+  "confirmar revoca los tokens de recuperación");
+r = await llamar("/api/perfil", "GET", undefined, tokenVictima);
+comprobar(r.estado === 401, "confirmar recuperación revoca las sesiones anteriores");
+r = await llamar("/api/recuperacion/confirmar", "POST",
+  { token: tokenRecuperacion, contrasenaNueva: "otra-contrasena-larga" });
+comprobar(r.estado === 400, "el enlace de recuperación es de un solo uso");
+r = await llamar("/api/acceso", "POST",
+  { correo: "victima@ejemplo.es", contrasena: "contrasena-victima-larga" });
+comprobar(r.estado === 401, "la contraseña anterior ya no sirve tras recuperar");
+r = await llamar("/api/acceso", "POST",
+  { correo: "victima@ejemplo.es", contrasena: "contrasena-recuperada-larga" });
+comprobar(r.estado === 200, "acceso con la contraseña recuperada");
+tokenVictima = r.datos.sesion.token;
+
+envios.length = 0;
+globalThis.fetch = async (url, opciones) => {
+  envios.push({ url: String(url), opciones, cuerpo: JSON.parse(opciones.body) });
+  return new Response(JSON.stringify({ id: "correo-de-prueba" }), { status: 200 });
+};
+try {
+  r = await llamar("/api/recuperacion", "POST", { correo: "victima@ejemplo.es" },
+    undefined, base, { env: envCorreo });
+} finally {
+  globalThis.fetch = fetchOriginal;
+}
+const tokenCaducado = envios[0].cuerpo.text.match(/recuperacion=([a-f0-9]{64})/)[1];
+bd.prepare("UPDATE recuperaciones SET caduca_en = ? WHERE usuario = ?")
+  .run(new Date(Date.now() - 60000).toISOString(), idVictima);
+r = await llamar("/api/recuperacion/confirmar", "POST",
+  { token: tokenCaducado, contrasenaNueva: "contrasena-tras-caducar" });
+comprobar(r.estado === 400, "enlace de recuperación caducado rechazado");
+
+const huellaAntesLimite = bd.prepare(
+  "SELECT huella_token FROM recuperaciones WHERE usuario = ?").get(idVictima).huella_token;
+envios.length = 0;
+globalThis.fetch = async (url, opciones) => {
+  envios.push({ url: String(url), opciones, cuerpo: JSON.parse(opciones.body) });
+  return new Response(JSON.stringify({ id: "correo-de-prueba" }), { status: 200 });
+};
+try {
+  r = await llamar("/api/recuperacion", "POST", { correo: "victima@ejemplo.es" },
+    undefined, base, { env: envCorreo });
+} finally {
+  globalThis.fetch = fetchOriginal;
+}
+comprobar(r.estado === 200 && envios.length === 0 &&
+  bd.prepare("SELECT huella_token FROM recuperaciones WHERE usuario = ?").get(idVictima).huella_token ===
+    huellaAntesLimite,
+  "límite por IP y correo: la cuarta petición en 15 minutos no crea token ni envía correo");
+
+r = await llamar("/api/sincronizacion", "POST", {
+  canciones: [{ artista: "A", titulo: "B", momento: t1, actualizadoEn: t1, favorito: true, veces: 1 }],
+  borradas: [{ artista: "C", titulo: "D", borradoEn: t1 }],
+  estadisticas: [{ dia: "2026-01-02", segundosEscucha: 10, identificaciones: 1, aciertos: 1 }],
+  ajustes: { tema: { valor: "oscuro", actualizadoEn: t1 } }
+}, tokenVictima);
+comprobar(r.estado === 200, "víctima con datos sincronizados antes del borrado admin");
+r = await llamar("/api/admin/usuarios/" + "1".repeat(32), "DELETE", undefined, tokenAdmin);
+comprobar(r.estado === 404, "borrar usuario inexistente devuelve 404");
+r = await llamar("/api/admin/usuarios/" + idVictima, "DELETE", undefined, tokenAdmin);
+comprobar(r.estado === 200, "administrador borra a otro usuario");
+for (const tabla of ["sesiones", "recuperaciones", "canciones", "canciones_borradas", "estadisticas", "ajustes"]) {
+  comprobar(bd.prepare("SELECT COUNT(*) AS n FROM " + tabla + " WHERE usuario = ?").get(idVictima).n === 0,
+    "borrado admin en cascada limpia " + tabla);
+}
+comprobar(bd.prepare("SELECT COUNT(*) AS n FROM usuarios WHERE identificador = ?").get(idVictima).n === 0 &&
+  bd.prepare("SELECT COUNT(*) AS n FROM usuarios WHERE identificador = ?").get(idAdmin).n === 1,
+  "borrado admin elimina al usuario y conserva al administrador");
+
+bd.exec("DROP TABLE recuperaciones");
+const baseSinRecuperaciones = { prepare: preparar, batch: base.batch };
+r = await llamar("/api/recuperacion", "POST", { correo: "admin@ejemplo.es" },
+  undefined, baseSinRecuperaciones, { ip: "203.0.113.99" });
+comprobar(r.estado === 200 &&
+  bd.prepare("SELECT COUNT(*) AS n FROM recuperaciones WHERE usuario = ?").get(idAdmin).n === 1,
+  "migración automática crea recuperaciones sobre una base anterior a la fase 4");
 
 console.log("Todas las pruebas locales han pasado.");

@@ -235,9 +235,42 @@
       }
     }
 
+    function esAdministrador(perfil) {
+      return Boolean(perfil && perfil.rol === "administrador");
+    }
+
+    function puedeGestionarUsuario(perfil, usuario) {
+      return esAdministrador(perfil) && Boolean(usuario && usuario.identificador) &&
+        usuario.identificador !== perfil.identificador;
+    }
+
+    function tokenRecuperacionDesdeUrl(urlTexto) {
+      try {
+        const token = new URL(String(urlTexto || "")).searchParams.get("recuperacion") || "";
+        return /^[a-f0-9]{64}$/i.test(token) ? token.toLowerCase() : "";
+      } catch {
+        return "";
+      }
+    }
+
+    function textoEstadoEnvioRecuperacion(activado) {
+      if (activado === true) {
+        return "Si ese correo tiene una cuenta, te llegará un enlace que caduca en 30 minutos " +
+          "y solo sirve una vez. Revisa también la carpeta de spam.";
+      }
+      if (activado === false) {
+        return "El envío por correo aún no está activado: de momento no podemos mandarte el enlace. " +
+          "El flujo está preparado y, en cuanto el correo se active, el enlace caducará en 30 minutos " +
+          "y servirá una sola vez.";
+      }
+      return "Comprobando si el envío por correo está activado…";
+    }
+
     return {
       normalizarClave, claveCancion, limpiarCancion, limpiarEstado,
-      fusionarEstados, resumenEstadisticas, portadaSegura, estadoVacio
+      fusionarEstados, resumenEstadisticas, portadaSegura, estadoVacio,
+      esAdministrador, puedeGestionarUsuario, tokenRecuperacionDesdeUrl,
+      textoEstadoEnvioRecuperacion
     };
   })();
 
@@ -264,6 +297,10 @@
   let sincronizando = false;
   let temporizadorSincronizacion = 0;
   let aplicandoAjustesRemotos = false;
+  let tokenRecuperacion = "";
+  let correoRecuperacionActivado = null;
+  let usuariosAdminCargados = false;
+  let cargandoUsuariosAdmin = false;
 
   function leerJson(almacen, clave, defecto) {
     try {
@@ -320,6 +357,21 @@
     elemento.className = "cuenta-mensaje" + (tipo ? " " + tipo : "");
   }
 
+  function mensajeAdmin(texto, tipo = "") {
+    const elemento = $("adminMensaje");
+    if (!elemento) return;
+    elemento.textContent = texto || "";
+    elemento.className = "cuenta-mensaje" + (tipo ? " " + tipo : "");
+  }
+
+  function manejarSesionCaducada(fallo) {
+    if (!fallo || fallo.codigo !== 401) return false;
+    limpiarSesion();
+    pintarTodo();
+    mensaje("Tu sesión ha caducado. Inicia sesión de nuevo; tu biblioteca sigue en este navegador.", "error");
+    return true;
+  }
+
   function ocupados(valor) {
     document.querySelectorAll("[data-cuenta-ocupable]").forEach(boton => {
       boton.disabled = valor;
@@ -356,6 +408,7 @@
     const token = datos.sesion?.token || datos.token || "";
     if (!token || !datos.usuario) throw new Error("El servidor no ha devuelto una sesión válida.");
     perfil = datos.usuario;
+    usuariosAdminCargados = false;
     try {
       sessionStorage.setItem(CLAVE_TOKEN, token);
       sessionStorage.setItem(CLAVE_PERFIL, JSON.stringify(perfil));
@@ -366,6 +419,7 @@
   function limpiarSesion() {
     perfil = null;
     sincronizacionEnEspera = false;
+    usuariosAdminCargados = false;
     try {
       sessionStorage.removeItem(CLAVE_TOKEN);
       sessionStorage.removeItem(CLAVE_PERFIL);
@@ -467,10 +521,7 @@
       if (avisar) mensaje("Biblioteca sincronizada con tu cuenta.", "bien");
       return true;
     } catch (fallo) {
-      if (fallo.codigo === 401) {
-        limpiarSesion();
-        pintarTodo();
-        mensaje("Tu sesión ha caducado. Inicia sesión de nuevo; tu biblioteca sigue en este navegador.", "error");
+      if (manejarSesionCaducada(fallo)) {
       } else if (avisar) {
         mensaje(fallo.message, "error");
       }
@@ -570,7 +621,7 @@
       $("cuentaContrasenaNueva").value = "";
       mensaje("Contraseña cambiada. Las demás sesiones se han cerrado.", "bien");
     } catch (fallo) {
-      mensaje(fallo.message, "error");
+      if (!manejarSesionCaducada(fallo)) mensaje(fallo.message, "error");
     } finally {
       ocupados(false);
     }
@@ -597,7 +648,214 @@
       pintarTodo();
       mensaje("Cuenta borrada. Tu biblioteca sigue guardada en este navegador.", "bien");
     } catch (fallo) {
+      if (!manejarSesionCaducada(fallo)) mensaje(fallo.message, "error");
+    } finally {
+      ocupados(false);
+    }
+  }
+
+
+  function pintarEstadoEnvioRecuperacion() {
+    $("recuperacionEstadoEnvio").textContent =
+      logica.textoEstadoEnvioRecuperacion(correoRecuperacionActivado);
+  }
+
+  async function consultarCorreoRecuperacion() {
+    try {
+      const datos = await peticion("/salud");
+      correoRecuperacionActivado = datos.correoRecuperacion === true;
+    } catch {
+      correoRecuperacionActivado = false;
+    }
+    pintarEstadoEnvioRecuperacion();
+  }
+
+  async function pedirRecuperacion() {
+    const correo = $("recuperacionCorreo").value.trim();
+    if (!correo || !correo.includes("@")) {
+      mensaje("Escribe el correo de tu cuenta.", "error");
+      return;
+    }
+    ocupados(true);
+    mensaje("Pidiendo el enlace de recuperación…");
+    try {
+      const datos = await peticion("/recuperacion", { metodo: "POST", cuerpo: { correo } });
+      correoRecuperacionActivado = datos.envioActivado === true;
+      pintarEstadoEnvioRecuperacion();
+      if (correoRecuperacionActivado) {
+        mensaje("Si ese correo tiene una cuenta, el enlace de recuperación llegará a esa dirección. " +
+          "Caduca en 30 minutos.", "bien");
+      } else {
+        mensaje("Petición registrada, pero el envío por correo aún no está activado, así que todavía " +
+          "no podemos mandarte el enlace. No se ha enviado ningún correo.", "error");
+      }
+    } catch (fallo) {
       mensaje(fallo.message, "error");
+    } finally {
+      ocupados(false);
+    }
+  }
+
+  async function confirmarRecuperacion() {
+    const nueva = $("recuperacionContrasenaNueva").value;
+    const repetida = $("recuperacionContrasenaRepetida").value;
+    if (!tokenRecuperacion) {
+      mensaje("Este enlace de recuperación ya no está disponible. Pide uno nuevo.", "error");
+      return;
+    }
+    if (nueva.length < 10) {
+      mensaje("La contraseña nueva debe tener al menos 10 caracteres.", "error");
+      return;
+    }
+    if (nueva !== repetida) {
+      mensaje("Las dos contraseñas no coinciden.", "error");
+      return;
+    }
+    ocupados(true);
+    mensaje("Guardando tu contraseña nueva…");
+    try {
+      await peticion("/recuperacion/confirmar", {
+        metodo: "POST", cuerpo: { token: tokenRecuperacion, contrasenaNueva: nueva }
+      });
+      tokenRecuperacion = "";
+      $("recuperacionContrasenaNueva").value = "";
+      $("recuperacionContrasenaRepetida").value = "";
+      $("recuperacionConfirmarPanel").classList.add("hidden");
+      try { localStorage.removeItem(CLAVE_INVITADO); } catch {}
+      limpiarSesion();
+      pintarTodo();
+      mensaje("Contraseña cambiada. Inicia sesión con la nueva; las sesiones anteriores se han cerrado.", "bien");
+      $("cuentaCorreo").focus();
+    } catch (fallo) {
+      mensaje(fallo.message, "error");
+    } finally {
+      ocupados(false);
+    }
+  }
+
+  function detectarTokenRecuperacion() {
+    tokenRecuperacion = logica.tokenRecuperacionDesdeUrl(location.href);
+    if (!tokenRecuperacion) return;
+    try {
+      const url = new URL(location.href);
+      url.searchParams.delete("recuperacion");
+      history.replaceState(null, "", url.pathname + url.search + url.hash);
+    } catch {}
+    $("recuperacionConfirmarPanel").classList.remove("hidden");
+    $("cuenta").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("recuperacionContrasenaNueva").focus();
+  }
+
+  async function cargarUsuariosAdmin(forzar = false) {
+    if (!haySesion() || !logica.esAdministrador(perfil) || cargandoUsuariosAdmin) return;
+    if (usuariosAdminCargados && !forzar) return;
+    cargandoUsuariosAdmin = true;
+    mensajeAdmin("Cargando usuarios…");
+    try {
+      const datos = await peticion("/admin/usuarios", { autenticada: true });
+      usuariosAdminCargados = true;
+      pintarUsuariosAdmin(Array.isArray(datos.usuarios) ? datos.usuarios : []);
+      mensajeAdmin("");
+    } catch (fallo) {
+      if (fallo.codigo === 403) {
+        perfil = { ...perfil, rol: "usuario" };
+        guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
+        pintarTodo();
+        mensaje("Tu cuenta ya no tiene permisos de administrador.", "error");
+      } else if (!manejarSesionCaducada(fallo)) {
+        mensajeAdmin(fallo.message, "error");
+      }
+    } finally {
+      cargandoUsuariosAdmin = false;
+    }
+  }
+
+  function pintarUsuariosAdmin(usuarios) {
+    const lista = $("adminLista");
+    lista.replaceChildren();
+    if (!usuarios.length) {
+      lista.append(textoElemento("div", "biblioteca-vacia", "Todavía no hay usuarios registrados."));
+      return;
+    }
+    for (const usuario of usuarios) {
+      const fila = document.createElement("article");
+      fila.className = "admin-usuario";
+      const datos = document.createElement("div");
+      datos.append(textoElemento("div", "admin-nombre", usuario.nombre || "Sin nombre"));
+      datos.append(textoElemento("div", "admin-correo", usuario.correo || ""));
+      const estado = document.createElement("div");
+      estado.className = "cuenta-estado";
+      estado.append(textoElemento("span",
+        "cuenta-insignia" + (usuario.rol === "administrador" ? " fuerte" : ""),
+        usuario.rol === "administrador" ? "Administrador" : "Usuario"));
+      if (usuario.identificador === perfil.identificador) {
+        estado.append(textoElemento("span", "cuenta-insignia fuerte", "Tu cuenta"));
+      }
+      datos.append(estado);
+      datos.append(textoElemento("div", "admin-meta",
+        "Alta: " + (fechaTexto(usuario.creadoEn) || "sin fecha") +
+        " · Último acceso: " + (fechaTexto(usuario.ultimoAccesoEn) || "sin acceso registrado")));
+      fila.append(datos);
+      const acciones = document.createElement("div");
+      acciones.className = "admin-acciones";
+      const gestionable = logica.puedeGestionarUsuario(perfil, usuario);
+      const rolBoton = textoElemento("button", "cuenta-boton",
+        usuario.rol === "administrador" ? "Quitar administrador" : "Hacer administrador");
+      rolBoton.type = "button";
+      rolBoton.disabled = !gestionable;
+      if (!gestionable) rolBoton.title = "Tu propia cuenta está protegida en el panel.";
+      rolBoton.addEventListener("click", () => cambiarRolUsuario(usuario));
+      const borrarBoton = textoElemento("button", "cuenta-boton peligro", "Borrar usuario");
+      borrarBoton.type = "button";
+      borrarBoton.disabled = !gestionable;
+      if (!gestionable) borrarBoton.title = "Tu propia cuenta está protegida en el panel.";
+      borrarBoton.addEventListener("click", () => borrarUsuarioAdmin(usuario));
+      acciones.append(rolBoton, borrarBoton);
+      fila.append(acciones);
+      lista.append(fila);
+    }
+  }
+
+  async function cambiarRolUsuario(usuario) {
+    if (!logica.puedeGestionarUsuario(perfil, usuario)) return;
+    const rolNuevo = usuario.rol === "administrador" ? "usuario" : "administrador";
+    const texto = rolNuevo === "administrador"
+      ? "¿Hacer administrador a " + usuario.correo + "? Podrá gestionar usuarios."
+      : "¿Quitar el rol de administrador a " + usuario.correo + "?";
+    if (!confirm(texto)) return;
+    ocupados(true);
+    document.querySelectorAll(".admin-acciones button").forEach(boton => { boton.disabled = true; });
+    try {
+      await peticion("/admin/usuarios/" + encodeURIComponent(usuario.identificador), {
+        metodo: "PATCH", autenticada: true, cuerpo: { rol: rolNuevo }
+      });
+      usuariosAdminCargados = false;
+      await cargarUsuariosAdmin(true);
+      mensajeAdmin(rolNuevo === "administrador"
+        ? usuario.correo + " ahora es administrador."
+        : usuario.correo + " ya no es administrador.", "bien");
+    } catch (fallo) {
+      if (!manejarSesionCaducada(fallo)) mensajeAdmin(fallo.message, "error");
+    } finally {
+      ocupados(false);
+    }
+  }
+
+  async function borrarUsuarioAdmin(usuario) {
+    if (!logica.puedeGestionarUsuario(perfil, usuario)) return;
+    if (!confirm("Se borrará la cuenta de " + usuario.correo + " y todos sus datos sincronizados " +
+      "(biblioteca, estadísticas, ajustes y sesiones). Esto no se puede deshacer. ¿Continuar?")) return;
+    ocupados(true);
+    document.querySelectorAll(".admin-acciones button").forEach(boton => { boton.disabled = true; });
+    try {
+      await peticion("/admin/usuarios/" + encodeURIComponent(usuario.identificador), {
+        metodo: "DELETE", autenticada: true
+      });
+      usuariosAdminCargados = false;
+      await cargarUsuariosAdmin(true);
+      mensajeAdmin("Usuario " + usuario.correo + " borrado con sus datos.", "bien");
+    } catch (fallo) {
+      if (!manejarSesionCaducada(fallo)) mensajeAdmin(fallo.message, "error");
     } finally {
       ocupados(false);
     }
@@ -636,6 +894,9 @@
     $("cuentaInvitado").classList.toggle("hidden", !invitado);
     $("cuentaConSesion").classList.toggle("hidden", !sesion);
     if (!sesion) $("cuentaEleccion").classList.add("hidden");
+    const administrador = sesion && logica.esAdministrador(perfil);
+    $("panelAdmin").classList.toggle("hidden", !administrador);
+    if (administrador) cargarUsuariosAdmin();
     if (sesion) {
       $("cuentaNombreVisible").textContent = perfil.nombre || "Tu cuenta KEBRAO";
       $("cuentaCorreoVisible").textContent = perfil.correo || "";
@@ -876,6 +1137,28 @@
     $("cuentaSalir").addEventListener("click", cerrarSesion);
     $("cuentaCambiarContrasena").addEventListener("click", cambiarContrasena);
     $("cuentaBorrar").addEventListener("click", borrarCuenta);
+    $("recuperacionAbrir").addEventListener("click", () => {
+      const panel = $("recuperacionPanel");
+      const abrir = panel.classList.contains("hidden");
+      panel.classList.toggle("hidden", !abrir);
+      $("recuperacionAbrir").setAttribute("aria-expanded", String(abrir));
+      if (abrir) {
+        if (!$("recuperacionCorreo").value) $("recuperacionCorreo").value = $("cuentaCorreo").value;
+        pintarEstadoEnvioRecuperacion();
+        consultarCorreoRecuperacion();
+        $("recuperacionCorreo").focus();
+      }
+    });
+    $("recuperacionPedir").addEventListener("click", pedirRecuperacion);
+    $("recuperacionConfirmar").addEventListener("click", confirmarRecuperacion);
+    $("recuperacionCancelar").addEventListener("click", () => {
+      tokenRecuperacion = "";
+      $("recuperacionContrasenaNueva").value = "";
+      $("recuperacionContrasenaRepetida").value = "";
+      $("recuperacionConfirmarPanel").classList.add("hidden");
+      mensaje("Recuperación cancelada. Tu contraseña sigue igual.");
+    });
+    $("adminActualizar").addEventListener("click", () => cargarUsuariosAdmin(true));
     $("bibliotecaHistorial").addEventListener("click", () => {
       vistaMeGusta = false;
       pintarBiblioteca();
@@ -904,6 +1187,7 @@
   async function iniciar() {
     enlazarEventos();
     pintarTodo();
+    detectarTokenRecuperacion();
     if (!haySesion()) return;
     try {
       const datos = await peticion("/perfil", { autenticada: true });
@@ -924,11 +1208,7 @@
       }
       await sincronizar("fusionar", false);
     } catch (fallo) {
-      if (fallo.codigo === 401) {
-        limpiarSesion();
-        pintarTodo();
-        mensaje("Tu sesión ha caducado. Inicia sesión de nuevo; tu biblioteca sigue en este navegador.", "error");
-      }
+      manejarSesionCaducada(fallo);
     }
   }
 

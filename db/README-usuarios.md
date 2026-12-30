@@ -1,4 +1,4 @@
-# Cuentas KEBRAO, fase 2
+# Cuentas KEBRAO, fase 4
 
 La API vive en `functions/api/[[ruta]].js` y responde bajo `/api/...` en el proyecto
 Cloudflare Pages `kebrao-stream`. No toca `/stream` ni `/oyentes`. Sin base de datos
@@ -17,10 +17,10 @@ devuelve 503, así que desplegar este código no rompe la radio.
    debe responder `{"estado":"ok","cuentas":true}`.
 
 En producción la D1 `kebrao-usuarios` ya existe con el esquema de fase 1 y no hay que
-tocarla a mano: la primera sincronización (o el borrado de cuenta) migra sola, creando
-la tabla `canciones_borradas` si falta y añadiendo a `canciones` las columnas
-`actualizado_en` y `letra` si faltan. El esquema versionado ya incluye todo para
-instalaciones nuevas. Las canciones antiguas sin `actualizado_en` se sirven con
+tocarla a mano: la primera sincronización, recuperación o borrado migra sola, creando
+las tablas `canciones_borradas` y `recuperaciones` si faltan y añadiendo a `canciones`
+las columnas `actualizado_en` y `letra` si faltan. El esquema versionado ya incluye
+todo para instalaciones nuevas. Las canciones antiguas sin `actualizado_en` se sirven con
 `actualizadoEn` igual a su `momento` hasta que una sincronización las actualice.
 
 ## Cuenta administradora
@@ -42,8 +42,15 @@ UPDATE usuarios SET rol = 'administrador' WHERE correo = 'correo-de-javier';
 - `GET /api/perfil` y `PATCH /api/perfil` con `nombre`
 - `POST /api/salir` y `POST /api/salir-todas`
 - `POST /api/cambiar-contrasena` con `actual` y `nueva`
-- `DELETE /api/cuenta` con `contrasena` (borra también canciones, tumbas, estadísticas y ajustes)
-- `GET /api/admin/usuarios` solo con rol administrador
+- `DELETE /api/cuenta` con `contrasena` (borra también sesiones, recuperaciones, canciones,
+  tumbas, estadísticas y ajustes)
+- `POST /api/recuperacion` con `correo` (sin sesión; respuesta genérica idéntica exista o no
+  la cuenta, con `envioActivado` según la configuración de correo)
+- `POST /api/recuperacion/confirmar` con `token` y `contrasenaNueva` (sin sesión)
+- `GET /api/admin/usuarios` solo con rol administrador: `identificador`, `nombre`, `correo`,
+  `rol`, `creadoEn` y `ultimoAccesoEn`, nunca huellas ni tokens
+- `PATCH /api/admin/usuarios/:id` con `rol` (`usuario` o `administrador`), solo administrador
+- `DELETE /api/admin/usuarios/:id` solo administrador, borra al usuario y todos sus datos
 - `GET /api/sincronizacion` baja el estado completo del usuario
 - `POST /api/sincronizacion` sube el estado del dispositivo y devuelve el estado ya fusionado
 
@@ -52,6 +59,92 @@ devuelve al registrarse o iniciar sesión y en la base de datos se guarda su hue
 
 Entrar como invitado no necesita API: la radio y la identificación siguen funcionando sin
 cuenta, con la biblioteca local en cada dispositivo, como hasta ahora.
+
+
+## Panel de administrador
+
+La web muestra el panel solo si el perfil tiene rol `administrador`; la API lo exige de
+nuevo en cada petición, así que ocultar el panel no es la seguridad. Un administrador
+puede promover a otros, quitarles el rol y borrarlos con todos sus datos sincronizados
+(sesiones, recuperaciones, canciones, tumbas, estadísticas y ajustes). No puede
+cambiarse su propio rol ni borrarse a sí mismo desde el panel: la API responde 403 y la
+web deshabilita esos botones en su fila. Para borrar su propia cuenta sigue existiendo
+`DELETE /api/cuenta` con su contraseña. Borrar o degradar a otro administrador sí está
+permitido, así que conviene tener claro quién tiene el rol.
+
+## Recuperación de contraseña
+
+`POST /api/recuperacion` responde siempre lo mismo exista o no la cuenta, también si el
+correo no es válido o si se ha superado el límite, para no revelar qué correos están
+registrados. Si la cuenta existe, crea un token aleatorio de 32 bytes, guarda solo su
+huella SHA-256 en `recuperaciones`, invalida cualquier enlace anterior de ese usuario y
+caduca en 30 minutos. Límite de solicitudes: 3 por IP y correo en 15 minutos y 5 por
+correo en una hora; superado el límite no se crea token ni se envía correo, pero la
+respuesta sigue siendo la genérica. Los intentos se guardan como huella en
+`intentos_acceso` y se borran solos en 24 horas.
+
+`POST /api/recuperacion/confirmar` exige contraseña nueva de al menos 10 caracteres,
+comprueba huella, caducidad y un solo uso (marca el token como usado antes de cambiar
+nada, para que dos confirmaciones a la vez no valgan las dos), guarda la contraseña con
+PBKDF2 y sal nueva, y revoca todas las sesiones y tokens de recuperación del usuario.
+Después hay que iniciar sesión con la contraseña nueva; no se crea sesión automática.
+Cambiar la contraseña con sesión también revoca los enlaces de recuperación pendientes.
+Los fallos de confirmación tienen su propio límite por IP (10 en 15 minutos, 429).
+
+La web enlaza «¿Olvidaste tu contraseña?» en el acceso, muestra el mensaje genérico y
+dice con honestidad si el envío por correo aún no está activado (lo sabe por
+`envioActivado` en la respuesta y por `correoRecuperacion` en `GET /api/salud`). El
+enlace que se enviará apunta a la web con `?recuperacion=TOKEN`; al abrirlo, la web
+guarda el token en memoria, lo retira de la URL y muestra el formulario de contraseña
+nueva. Ese flujo ya funciona: lo único que falta es que el correo salga.
+
+### Qué falta para activar el envío por correo
+
+Hoy no hay envío real: sin variables de entorno, la API crea el token pero no manda
+nada, y la web lo dice tal cual en vez de fingir que el correo salió. El gancho ya está
+programado contra la API de Resend y se activa solo cuando están las tres variables en
+el proyecto Pages `kebrao-stream` (Settings, Environment variables; la clave como
+secreto, nunca en el repositorio):
+
+- `CORREO_RESEND_CLAVE`: clave API de Resend.
+- `CORREO_REMITENTE`: remitente con dominio verificado, por ejemplo
+  `KEBRAO <cuentas@tudominio.es>`.
+- `URL_BASE_RECUPERACION`: URL pública HTTPS de la web, a la que se añade
+  `?recuperacion=TOKEN`.
+
+Pasos que quedan, en orden: tener un dominio propio, crear la cuenta en el servicio,
+verificar el dominio con los registros DNS que pida (SPF y DKIM, y DMARC recomendable),
+crear la clave API, poner las tres variables en Cloudflare Pages, redesplegar y probar
+con una cuenta propia que el correo llega y el enlace cambia la contraseña. Hasta que
+eso se haga, nadie debe prometer recuperación por correo a los usuarios.
+
+Opciones gratuitas reales, con límites comprobados en diciembre de 2026 y sujetos a
+cambio (confirmarlos en la página del servicio antes de decidir):
+
+- **Resend** (el gancho programado): plan gratuito de 3.000 correos al mes con tope de
+  100 al día y hasta 3 dominios. De sobra para recuperaciones de una radio pequeña; el
+  tope diario es el límite que importa.
+- **Brevo**: plan gratuito de 300 correos al día, transaccionales incluidos en ese
+  mismo cupo y con marca de Brevo en el correo. Serviría igual, pero su API es otra:
+  usarlo exige adaptar `enviarCorreoRecuperacion`, no solo cambiar variables.
+- **Cloudflare Email Routing** no sirve para esto: solo recibe y reenvía correo de tu
+  dominio, no envía transaccional a usuarios. El envío de Cloudflare (Email Sending)
+  en el plan gratuito solo manda a direcciones verificadas de tu propia cuenta; para
+  enviar a cualquier usuario hace falta el plan Workers de pago.
+
+Sin dominio propio verificado, cualquier servicio serio limitará el envío a pruebas o
+a tu propio correo, y los enlaces acabarían en spam: el dominio es el paso que no se
+puede saltar.
+
+## Privacidad en la web
+
+La página incluye la sección «Qué guardamos y para qué», accesible sin sesión desde el
+acceso y el pie: qué se guarda con cuenta (correo, nombre, fechas, dispositivo de
+sesión, biblioteca, estadísticas y ajustes) y para sincronizar, invitado solo local,
+contraseñas y tokens como huella, sin venta ni seguimiento publicitario, que no es
+cifrado de extremo a extremo, borrado de cuenta desde la propia página y contacto de
+derechos en el correo público de Javier. Si cambia lo que se guarda, hay que actualizar
+esa sección a la vez que el código.
 
 ## Sincronización
 
@@ -133,7 +226,13 @@ con Google, no bajar las iteraciones a niveles inseguros.
 
 `node tools/probar-usuarios.mjs` levanta el esquema en SQLite en memoria y prueba registro,
 duplicado, acceso, perfil, cambio de contraseña, cierre de sesión, permisos de
-administrador y borrado de cuenta contra el código real de la API. De sincronización
+administrador y borrado de cuenta contra el código real de la API. De la fase 4 prueba la
+lista admin sin huellas, promover y quitar administrador, la protección de la propia
+cuenta, el borrado admin en cascada, la respuesta genérica de recuperación exista o no la
+cuenta, huella y caducidad de 30 minutos, invalidación del enlace anterior, un solo uso,
+caducidad, revocación de sesiones, el límite por IP y correo, el gancho de Resend con
+`fetch` simulado (sin variables no envía; con variables envía el enlace y el token nunca
+va en la respuesta) y la migración automática de `recuperaciones`. De sincronización
 prueba subida y bajada, fusión de duplicados con acentos y mayúsculas, `veces` máximo,
 favorito por fecha y en empate, tumba que no resucita ni con fecha igual, revival
 posterior, estadísticas por máximo sin doble conteo al resincronizar, ajustes por fecha,

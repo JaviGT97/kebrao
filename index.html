@@ -176,11 +176,28 @@
             <button class="cuenta-boton" id="cuentaCrear" type="button" data-cuenta-ocupable>Crear cuenta</button>
           </div>
         </form>
+        <div class="cuenta-botones">
+          <button class="cuenta-boton enlace" id="recuperacionAbrir" type="button" aria-expanded="false" aria-controls="recuperacionPanel">¿Olvidaste tu contraseña?</button>
+        </div>
+        <div id="recuperacionPanel" class="cuenta-eleccion hidden">
+          <h3>Recuperar contraseña</h3>
+          <p class="cuenta-texto" id="recuperacionEstadoEnvio">El envío por correo aún no está activado: de momento no podemos mandarte el enlace. El flujo está preparado y, en cuanto el correo se active, el enlace caducará en 30 minutos y servirá una sola vez.</p>
+          <div class="cuenta-formulario">
+            <label class="cuenta-campo">Correo de tu cuenta
+              <input id="recuperacionCorreo" type="email" autocomplete="email">
+            </label>
+          </div>
+          <div class="cuenta-botones">
+            <button class="cuenta-boton principal" id="recuperacionPedir" type="button" data-cuenta-ocupable>Pedir enlace de recuperación</button>
+          </div>
+          <p class="cuenta-texto">Por seguridad, la respuesta será la misma exista o no una cuenta con ese correo.</p>
+        </div>
         <div class="cuenta-separador">O</div>
         <div class="cuenta-botones">
           <button class="cuenta-boton principal" id="cuentaInvitadoBoton" type="button">Entrar como invitado</button>
         </div>
         <p class="cuenta-texto">Como invitado, tu biblioteca quedará solo en este navegador.</p>
+        <p class="cuenta-texto"><a class="cuenta-enlace" href="#privacidad">Qué guardamos y para qué: privacidad</a></p>
       </div>
       <div id="cuentaInvitado" class="hidden">
         <h2 class="cuenta-titulo">Modo invitado</h2>
@@ -233,6 +250,22 @@
           <button class="cuenta-boton peligro" id="cuentaBorrar" type="button" data-cuenta-ocupable>Borrar cuenta</button>
         </div>
       </div>
+      <div id="recuperacionConfirmarPanel" class="cuenta-eleccion hidden">
+        <h3>Elige una contraseña nueva</h3>
+        <p class="cuenta-texto">Has llegado desde un enlace de recuperación. Caduca en 30 minutos desde que se pidió y solo sirve una vez. Al guardarla se cerrarán todas tus sesiones anteriores.</p>
+        <div class="cuenta-formulario">
+          <label class="cuenta-campo">Contraseña nueva
+            <input id="recuperacionContrasenaNueva" type="password" autocomplete="new-password" minlength="10">
+          </label>
+          <label class="cuenta-campo">Repite la contraseña nueva
+            <input id="recuperacionContrasenaRepetida" type="password" autocomplete="new-password" minlength="10">
+          </label>
+        </div>
+        <div class="cuenta-botones">
+          <button class="cuenta-boton principal" id="recuperacionConfirmar" type="button" data-cuenta-ocupable>Guardar contraseña nueva</button>
+          <button class="cuenta-boton" id="recuperacionCancelar" type="button">Cancelar</button>
+        </div>
+      </div>
       <p class="cuenta-mensaje" id="cuentaMensaje" role="status" aria-live="polite"></p>
     </article>
 
@@ -270,9 +303,33 @@
         <div><h3>Canciones más repetidas</h3><ol id="estadisticaCanciones"></ol></div>
       </div>
     </article>
+
+    <article class="card cuenta-ancha hidden" id="panelAdmin">
+      <div class="label">ADMINISTRACIÓN</div>
+      <h2 class="cuenta-titulo">Usuarios</h2>
+      <p class="cuenta-texto">Solo visible con rol administrador. Puedes promover o quitar administradores y borrar usuarios con todos sus datos sincronizados. Tu propia cuenta está protegida aquí y en el servidor: no puedes cambiarte el rol ni borrarte desde este panel.</p>
+      <div class="cuenta-botones">
+        <button class="cuenta-boton" id="adminActualizar" type="button" data-cuenta-ocupable>Actualizar lista</button>
+      </div>
+      <p class="cuenta-mensaje" id="adminMensaje" role="status" aria-live="polite"></p>
+      <div class="admin-lista" id="adminLista"></div>
+    </article>
+
+    <article class="card cuenta-ancha" id="privacidad">
+      <div class="label">PRIVACIDAD</div>
+      <h2 class="cuenta-titulo">Qué guardamos y para qué</h2>
+      <ul class="privacidad-lista">
+        <li><b>Con cuenta</b> guardamos tu correo, tu nombre visible, la fecha de alta y de último acceso, el dispositivo de cada sesión, tu biblioteca (Historial y Me gusta, con sus datos de canción), tus estadísticas de escucha e identificación y tus ajustes de sonido. Sirve solo para que entres y para sincronizar todo eso entre la web y la app.</li>
+        <li><b>Como invitado</b> no se crea cuenta ni se sube tu biblioteca: queda solo en este navegador o en tu móvil.</li>
+        <li><b>Contraseñas y enlaces:</b> nunca guardamos tu contraseña tal cual, solo su huella con sal (PBKDF2). Los tokens de sesión y de recuperación también se guardan solo como huella; el de recuperación caduca en 30 minutos y sirve una sola vez. Para frenar ataques guardamos además huellas de intentos de acceso y recuperación, que se borran solas en 24 horas.</li>
+        <li><b>Sin venta ni seguimiento publicitario:</b> no vendemos tus datos ni los usamos para publicidad. Esto no es cifrado de extremo a extremo: quien administra el servidor podría ver los datos sincronizados, así que no guardes en tu biblioteca nada que no quieras compartir con la administración de KEBRAO.</li>
+        <li><b>Borrar es fácil:</b> con sesión iniciada puedes borrar tu cuenta y sus datos sincronizados desde esta misma página, en «Borrar cuenta». La copia local de este navegador se conserva hasta que la borres tú.</li>
+        <li><b>Tus derechos:</b> para acceder, corregir o borrar tus datos, o para cualquier duda de privacidad, escribe a <a class="cuenta-enlace" href="mailto:garridoterronjavier@gmail.com">garridoterronjavier@gmail.com</a>.</li>
+      </ul>
+    </article>
   </section>
 
-  <footer>KEBRAO · BREAKBEAT 24/7 · SI SATURA, BAJA UNOS dB</footer>
+  <footer>KEBRAO · BREAKBEAT 24/7 · SI SATURA, BAJA UNOS dB · <a class="cuenta-enlace" href="#privacidad">PRIVACIDAD</a></footer>
 </div>
 <div class="toast" id="toast" role="status"></div>
 

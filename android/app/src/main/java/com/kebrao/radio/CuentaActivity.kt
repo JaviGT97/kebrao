@@ -1,7 +1,12 @@
 package com.kebrao.radio
 
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -38,7 +43,13 @@ class CuentaActivity : AppCompatActivity() {
     private lateinit var campoContrasenaNuevaRepetida: TextInputEditText
     private lateinit var seccionBorrarCuenta: View
     private lateinit var campoContrasenaBorrar: TextInputEditText
+    private lateinit var seccionAdministrador: MaterialCardView
+    private lateinit var textoEstadoAdministrador: TextView
+    private lateinit var contenedorUsuarios: LinearLayout
+    private lateinit var textoPrivacidad: TextView
+    private lateinit var botonPrivacidad: MaterialButton
     private var operando = false
+    private var usuariosSolicitados = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +76,11 @@ class CuentaActivity : AppCompatActivity() {
         campoContrasenaNuevaRepetida = findViewById(R.id.campoContrasenaNuevaRepetida)
         seccionBorrarCuenta = findViewById(R.id.seccionBorrarCuenta)
         campoContrasenaBorrar = findViewById(R.id.campoContrasenaBorrar)
+        seccionAdministrador = findViewById(R.id.seccionAdministrador)
+        textoEstadoAdministrador = findViewById(R.id.textoEstadoAdministrador)
+        contenedorUsuarios = findViewById(R.id.contenedorUsuarios)
+        textoPrivacidad = findViewById(R.id.textoPrivacidad)
+        botonPrivacidad = findViewById(R.id.botonPrivacidad)
 
         findViewById<MaterialButton>(R.id.botonVolverCuenta).setOnClickListener { finish() }
         findViewById<MaterialButton>(R.id.botonIniciarSesion).setOnClickListener {
@@ -103,6 +119,17 @@ class CuentaActivity : AppCompatActivity() {
         }
         findViewById<MaterialButton>(R.id.botonBorrarCuenta).setOnClickListener {
             confirmarBorrarCuenta()
+        }
+        findViewById<MaterialButton>(R.id.botonOlvidasteContrasena).setOnClickListener {
+            pedirCorreoRecuperacion()
+        }
+        findViewById<MaterialButton>(R.id.botonActualizarUsuarios).setOnClickListener {
+            cargarUsuarios()
+        }
+        botonPrivacidad.setOnClickListener {
+            val mostrar = textoPrivacidad.visibility != View.VISIBLE
+            textoPrivacidad.visibility = if (mostrar) View.VISIBLE else View.GONE
+            botonPrivacidad.text = if (mostrar) "Ocultar privacidad" else "Ver privacidad"
         }
         Cuenta.observarAjustes(this)
         refrescarPantalla()
@@ -147,16 +174,32 @@ class CuentaActivity : AppCompatActivity() {
             textoErrorSincronizacion.visibility =
                 if (error.isBlank()) View.GONE else View.VISIBLE
         }
+        val administrador = modo == ModoCuenta.CON_SESION && Cuenta.esAdministrador(this)
+        seccionAdministrador.visibility = if (administrador) View.VISIBLE else View.GONE
+        if (!administrador) {
+            usuariosSolicitados = false
+            contenedorUsuarios.removeAllViews()
+        } else if (!usuariosSolicitados && !operando) {
+            cargarUsuarios()
+        }
     }
 
     private fun cargarPerfil() {
         Thread {
+            var sesionCaducada = false
             try {
                 Cuenta.perfil(this)
+            } catch (excepcion: ExcepcionCuenta) {
+                sesionCaducada = excepcion.codigo == 401
             } catch (_: Exception) {
             }
             runOnUiThread {
-                if (!isFinishing && !isDestroyed) refrescarPantalla()
+                if (!isFinishing && !isDestroyed) {
+                    refrescarPantalla()
+                    if (sesionCaducada) {
+                        mostrarError("Tu sesión ha caducado. Inicia sesión de nuevo.")
+                    }
+                }
             }
         }.start()
     }
@@ -369,6 +412,272 @@ class CuentaActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun pedirCorreoRecuperacion() {
+        val campo = EditText(this).apply {
+            hint = "Correo electrónico"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setText(campoCorreo.text?.toString()?.trim() ?: "")
+            setSelection(text.length)
+            setTextColor(Color.parseColor("#F4F1E8"))
+            setHintTextColor(Color.parseColor("#9A998F"))
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("¿Olvidaste tu contraseña?")
+            .setMessage(
+                "Escribe el correo de tu cuenta. Ojo: el envío de correos de recuperación " +
+                    "todavía no está activado, así que de momento no te llegará ningún mensaje."
+            )
+            .setView(campo)
+            .setPositiveButton("Solicitar recuperación") { _, _ ->
+                val correo = campo.text?.toString()?.trim() ?: ""
+                if (correo.isBlank() || !correo.contains("@")) {
+                    mostrarError("Escribe un correo válido para pedir la recuperación.")
+                    return@setPositiveButton
+                }
+                operar(
+                    accion = { Cuenta.solicitarRecuperacion(this, correo) },
+                    exito = {
+                        mostrarMensaje(
+                            "Solicitud registrada. Si ese correo tiene cuenta, la recuperación " +
+                                "quedará preparada, pero el envío de correos todavía no está " +
+                                "activado y aún no te llegará ningún mensaje. Si necesitas " +
+                                "entrar ya, escribe a garridoterronjavier@gmail.com."
+                        )
+                    }
+                )
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun cargarUsuarios() {
+        if (operando) return
+        usuariosSolicitados = true
+        textoEstadoAdministrador.text = "Cargando usuarios…"
+        operando = true
+        textoError.visibility = View.GONE
+        progreso.visibility = View.VISIBLE
+        cambiarBotonesActivos(false)
+        Thread {
+            try {
+                val usuarios = Cuenta.listarUsuariosAdministrados(this)
+                runOnUiThread {
+                    terminarOperacion()
+                    if (!isFinishing && !isDestroyed) pintarUsuarios(usuarios)
+                }
+            } catch (excepcion: ExcepcionCuenta) {
+                runOnUiThread {
+                    terminarOperacion()
+                    if (!isFinishing && !isDestroyed) {
+                        refrescarPantalla()
+                        textoEstadoAdministrador.text =
+                            "No se ha podido cargar la lista. Pulsa «Actualizar lista de " +
+                                "usuarios» para reintentar."
+                        mostrarError(
+                            excepcion.message ?: "No se ha podido cargar la lista de usuarios."
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    terminarOperacion()
+                    if (!isFinishing && !isDestroyed) {
+                        refrescarPantalla()
+                        textoEstadoAdministrador.text =
+                            "No se ha podido cargar la lista. Pulsa «Actualizar lista de " +
+                                "usuarios» para reintentar."
+                        mostrarError(
+                            "No se ha podido cargar la lista de usuarios. " +
+                                "Comprueba tu conexión e inténtalo de nuevo."
+                        )
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun pintarUsuarios(usuarios: List<UsuarioAdministrado>) {
+        contenedorUsuarios.removeAllViews()
+        textoEstadoAdministrador.text = when (usuarios.size) {
+            0 -> "Todavía no hay usuarios registrados."
+            1 -> "1 usuario registrado."
+            else -> "${usuarios.size} usuarios registrados."
+        }
+        val correoPropio = Cuenta.usuarioActual(this)?.correo ?: ""
+        usuarios.forEach { usuario ->
+            contenedorUsuarios.addView(filaUsuario(usuario, correoPropio))
+        }
+    }
+
+    private fun filaUsuario(usuario: UsuarioAdministrado, correoPropio: String): View {
+        val esPropio = correoPropio.isNotBlank() &&
+            usuario.correo.equals(correoPropio, ignoreCase = true)
+        val esAdministrador = usuario.rol.trim().lowercase() in listOf("admin", "administrador")
+        val fila = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(14) }
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setBackgroundColor(Color.parseColor("#1A1A1A"))
+        }
+        fila.addView(textoFila(
+            usuario.nombre.ifBlank { usuario.correo.ifBlank { "Sin nombre" } },
+            16f, "#F4F1E8", true
+        ))
+        if (usuario.correo.isNotBlank()) {
+            fila.addView(textoFila(usuario.correo, 14f, "#9A998F", false, 4))
+        }
+        fila.addView(textoFila(
+            when {
+                esPropio && esAdministrador -> "ADMINISTRADOR · TU CUENTA"
+                esPropio -> "TU CUENTA"
+                esAdministrador -> "ADMINISTRADOR"
+                else -> "USUARIO"
+            },
+            12f, "#C8FF2E", true, 8
+        ))
+        fila.addView(textoFila(
+            "Alta: " + formatearFecha(usuario.creadoEn), 13f, "#9A998F", false, 8
+        ))
+        fila.addView(textoFila(
+            "Último acceso: " + formatearFecha(usuario.ultimoAccesoEn),
+            13f, "#9A998F", false, 2
+        ))
+        if (!esPropio) {
+            val botonRol = botonFila(
+                if (esAdministrador) {
+                    "Quitar administrador"
+                } else {
+                    "Hacer administrador"
+                },
+                "#C8FF2E", "#C8FF2E"
+            )
+            botonRol.setOnClickListener {
+                confirmarCambiarRol(usuario, !esAdministrador)
+            }
+            fila.addView(botonRol)
+            val botonBorrar = botonFila("Borrar usuario", "#FF5C8A", "#4A1F2C")
+            botonBorrar.setOnClickListener { confirmarBorrarUsuario(usuario) }
+            fila.addView(botonBorrar)
+        }
+        return fila
+    }
+
+    private fun textoFila(
+        texto: String,
+        tamano: Float,
+        color: String,
+        negrita: Boolean,
+        margenSuperior: Int = 0
+    ): TextView = TextView(this).apply {
+        text = texto
+        textSize = tamano
+        setTextColor(Color.parseColor(color))
+        if (negrita) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(margenSuperior) }
+    }
+
+    private fun botonFila(texto: String, colorTexto: String, colorBorde: String): MaterialButton =
+        MaterialButton(this).apply {
+            text = texto
+            textSize = 14f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(Color.parseColor(colorTexto))
+            backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+            strokeColor = ColorStateList.valueOf(Color.parseColor(colorBorde))
+            strokeWidth = dp(1)
+            cornerRadius = dp(16)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+            ).apply { topMargin = dp(10) }
+        }
+
+    private fun formatearFecha(momento: Long): String =
+        if (momento > 0L) {
+            SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "ES")).format(Date(momento))
+        } else {
+            "sin datos"
+        }
+
+    private fun confirmarCambiarRol(usuario: UsuarioAdministrado, hacerAdministrador: Boolean) {
+        val nombreVisible = usuario.nombre.ifBlank { usuario.correo }
+        AlertDialog.Builder(this)
+            .setTitle(
+                if (hacerAdministrador) {
+                    "¿Hacer administrador?"
+                } else {
+                    "¿Quitar administrador?"
+                }
+            )
+            .setMessage(
+                if (hacerAdministrador) {
+                    "$nombreVisible (${usuario.correo}) podrá ver la lista de usuarios, " +
+                        "cambiar roles y borrar cuentas."
+                } else {
+                    "$nombreVisible (${usuario.correo}) dejará de ser administrador y " +
+                        "volverá a ser un usuario normal."
+                }
+            )
+            .setPositiveButton(
+                if (hacerAdministrador) "Hacer administrador" else "Quitar administrador"
+            ) { _, _ ->
+                operar(
+                    accion = {
+                        Cuenta.cambiarRolUsuarioAdministrado(
+                            this,
+                            usuario.identificador,
+                            if (hacerAdministrador) "administrador" else "usuario"
+                        )
+                    },
+                    exito = {
+                        mostrarMensaje(
+                            if (hacerAdministrador) {
+                                "$nombreVisible ya es administrador."
+                            } else {
+                                "$nombreVisible ya no es administrador."
+                            }
+                        )
+                        cargarUsuarios()
+                    }
+                )
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun confirmarBorrarUsuario(usuario: UsuarioAdministrado) {
+        val nombreVisible = usuario.nombre.ifBlank { usuario.correo }
+        AlertDialog.Builder(this)
+            .setTitle("¿Borrar este usuario?")
+            .setMessage(
+                "Se borrará la cuenta de $nombreVisible (${usuario.correo}) y sus datos " +
+                    "sincronizados en el servidor. Esto no se puede deshacer."
+            )
+            .setPositiveButton("Borrar usuario") { _, _ ->
+                operar(
+                    accion = {
+                        Cuenta.borrarUsuarioAdministrado(this, usuario.identificador)
+                    },
+                    exito = {
+                        mostrarMensaje("Usuario $nombreVisible borrado.")
+                        cargarUsuarios()
+                    }
+                )
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun dp(valor: Int): Int =
+        (valor * resources.displayMetrics.density).toInt()
+
     private fun <T> operar(accion: () -> T, exito: (T) -> Unit) {
         if (operando) return
         operando = true
@@ -420,7 +729,9 @@ class CuentaActivity : AppCompatActivity() {
             R.id.botonGuardarContrasena,
             R.id.botonCerrarSesion,
             R.id.botonMostrarBorrarCuenta,
-            R.id.botonBorrarCuenta
+            R.id.botonBorrarCuenta,
+            R.id.botonOlvidasteContrasena,
+            R.id.botonActualizarUsuarios
         ).forEach { identificador ->
             findViewById<MaterialButton>(identificador).isEnabled = activos
         }
