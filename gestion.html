@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KEBRAO Gestión</title>
+<meta name="description" content="Panel de gestión de usuarios de KEBRAO. Acceso solo para administradores.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#070707">
+<link rel="preconnect" href="https://kebrao-stream.pages.dev">
+<link rel="manifest" href="gestion.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/gestion-web.css?v=20261230-132">
+</head>
+<body>
+<div class="gestion-marco">
+  <header class="gestion-cabecera">
+    <div class="gestion-marca"><i></i>KEBRAO</div>
+    <a class="gestion-volver" href="index.html">Volver a la radio</a>
+  </header>
+
+  <main>
+    <section class="gestion-tarjeta gestion-acceso" id="gestionAcceso" aria-labelledby="gestionTituloAcceso">
+      <div class="gestion-etiqueta">GESTIÓN</div>
+      <h1 class="gestion-titulo" id="gestionTituloAcceso">Panel de gestión</h1>
+      <p class="gestion-texto">Acceso solo para administradores. Inicia sesión con tu cuenta KEBRAO; el servidor vuelve a comprobar tu rol antes de mostrar ningún dato.</p>
+      <form class="gestion-formulario" id="gestionFormulario">
+        <label class="gestion-campo">Correo electrónico
+          <input id="gestionCorreo" type="email" autocomplete="email" required>
+        </label>
+        <label class="gestion-campo">Contraseña
+          <input id="gestionContrasena" type="password" autocomplete="current-password" required>
+        </label>
+        <button class="gestion-boton principal" id="gestionEntrar" type="submit">Entrar en gestión</button>
+      </form>
+      <p class="gestion-mensaje" id="gestionMensajeAcceso" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="gestion-panel hidden" id="gestionPanel" aria-labelledby="gestionTituloPanel">
+      <div class="gestion-tarjeta">
+        <div class="gestion-panel-cabecera">
+          <div class="gestion-perfil">
+            <div class="gestion-etiqueta">ADMINISTRACIÓN</div>
+            <h1 class="gestion-titulo" id="gestionTituloPanel">Usuarios</h1>
+            <p class="gestion-texto gestion-perfil-linea"><span id="gestionPerfilNombre"></span> · <span id="gestionPerfilCorreo"></span></p>
+          </div>
+          <div class="gestion-botones">
+            <button class="gestion-boton" id="gestionActualizar" type="button" data-gestion-ocupable>Actualizar lista</button>
+            <button class="gestion-boton" id="gestionSalir" type="button" data-gestion-ocupable>Cerrar sesión</button>
+          </div>
+        </div>
+        <p class="gestion-texto">Puedes promover o quitar administradores y borrar usuarios con todos sus datos sincronizados. Tu propia cuenta está protegida: no tiene acciones en este panel.</p>
+        <div class="gestion-resumen">
+          <div class="gestion-dato"><strong id="gestionTotal">0</strong><span>Usuarios en total</span></div>
+          <div class="gestion-dato"><strong id="gestionAdministradores">0</strong><span>Administradores</span></div>
+        </div>
+        <div class="gestion-herramientas">
+          <label class="gestion-campo">Buscar por nombre o correo
+            <input id="gestionBuscar" type="search" autocomplete="off" placeholder="Escribe para filtrar la lista">
+          </label>
+          <label class="gestion-campo">Rol
+            <select id="gestionFiltro">
+              <option value="todos">Todos los roles</option>
+              <option value="administrador">Solo administradores</option>
+              <option value="usuario">Solo usuarios</option>
+            </select>
+          </label>
+        </div>
+        <p class="gestion-mensaje" id="gestionMensaje" role="status" aria-live="polite"></p>
+        <p class="gestion-visibles" id="gestionVisibles"></p>
+        <div class="gestion-lista" id="gestionLista"></div>
+      </div>
+    </section>
+
+    <p class="gestion-nota">Acceso directo: abre el menú de tu navegador y elige «Añadir a pantalla de inicio» o «Instalar aplicación» para guardar KEBRAO Gestión como una app aparte de la radio.</p>
+    <noscript><p class="gestion-nota">El panel de gestión necesita JavaScript para iniciar sesión de forma segura.</p></noscript>
+  </main>
+</div>
+<script src="assets/gestion-web.js?v=20261230-132"></script>
+</body>
+</html>

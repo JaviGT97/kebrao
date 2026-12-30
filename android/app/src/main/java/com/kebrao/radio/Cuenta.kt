@@ -12,7 +12,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.security.KeyStore
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -27,14 +26,6 @@ data class UsuarioCuenta(
     val rol: String
 )
 
-data class UsuarioAdministrado(
-    val identificador: String,
-    val nombre: String,
-    val correo: String,
-    val rol: String,
-    val creadoEn: Long,
-    val ultimoAccesoEn: Long
-)
 
 enum class ModoCuenta { SIN_SESION, INVITADO, CON_SESION }
 
@@ -201,50 +192,6 @@ object Cuenta {
     fun esAdministrador(contexto: Context): Boolean =
         usuarioActual(contexto)?.rol?.trim()?.lowercase() in listOf("admin", "administrador")
 
-    fun listarUsuariosAdministrados(contexto: Context): List<UsuarioAdministrado> {
-        val respuesta = peticionAdministrada(contexto, "GET", "/admin/usuarios", null)
-        val arreglo = respuesta.optJSONArray("usuarios")
-            ?: throw ExcepcionCuenta(
-                "El servidor ha devuelto una lista de usuarios no válida. Inténtalo de nuevo."
-            )
-        val usuarios = mutableListOf<UsuarioAdministrado>()
-        for (indice in 0 until arreglo.length()) {
-            val objeto = arreglo.optJSONObject(indice) ?: continue
-            val identificador = objeto.optString("identificador")
-                .ifBlank { objeto.optString("id") }
-            if (identificador.isBlank()) continue
-            usuarios.add(
-                UsuarioAdministrado(
-                    identificador = identificador,
-                    nombre = objeto.optString("nombre")
-                        .ifBlank { objeto.optString("nombre_visible") },
-                    correo = objeto.optString("correo"),
-                    rol = objeto.optString("rol"),
-                    creadoEn = analizarCaducidad(
-                        objeto.opt("creadoEn") ?: objeto.opt("creado_en")
-                    ),
-                    ultimoAccesoEn = analizarCaducidad(
-                        objeto.opt("ultimoAccesoEn") ?: objeto.opt("ultimo_acceso_en")
-                    )
-                )
-            )
-        }
-        return usuarios
-    }
-
-    fun cambiarRolUsuarioAdministrado(contexto: Context, identificador: String, rol: String) {
-        val cuerpo = JSONObject().put("rol", rol)
-        peticionAdministrada(
-            contexto, "PATCH", "/admin/usuarios/" + codificarRuta(identificador), cuerpo
-        )
-    }
-
-    fun borrarUsuarioAdministrado(contexto: Context, identificador: String) {
-        peticionAdministrada(
-            contexto, "DELETE", "/admin/usuarios/" + codificarRuta(identificador), null
-        )
-    }
-
     fun solicitarRecuperacion(contexto: Context, correo: String) {
         val cuerpo = JSONObject().put("correo", correo.trim())
         try {
@@ -257,33 +204,6 @@ object Cuenta {
                 )
             }
             throw excepcion
-        }
-    }
-
-    private fun codificarRuta(valor: String): String =
-        URLEncoder.encode(valor, "UTF-8").replace("+", "%20")
-
-    private fun peticionAdministrada(
-        contexto: Context,
-        metodo: String,
-        ruta: String,
-        cuerpo: JSONObject?
-    ): JSONObject {
-        try {
-            return peticion(contexto, metodo, ruta, cuerpo, true)
-        } catch (excepcion: ExcepcionCuenta) {
-            when (excepcion.codigo) {
-                401 -> {
-                    limpiarSesion(contexto)
-                    throw ExcepcionCuenta(
-                        "Tu sesión ha caducado. Inicia sesión de nuevo.", 401
-                    )
-                }
-                403 -> throw ExcepcionCuenta(
-                    "Ya no tienes permiso de administrador para hacer esto.", 403
-                )
-                else -> throw excepcion
-            }
         }
     }
 

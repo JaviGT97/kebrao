@@ -239,11 +239,6 @@
       return Boolean(perfil && perfil.rol === "administrador");
     }
 
-    function puedeGestionarUsuario(perfil, usuario) {
-      return esAdministrador(perfil) && Boolean(usuario && usuario.identificador) &&
-        usuario.identificador !== perfil.identificador;
-    }
-
     function tokenRecuperacionDesdeUrl(urlTexto) {
       try {
         const token = new URL(String(urlTexto || "")).searchParams.get("recuperacion") || "";
@@ -319,7 +314,7 @@
     return {
       normalizarClave, claveCancion, limpiarCancion, limpiarEstado,
       fusionarEstados, resumenEstadisticas, portadaSegura, estadoVacio,
-      esAdministrador, puedeGestionarUsuario, tokenRecuperacionDesdeUrl,
+      esAdministrador, tokenRecuperacionDesdeUrl,
       textoEstadoEnvioRecuperacion, cambiosDuranteSincronizacion,
       hayCambiosSincronizacion, fechaTexto
     };
@@ -350,8 +345,6 @@
   let aplicandoAjustesRemotos = false;
   let tokenRecuperacion = "";
   let correoRecuperacionActivado = null;
-  let usuariosAdminCargados = false;
-  let cargandoUsuariosAdmin = false;
   let accediendo = false;
 
   function leerJson(almacen, clave, defecto) {
@@ -409,13 +402,6 @@
     elemento.className = "cuenta-mensaje" + (tipo ? " " + tipo : "");
   }
 
-  function mensajeAdmin(texto, tipo = "") {
-    const elemento = $("adminMensaje");
-    if (!elemento) return;
-    elemento.textContent = texto || "";
-    elemento.className = "cuenta-mensaje" + (tipo ? " " + tipo : "");
-  }
-
   function manejarSesionCaducada(fallo) {
     if (!fallo || fallo.codigo !== 401) return false;
     limpiarSesion();
@@ -460,7 +446,6 @@
     const token = datos.sesion?.token || datos.token || "";
     if (!token || !datos.usuario) throw new Error("El servidor no ha devuelto una sesión válida.");
     perfil = datos.usuario;
-    usuariosAdminCargados = false;
     try {
       sessionStorage.setItem(CLAVE_TOKEN, token);
       sessionStorage.setItem(CLAVE_PERFIL, JSON.stringify(perfil));
@@ -471,7 +456,6 @@
   function limpiarSesion() {
     perfil = null;
     sincronizacionEnEspera = false;
-    usuariosAdminCargados = false;
     try {
       sessionStorage.removeItem(CLAVE_TOKEN);
       sessionStorage.removeItem(CLAVE_PERFIL);
@@ -813,121 +797,6 @@
     $("recuperacionContrasenaNueva").focus();
   }
 
-  async function cargarUsuariosAdmin(forzar = false) {
-    if (!haySesion() || !logica.esAdministrador(perfil) || cargandoUsuariosAdmin) return;
-    if (usuariosAdminCargados && !forzar) return;
-    cargandoUsuariosAdmin = true;
-    mensajeAdmin("Cargando usuarios…");
-    try {
-      const datos = await peticion("/admin/usuarios", { autenticada: true });
-      usuariosAdminCargados = true;
-      pintarUsuariosAdmin(Array.isArray(datos.usuarios) ? datos.usuarios : []);
-      mensajeAdmin("");
-    } catch (fallo) {
-      if (fallo.codigo === 403) {
-        perfil = { ...perfil, rol: "usuario" };
-        guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
-        pintarTodo();
-        mensaje("Tu cuenta ya no tiene permisos de administrador.", "error");
-      } else if (!manejarSesionCaducada(fallo)) {
-        mensajeAdmin(fallo.message, "error");
-      }
-    } finally {
-      cargandoUsuariosAdmin = false;
-    }
-  }
-
-  function pintarUsuariosAdmin(usuarios) {
-    const lista = $("adminLista");
-    lista.replaceChildren();
-    if (!usuarios.length) {
-      lista.append(textoElemento("div", "biblioteca-vacia", "Todavía no hay usuarios registrados."));
-      return;
-    }
-    for (const usuario of usuarios) {
-      const fila = document.createElement("article");
-      fila.className = "admin-usuario";
-      const datos = document.createElement("div");
-      datos.append(textoElemento("div", "admin-nombre", usuario.nombre || "Sin nombre"));
-      datos.append(textoElemento("div", "admin-correo", usuario.correo || ""));
-      const estado = document.createElement("div");
-      estado.className = "cuenta-estado";
-      estado.append(textoElemento("span",
-        "cuenta-insignia" + (usuario.rol === "administrador" ? " fuerte" : ""),
-        usuario.rol === "administrador" ? "Administrador" : "Usuario"));
-      if (usuario.identificador === perfil.identificador) {
-        estado.append(textoElemento("span", "cuenta-insignia fuerte", "Tu cuenta"));
-      }
-      datos.append(estado);
-      datos.append(textoElemento("div", "admin-meta",
-        "Alta: " + (fechaTexto(usuario.creadoEn) || "sin fecha") +
-        " · Último acceso: " + (fechaTexto(usuario.ultimoAccesoEn) || "sin acceso registrado")));
-      fila.append(datos);
-      const acciones = document.createElement("div");
-      acciones.className = "admin-acciones";
-      const gestionable = logica.puedeGestionarUsuario(perfil, usuario);
-      const rolBoton = textoElemento("button", "cuenta-boton",
-        usuario.rol === "administrador" ? "Quitar administrador" : "Hacer administrador");
-      rolBoton.type = "button";
-      rolBoton.disabled = !gestionable;
-      if (!gestionable) rolBoton.title = "Tu propia cuenta está protegida en el panel.";
-      rolBoton.addEventListener("click", () => cambiarRolUsuario(usuario));
-      const borrarBoton = textoElemento("button", "cuenta-boton peligro", "Borrar usuario");
-      borrarBoton.type = "button";
-      borrarBoton.disabled = !gestionable;
-      if (!gestionable) borrarBoton.title = "Tu propia cuenta está protegida en el panel.";
-      borrarBoton.addEventListener("click", () => borrarUsuarioAdmin(usuario));
-      acciones.append(rolBoton, borrarBoton);
-      fila.append(acciones);
-      lista.append(fila);
-    }
-  }
-
-  async function cambiarRolUsuario(usuario) {
-    if (!logica.puedeGestionarUsuario(perfil, usuario)) return;
-    const rolNuevo = usuario.rol === "administrador" ? "usuario" : "administrador";
-    const texto = rolNuevo === "administrador"
-      ? "¿Hacer administrador a " + usuario.correo + "? Podrá gestionar usuarios."
-      : "¿Quitar el rol de administrador a " + usuario.correo + "?";
-    if (!confirm(texto)) return;
-    ocupados(true);
-    document.querySelectorAll(".admin-acciones button").forEach(boton => { boton.disabled = true; });
-    try {
-      await peticion("/admin/usuarios/" + encodeURIComponent(usuario.identificador), {
-        metodo: "PATCH", autenticada: true, cuerpo: { rol: rolNuevo }
-      });
-      usuariosAdminCargados = false;
-      await cargarUsuariosAdmin(true);
-      mensajeAdmin(rolNuevo === "administrador"
-        ? usuario.correo + " ahora es administrador."
-        : usuario.correo + " ya no es administrador.", "bien");
-    } catch (fallo) {
-      if (!manejarSesionCaducada(fallo)) mensajeAdmin(fallo.message, "error");
-    } finally {
-      ocupados(false);
-    }
-  }
-
-  async function borrarUsuarioAdmin(usuario) {
-    if (!logica.puedeGestionarUsuario(perfil, usuario)) return;
-    if (!confirm("Se borrará la cuenta de " + usuario.correo + " y todos sus datos sincronizados " +
-      "(biblioteca, estadísticas, ajustes y sesiones). Esto no se puede deshacer. ¿Continuar?")) return;
-    ocupados(true);
-    document.querySelectorAll(".admin-acciones button").forEach(boton => { boton.disabled = true; });
-    try {
-      await peticion("/admin/usuarios/" + encodeURIComponent(usuario.identificador), {
-        metodo: "DELETE", autenticada: true
-      });
-      usuariosAdminCargados = false;
-      await cargarUsuariosAdmin(true);
-      mensajeAdmin("Usuario " + usuario.correo + " borrado con sus datos.", "bien");
-    } catch (fallo) {
-      if (!manejarSesionCaducada(fallo)) mensajeAdmin(fallo.message, "error");
-    } finally {
-      ocupados(false);
-    }
-  }
-
   function textoElemento(etiqueta, clase, texto) {
     const elemento = document.createElement(etiqueta);
     if (clase) elemento.className = clase;
@@ -957,8 +826,7 @@
     $("cuentaConSesion").classList.toggle("hidden", !sesion);
     if (!sesion) $("cuentaEleccion").classList.add("hidden");
     const administrador = sesion && logica.esAdministrador(perfil);
-    $("panelAdmin").classList.toggle("hidden", !administrador);
-    if (administrador) cargarUsuariosAdmin();
+    $("enlaceGestion").classList.toggle("hidden", !administrador);
     if (sesion) {
       $("cuentaNombreVisible").textContent = perfil.nombre || "Tu cuenta KEBRAO";
       $("cuentaCorreoVisible").textContent = perfil.correo || "";
@@ -1218,7 +1086,6 @@
       $("recuperacionConfirmarPanel").classList.add("hidden");
       mensaje("Recuperación cancelada. Tu contraseña sigue igual.");
     });
-    $("adminActualizar").addEventListener("click", () => cargarUsuariosAdmin(true));
     $("bibliotecaHistorial").addEventListener("click", () => {
       vistaMeGusta = false;
       pintarBiblioteca();

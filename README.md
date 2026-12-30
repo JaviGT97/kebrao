@@ -38,7 +38,7 @@ Está pensada para el móvil primero, pero funciona igual en el ordenador, la ta
 | **Compartir** | Enlace directo con el botón de compartir del móvil |
 | **Memoria** | Recuerda tu volumen, modo de sonido y amplificación |
 | **Cuenta opcional** | Iniciar sesión, crear cuenta o entrar como invitado |
-| **Panel de administrador** | Solo con rol administrador: ver usuarios, promoverlos o borrarlos |
+| **Gestión separada** | Panel web aparte, solo con rol administrador: ver usuarios, promoverlos o borrarlos |
 | **Privacidad** | Sección en la propia página: qué se guarda, para qué y cómo borrarlo |
 | **Biblioteca** | Historial y Me gusta sincronizados con la app, con búsqueda y exportación |
 | **Estadísticas** | Tiempo de escucha, identificaciones, acierto, artistas y canciones más oídas |
@@ -67,11 +67,14 @@ El audio pasa por un proxy HTTPS propio por dos motivos:
 ```text
 kebrao/
 ├── index.html              Página y reproductor
+├── gestion.html            Panel web separado de gestión
 ├── manifest.webmanifest    Instalable como app en el móvil
 ├── assets/icon.svg         Icono
 ├── assets/motor-audio.js   Motor de audio de la web (AudioWorklet, el mismo que la app)
 ├── assets/cuenta-web.js    Cuenta, invitado, biblioteca y estadísticas de la web
 ├── assets/cuenta-web.css   Estilos de cuenta y biblioteca
+├── assets/gestion-web.js    Acceso y gestión de usuarios del panel separado
+├── assets/gestion-web.css   Estilos del panel separado
 ├── functions/api/          API de cuentas y sincronización en Cloudflare
 ├── functions/stream.js     Proxy HTTPS de la emisión
 ├── wrangler.toml           Configuración de Cloudflare Pages

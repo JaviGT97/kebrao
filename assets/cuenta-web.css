@@ -12,7 +12,7 @@
 .cuenta-campo input{width:100%;border:1px solid var(--stroke2);border-radius:10px;background:#0b0b0b;color:var(--text);padding:13px 14px;font:600 15px var(--sans);letter-spacing:0}
 .cuenta-campo input:focus{border-color:var(--accent);outline:2px solid rgba(200,255,46,.25);outline-offset:1px}
 .cuenta-botones{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
-.cuenta-boton{border:1px solid var(--stroke2);background:transparent;color:var(--text);border-radius:999px;padding:11px 16px;font:800 13px var(--sans);cursor:pointer}
+.cuenta-boton{border:1px solid var(--stroke2);background:transparent;color:var(--text);border-radius:999px;padding:11px 16px;font:800 13px var(--sans);cursor:pointer;text-decoration:none;text-align:center}
 .cuenta-boton:hover{border-color:var(--accent);color:var(--accent)}
 .cuenta-boton.principal{background:var(--accent);border-color:var(--accent);color:var(--bg)}
 .cuenta-boton.principal:hover{color:var(--bg);filter:brightness(1.06)}
@@ -59,15 +59,6 @@
 .cuenta-enlace{color:var(--accent);font-weight:700;text-decoration:none}
 .cuenta-enlace:hover{text-decoration:underline}
 @media(min-width:880px){.cuenta-ancha{grid-column:1/-1}}
-.admin-lista{display:grid;gap:10px;margin-top:14px}
-.admin-usuario{display:grid;gap:10px;border:1px solid var(--stroke);background:#0e0e0e;border-radius:14px;padding:14px}
-@media(min-width:700px){.admin-usuario{grid-template-columns:minmax(0,1fr) auto;align-items:center}}
-.admin-nombre{font-weight:850;overflow-wrap:anywhere}
-.admin-correo{color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
-.admin-meta{color:var(--muted);font:11px/1.5 var(--mono);margin-top:7px;overflow-wrap:anywhere}
-.admin-acciones{display:flex;flex-wrap:wrap;gap:8px}
-.admin-acciones .cuenta-boton{padding:9px 13px;font-size:12px}
-.cuenta-boton:disabled:hover{border-color:var(--stroke2);color:var(--text)}
 .privacidad-lista{display:grid;gap:10px;margin-top:14px;padding-left:20px;color:var(--muted);line-height:1.6}
 .privacidad-lista b{color:var(--text)}
 #cuentaNombreVisible,#cuentaCorreoVisible{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

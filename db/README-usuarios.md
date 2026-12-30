@@ -61,16 +61,17 @@ Entrar como invitado no necesita API: la radio y la identificación siguen funci
 cuenta, con la biblioteca local en cada dispositivo, como hasta ahora.
 
 
-## Panel de administrador
+## Panel web separado de gestión
 
-La web muestra el panel solo si el perfil tiene rol `administrador`; la API lo exige de
-nuevo en cada petición, así que ocultar el panel no es la seguridad. Un administrador
-puede promover a otros, quitarles el rol y borrarlos con todos sus datos sincronizados
-(sesiones, recuperaciones, canciones, tumbas, estadísticas y ajustes). No puede
-cambiarse su propio rol ni borrarse a sí mismo desde el panel: la API responde 403 y la
-web deshabilita esos botones en su fila. Para borrar su propia cuenta sigue existiendo
-`DELETE /api/cuenta` con su contraseña. Borrar o degradar a otro administrador sí está
-permitido, así que conviene tener claro quién tiene el rol.
+La gestión vive en `gestion.html`, separada de la web pública y de la app. Pide iniciar
+sesión de nuevo, guarda el token solo en `sessionStorage` con claves propias y la API
+exige rol `administrador` en cada petición, así que separar la página no es la seguridad.
+Un administrador puede promover a otros, quitarles el rol y borrarlos con todos sus
+datos sincronizados (sesiones, recuperaciones, canciones, tumbas, estadísticas y
+ajustes). No puede cambiarse su propio rol ni borrarse a sí mismo desde el panel: la
+API responde 403 y la página no ofrece acciones en su fila. Para borrar su propia
+cuenta sigue existiendo `DELETE /api/cuenta` con su contraseña. Borrar o degradar a
+otro administrador sí está permitido, así que conviene tener claro quién tiene el rol.
 
 ## Recuperación de contraseña
 

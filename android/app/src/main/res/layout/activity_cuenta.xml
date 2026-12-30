@@ -588,7 +588,7 @@
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.card.MaterialCardView
-            android:id="@+id/seccionAdministrador"
+            android:id="@+id/seccionGestion"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
@@ -608,7 +608,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Panel de administrador"
+                    android:text="Gestión KEBRAO"
                     android:textColor="@color/text"
                     android:textSize="18sp"
                     android:textStyle="bold" />
@@ -618,42 +618,24 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingMultiplier="1.2"
-                    android:text="Usuarios registrados. Puedes dar o quitar el rol de administrador y borrar cuentas. Tu propia cuenta está protegida aquí."
+                    android:text="La gestión de usuarios vive en el panel web separado. Ábrelo en el navegador e inicia sesión allí con tu cuenta de administrador."
                     android:textColor="@color/muted"
                     android:textSize="14sp" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/botonActualizarUsuarios"
+                    android:id="@+id/botonAbrirGestion"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="52dp"
+                    android:minHeight="54dp"
                     android:maxLines="2"
                     android:ellipsize="none"
                     android:layout_marginTop="14dp"
-                    android:text="Actualizar lista de usuarios"
-                    android:textColor="@color/accent"
-                    android:textSize="14sp"
+                    android:text="Abrir panel de gestión"
+                    android:textColor="@color/bg"
+                    android:textSize="15sp"
                     android:textStyle="bold"
-                    app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="16dp"
-                    app:strokeColor="@color/accent"
-                    app:strokeWidth="1dp" />
-
-                <TextView
-                    android:id="@+id/textoEstadoAdministrador"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:lineSpacingMultiplier="1.15"
-                    android:text="Cargando usuarios…"
-                    android:textColor="@color/muted"
-                    android:textSize="13sp" />
-
-                <LinearLayout
-                    android:id="@+id/contenedorUsuarios"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
+                    app:backgroundTint="@color/accent"
+                    app:cornerRadius="16dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

@@ -12,7 +12,7 @@
 <meta name="twitter:card" content="summary">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="assets/cuenta-web.css?v=20261230-131">
+<link rel="stylesheet" href="assets/cuenta-web.css?v=20261230-132">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' fill='%23070707'/%3E%3Cpath fill='%23F4F1E8' d='M33,24h9v34h-9zM42,41L64,58L75,58L53,41z'/%3E%3Cpath fill='%23C8FF2E' d='M42,41L64,24L75,24L53,41z'/%3E%3Cpath fill='%23F4F1E8' d='M33,66h13v4h-13zM57,66h10v4h-10z'/%3E%3Cpath fill='%23C8FF2E' d='M48,69h7v4h-7zM69,63h6v4h-6z'/%3E%3C/svg%3E">
 <style>
   :root{
@@ -227,6 +227,7 @@
         <div class="cuenta-botones">
           <button class="cuenta-boton principal" id="cuentaSincronizar" type="button" data-cuenta-ocupable>Sincronizar ahora</button>
           <button class="cuenta-boton" id="cuentaSalir" type="button" data-cuenta-ocupable>Cerrar sesión</button>
+          <a class="cuenta-boton hidden" id="enlaceGestion" href="gestion.html">Abrir gestión</a>
         </div>
         <hr>
         <h3>Cambiar contraseña</h3>
@@ -305,17 +306,6 @@
         <div><h3>Artistas más oídos</h3><ol id="estadisticaArtistas"></ol></div>
         <div><h3>Canciones más repetidas</h3><ol id="estadisticaCanciones"></ol></div>
       </div>
-    </article>
-
-    <article class="card cuenta-ancha hidden" id="panelAdmin">
-      <div class="label">ADMINISTRACIÓN</div>
-      <h2 class="cuenta-titulo">Usuarios</h2>
-      <p class="cuenta-texto">Solo visible con rol administrador. Puedes promover o quitar administradores y borrar usuarios con todos sus datos sincronizados. Tu propia cuenta está protegida aquí y en el servidor: no puedes cambiarte el rol ni borrarte desde este panel.</p>
-      <div class="cuenta-botones">
-        <button class="cuenta-boton" id="adminActualizar" type="button" data-cuenta-ocupable>Actualizar lista</button>
-      </div>
-      <p class="cuenta-mensaje" id="adminMensaje" role="status" aria-live="polite"></p>
-      <div class="admin-lista" id="adminLista"></div>
     </article>
 
     <article class="card cuenta-ancha" id="privacidad">
@@ -604,6 +594,6 @@
   });
 })();
 </script>
-<script src="assets/cuenta-web.js?v=20261230-131"></script>
+<script src="assets/cuenta-web.js?v=20261230-132"></script>
 </body>
 </html>

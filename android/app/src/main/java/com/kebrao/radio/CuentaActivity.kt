@@ -1,12 +1,11 @@
 package com.kebrao.radio
 
-import android.content.res.ColorStateList
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
 import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -43,13 +42,10 @@ class CuentaActivity : AppCompatActivity() {
     private lateinit var campoContrasenaNuevaRepetida: TextInputEditText
     private lateinit var seccionBorrarCuenta: View
     private lateinit var campoContrasenaBorrar: TextInputEditText
-    private lateinit var seccionAdministrador: MaterialCardView
-    private lateinit var textoEstadoAdministrador: TextView
-    private lateinit var contenedorUsuarios: LinearLayout
+    private lateinit var seccionGestion: MaterialCardView
     private lateinit var textoPrivacidad: TextView
     private lateinit var botonPrivacidad: MaterialButton
     private var operando = false
-    private var usuariosSolicitados = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,9 +72,7 @@ class CuentaActivity : AppCompatActivity() {
         campoContrasenaNuevaRepetida = findViewById(R.id.campoContrasenaNuevaRepetida)
         seccionBorrarCuenta = findViewById(R.id.seccionBorrarCuenta)
         campoContrasenaBorrar = findViewById(R.id.campoContrasenaBorrar)
-        seccionAdministrador = findViewById(R.id.seccionAdministrador)
-        textoEstadoAdministrador = findViewById(R.id.textoEstadoAdministrador)
-        contenedorUsuarios = findViewById(R.id.contenedorUsuarios)
+        seccionGestion = findViewById(R.id.seccionGestion)
         textoPrivacidad = findViewById(R.id.textoPrivacidad)
         botonPrivacidad = findViewById(R.id.botonPrivacidad)
 
@@ -123,8 +117,8 @@ class CuentaActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.botonOlvidasteContrasena).setOnClickListener {
             pedirCorreoRecuperacion()
         }
-        findViewById<MaterialButton>(R.id.botonActualizarUsuarios).setOnClickListener {
-            cargarUsuarios()
+        findViewById<MaterialButton>(R.id.botonAbrirGestion).setOnClickListener {
+            abrirPanelGestion()
         }
         botonPrivacidad.setOnClickListener {
             val mostrar = textoPrivacidad.visibility != View.VISIBLE
@@ -175,13 +169,7 @@ class CuentaActivity : AppCompatActivity() {
                 if (error.isBlank()) View.GONE else View.VISIBLE
         }
         val administrador = modo == ModoCuenta.CON_SESION && Cuenta.esAdministrador(this)
-        seccionAdministrador.visibility = if (administrador) View.VISIBLE else View.GONE
-        if (!administrador) {
-            usuariosSolicitados = false
-            contenedorUsuarios.removeAllViews()
-        } else if (!usuariosSolicitados && !operando) {
-            cargarUsuarios()
-        }
+        seccionGestion.visibility = if (administrador) View.VISIBLE else View.GONE
     }
 
     private fun cargarPerfil() {
@@ -452,231 +440,17 @@ class CuentaActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun cargarUsuarios() {
-        if (operando) return
-        usuariosSolicitados = true
-        textoEstadoAdministrador.text = "Cargando usuarios…"
-        operando = true
-        textoError.visibility = View.GONE
-        progreso.visibility = View.VISIBLE
-        cambiarBotonesActivos(false)
-        Thread {
-            try {
-                val usuarios = Cuenta.listarUsuariosAdministrados(this)
-                runOnUiThread {
-                    terminarOperacion()
-                    if (!isFinishing && !isDestroyed) pintarUsuarios(usuarios)
-                }
-            } catch (excepcion: ExcepcionCuenta) {
-                runOnUiThread {
-                    terminarOperacion()
-                    if (!isFinishing && !isDestroyed) {
-                        refrescarPantalla()
-                        textoEstadoAdministrador.text =
-                            "No se ha podido cargar la lista. Pulsa «Actualizar lista de " +
-                                "usuarios» para reintentar."
-                        mostrarError(
-                            excepcion.message ?: "No se ha podido cargar la lista de usuarios."
-                        )
-                    }
-                }
-            } catch (_: Exception) {
-                runOnUiThread {
-                    terminarOperacion()
-                    if (!isFinishing && !isDestroyed) {
-                        refrescarPantalla()
-                        textoEstadoAdministrador.text =
-                            "No se ha podido cargar la lista. Pulsa «Actualizar lista de " +
-                                "usuarios» para reintentar."
-                        mostrarError(
-                            "No se ha podido cargar la lista de usuarios. " +
-                                "Comprueba tu conexión e inténtalo de nuevo."
-                        )
-                    }
-                }
-            }
-        }.start()
-    }
-
-    private fun pintarUsuarios(usuarios: List<UsuarioAdministrado>) {
-        contenedorUsuarios.removeAllViews()
-        textoEstadoAdministrador.text = when (usuarios.size) {
-            0 -> "Todavía no hay usuarios registrados."
-            1 -> "1 usuario registrado."
-            else -> "${usuarios.size} usuarios registrados."
-        }
-        val correoPropio = Cuenta.usuarioActual(this)?.correo ?: ""
-        usuarios.forEach { usuario ->
-            contenedorUsuarios.addView(filaUsuario(usuario, correoPropio))
-        }
-    }
-
-    private fun filaUsuario(usuario: UsuarioAdministrado, correoPropio: String): View {
-        val esPropio = correoPropio.isNotBlank() &&
-            usuario.correo.equals(correoPropio, ignoreCase = true)
-        val esAdministrador = usuario.rol.trim().lowercase() in listOf("admin", "administrador")
-        val fila = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(14) }
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            setBackgroundColor(Color.parseColor("#1A1A1A"))
-        }
-        fila.addView(textoFila(
-            usuario.nombre.ifBlank { usuario.correo.ifBlank { "Sin nombre" } },
-            16f, "#F4F1E8", true
-        ))
-        if (usuario.correo.isNotBlank()) {
-            fila.addView(textoFila(usuario.correo, 14f, "#9A998F", false, 4))
-        }
-        fila.addView(textoFila(
-            when {
-                esPropio && esAdministrador -> "ADMINISTRADOR · TU CUENTA"
-                esPropio -> "TU CUENTA"
-                esAdministrador -> "ADMINISTRADOR"
-                else -> "USUARIO"
-            },
-            12f, "#C8FF2E", true, 8
-        ))
-        fila.addView(textoFila(
-            "Alta: " + formatearFecha(usuario.creadoEn), 13f, "#9A998F", false, 8
-        ))
-        fila.addView(textoFila(
-            "Último acceso: " + formatearFecha(usuario.ultimoAccesoEn),
-            13f, "#9A998F", false, 2
-        ))
-        if (!esPropio) {
-            val botonRol = botonFila(
-                if (esAdministrador) {
-                    "Quitar administrador"
-                } else {
-                    "Hacer administrador"
-                },
-                "#C8FF2E", "#C8FF2E"
-            )
-            botonRol.setOnClickListener {
-                confirmarCambiarRol(usuario, !esAdministrador)
-            }
-            fila.addView(botonRol)
-            val botonBorrar = botonFila("Borrar usuario", "#FF5C8A", "#4A1F2C")
-            botonBorrar.setOnClickListener { confirmarBorrarUsuario(usuario) }
-            fila.addView(botonBorrar)
-        }
-        return fila
-    }
-
-    private fun textoFila(
-        texto: String,
-        tamano: Float,
-        color: String,
-        negrita: Boolean,
-        margenSuperior: Int = 0
-    ): TextView = TextView(this).apply {
-        text = texto
-        textSize = tamano
-        setTextColor(Color.parseColor(color))
-        if (negrita) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(margenSuperior) }
-    }
-
-    private fun botonFila(texto: String, colorTexto: String, colorBorde: String): MaterialButton =
-        MaterialButton(this).apply {
-            text = texto
-            textSize = 14f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(Color.parseColor(colorTexto))
-            backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-            strokeColor = ColorStateList.valueOf(Color.parseColor(colorBorde))
-            strokeWidth = dp(1)
-            cornerRadius = dp(16)
-            minHeight = dp(52)
-            maxLines = 2
-            ellipsize = null
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
-        }
-
-    private fun formatearFecha(momento: Long): String =
-        if (momento in 1L..253_402_300_799_999L) {
-            SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "ES")).format(Date(momento))
-        } else {
-            "sin datos"
-        }
-
-    private fun confirmarCambiarRol(usuario: UsuarioAdministrado, hacerAdministrador: Boolean) {
-        val nombreVisible = usuario.nombre.ifBlank { usuario.correo }
-        AlertDialog.Builder(this)
-            .setTitle(
-                if (hacerAdministrador) {
-                    "¿Hacer administrador?"
-                } else {
-                    "¿Quitar administrador?"
-                }
-            )
-            .setMessage(
-                if (hacerAdministrador) {
-                    "$nombreVisible (${usuario.correo}) podrá ver la lista de usuarios, " +
-                        "cambiar roles y borrar cuentas."
-                } else {
-                    "$nombreVisible (${usuario.correo}) dejará de ser administrador y " +
-                        "volverá a ser un usuario normal."
-                }
-            )
-            .setPositiveButton(
-                if (hacerAdministrador) "Hacer administrador" else "Quitar administrador"
-            ) { _, _ ->
-                operar(
-                    accion = {
-                        Cuenta.cambiarRolUsuarioAdministrado(
-                            this,
-                            usuario.identificador,
-                            if (hacerAdministrador) "administrador" else "usuario"
-                        )
-                    },
-                    exito = {
-                        mostrarMensaje(
-                            if (hacerAdministrador) {
-                                "$nombreVisible ya es administrador."
-                            } else {
-                                "$nombreVisible ya no es administrador."
-                            }
-                        )
-                        cargarUsuarios()
-                    }
+    private fun abrirPanelGestion() {
+        try {
+            startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://javigt97.github.io/kebrao/gestion.html")
                 )
-            }
-            .setNegativeButton("Cancelar", null)
-            .show()
-    }
-
-    private fun confirmarBorrarUsuario(usuario: UsuarioAdministrado) {
-        val nombreVisible = usuario.nombre.ifBlank { usuario.correo }
-        AlertDialog.Builder(this)
-            .setTitle("¿Borrar este usuario?")
-            .setMessage(
-                "Se borrará la cuenta de $nombreVisible (${usuario.correo}) y sus datos " +
-                    "sincronizados en el servidor. Esto no se puede deshacer."
             )
-            .setPositiveButton("Borrar usuario") { _, _ ->
-                operar(
-                    accion = {
-                        Cuenta.borrarUsuarioAdministrado(this, usuario.identificador)
-                    },
-                    exito = {
-                        mostrarMensaje("Usuario $nombreVisible borrado.")
-                        cargarUsuarios()
-                    }
-                )
-            }
-            .setNegativeButton("Cancelar", null)
-            .show()
+        } catch (_: Exception) {
+            mostrarError("No se ha podido abrir el navegador para el panel de gestión.")
+        }
     }
 
     private fun dp(valor: Int): Int =
@@ -735,7 +509,7 @@ class CuentaActivity : AppCompatActivity() {
             R.id.botonMostrarBorrarCuenta,
             R.id.botonBorrarCuenta,
             R.id.botonOlvidasteContrasena,
-            R.id.botonActualizarUsuarios
+            R.id.botonAbrirGestion
         ).forEach { identificador ->
             findViewById<MaterialButton>(identificador).isEnabled = activos
         }

@@ -1,0 +1,86 @@
+:root{
+  --bg:#070707; --surface:#121212; --stroke:#262626; --stroke2:#3a3a3a;
+  --accent:#C8FF2E; --text:#F4F1E8; --muted:#9a9990; --peligro:#ff7b9c;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg)}
+body{
+  min-height:100vh;color:var(--text);font-family:var(--sans);
+  background:radial-gradient(900px 480px at 50% -80px,rgba(200,255,46,.12),transparent 70%),var(--bg);
+  padding:max(10px,env(safe-area-inset-top)) 16px max(32px,env(safe-area-inset-bottom));
+}
+.gestion-marco{max-width:1040px;margin:0 auto}
+.gestion-cabecera{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;min-height:52px}
+.gestion-marca{display:flex;align-items:center;gap:10px;font:700 13px var(--mono);letter-spacing:.2em}
+.gestion-marca i{width:10px;height:10px;background:var(--accent);display:block;flex:none}
+.gestion-volver{color:var(--muted);font:700 13px var(--sans);text-decoration:none;padding:10px 4px}
+.gestion-volver:hover{color:var(--accent);text-decoration:underline}
+.gestion-tarjeta{background:var(--surface);border:1px solid var(--stroke);border-radius:14px;padding:22px;margin-top:12px}
+.gestion-acceso{max-width:520px;margin-left:auto;margin-right:auto}
+.gestion-etiqueta{font:700 11px var(--mono);letter-spacing:.18em;color:var(--muted);display:flex;align-items:center;gap:8px}
+.gestion-etiqueta::before{content:"";width:6px;height:6px;background:var(--accent);flex:none}
+.gestion-titulo{font-size:28px;line-height:1.1;margin-top:10px;overflow-wrap:anywhere}
+.gestion-texto{color:var(--muted);line-height:1.55;margin-top:10px;overflow-wrap:anywhere}
+.gestion-formulario{display:grid;gap:12px;margin-top:18px}
+.gestion-campo{display:grid;gap:6px;color:var(--muted);font:700 11px var(--mono);letter-spacing:.1em;min-width:0}
+.gestion-campo input,.gestion-campo select{
+  width:100%;min-width:0;border:1px solid var(--stroke2);border-radius:10px;background:#0b0b0b;
+  color:var(--text);padding:13px 14px;font:600 16px var(--sans);letter-spacing:0;
+}
+.gestion-campo input:focus,.gestion-campo select:focus{border-color:var(--accent);outline:2px solid rgba(200,255,46,.25);outline-offset:1px}
+.gestion-boton{
+  border:1px solid var(--stroke2);background:transparent;color:var(--text);border-radius:999px;
+  padding:11px 16px;min-height:46px;font:800 13px/1.3 var(--sans);cursor:pointer;
+  white-space:normal;overflow-wrap:anywhere;text-align:center;
+}
+.gestion-boton:hover{border-color:var(--accent);color:var(--accent)}
+.gestion-boton.principal{background:var(--accent);border-color:var(--accent);color:var(--bg);width:100%}
+.gestion-boton.principal:hover{color:var(--bg);filter:brightness(1.06)}
+.gestion-boton.peligro{border-color:#5b2636;color:var(--peligro)}
+.gestion-boton.peligro:hover{border-color:var(--peligro);color:var(--peligro)}
+.gestion-boton:disabled{opacity:.45;cursor:wait}
+.gestion-boton:disabled:hover{border-color:var(--stroke2);color:var(--text)}
+.gestion-boton.principal:disabled:hover{background:var(--accent);border-color:var(--accent);color:var(--bg);filter:none}
+.gestion-mensaje{min-height:22px;margin-top:12px;color:var(--muted);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.gestion-mensaje.error{color:var(--peligro)}
+.gestion-mensaje.bien{color:var(--accent)}
+.gestion-panel-cabecera{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;justify-content:space-between}
+.gestion-perfil{min-width:0;flex:1 1 240px}
+.gestion-perfil-linea{overflow-wrap:anywhere}
+.gestion-botones{display:flex;flex-wrap:wrap;gap:9px}
+.gestion-botones .gestion-boton{flex:1 1 150px}
+.gestion-resumen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:18px}
+.gestion-dato{border:1px solid var(--stroke);background:#0e0e0e;border-radius:14px;padding:15px;min-width:0}
+.gestion-dato strong{display:block;color:var(--accent);font:850 26px var(--mono);overflow-wrap:anywhere}
+.gestion-dato span{display:block;color:var(--muted);font-size:12px;line-height:1.4;margin-top:5px}
+.gestion-herramientas{display:grid;gap:12px;margin-top:16px}
+@media(min-width:700px){.gestion-herramientas{grid-template-columns:minmax(0,1fr) 230px}}
+.gestion-visibles{color:var(--muted);font:700 11px var(--mono);letter-spacing:.08em;margin-top:4px}
+.gestion-lista{display:grid;gap:10px;margin-top:12px}
+.gestion-usuario{display:grid;gap:12px;border:1px solid var(--stroke);background:#0e0e0e;border-radius:14px;padding:16px;min-width:0}
+@media(min-width:760px){.gestion-usuario{grid-template-columns:minmax(0,1fr) auto;align-items:center}}
+.gestion-usuario-datos{min-width:0}
+.gestion-nombre{font-weight:850;font-size:16px;line-height:1.3;overflow-wrap:anywhere}
+.gestion-correo{color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+.gestion-insignias{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.gestion-insignia{border:1px solid var(--stroke2);border-radius:999px;padding:6px 10px;font:700 11px var(--mono);letter-spacing:.08em;color:var(--muted)}
+.gestion-insignia.fuerte{border-color:var(--accent);color:var(--accent)}
+.gestion-meta{color:var(--muted);font:11px/1.6 var(--mono);margin-top:8px;overflow-wrap:anywhere}
+.gestion-protegida{color:var(--muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.gestion-acciones{display:flex;flex-wrap:wrap;gap:8px}
+.gestion-acciones .gestion-boton{flex:1 1 170px;padding:10px 14px;font-size:12px}
+@media(min-width:760px){.gestion-acciones{flex-wrap:nowrap}.gestion-acciones .gestion-boton{flex:0 1 auto;white-space:nowrap}}
+.gestion-vacia{border:1px dashed var(--stroke2);border-radius:12px;padding:22px;color:var(--muted);line-height:1.55;text-align:center;overflow-wrap:anywhere}
+.gestion-nota{max-width:720px;margin:18px auto 0;text-align:center;color:var(--muted);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.hidden{display:none!important}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:380px){
+  body{padding-left:12px;padding-right:12px}
+  .gestion-tarjeta{padding:18px 14px}
+  .gestion-titulo{font-size:24px}
+  .gestion-botones .gestion-boton{flex-basis:128px;padding:11px 10px}
+  .gestion-acciones .gestion-boton{flex-basis:150px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

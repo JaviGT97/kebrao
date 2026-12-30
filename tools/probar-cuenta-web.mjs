@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const require = createRequire(import.meta.url);
 const logica = require("../assets/cuenta-web.js");
+const logicaGestion = require("../assets/gestion-web.js");
 
 const local = {
   canciones: [{
@@ -63,10 +64,34 @@ const perfilAdmin = { identificador: "a".repeat(32), rol: "administrador" };
 assert.equal(logica.esAdministrador(perfilAdmin), true);
 assert.equal(logica.esAdministrador({ rol: "usuario" }), false);
 assert.equal(logica.esAdministrador(null), false);
-assert.equal(logica.puedeGestionarUsuario(perfilAdmin, { identificador: "b".repeat(32) }), true);
-assert.equal(logica.puedeGestionarUsuario(perfilAdmin, { identificador: "a".repeat(32) }), false);
-assert.equal(logica.puedeGestionarUsuario({ identificador: "a".repeat(32), rol: "usuario" },
+assert.equal(logica.puedeGestionarUsuario, undefined);
+assert.equal(logicaGestion.esAdministrador(perfilAdmin), true);
+assert.equal(logicaGestion.esAdministrador({ rol: "usuario" }), false);
+assert.equal(logicaGestion.esAdministrador(null), false);
+assert.equal(logicaGestion.puedeGestionar(perfilAdmin, { identificador: "b".repeat(32) }), true);
+assert.equal(logicaGestion.puedeGestionar(perfilAdmin, { identificador: "a".repeat(32) }), false);
+assert.equal(logicaGestion.puedeGestionar({ identificador: "a".repeat(32), rol: "usuario" },
   { identificador: "b".repeat(32) }), false);
+assert.equal(logicaGestion.puedeGestionar(perfilAdmin, null), false);
+assert.match(logicaGestion.fechaTexto("2026-12-30T10:00:00.000Z"), /30\/12\/2026/);
+assert.equal(logicaGestion.fechaTexto("fecha-corrupta"), "");
+assert.equal(logicaGestion.fechaTexto(null), "");
+const usuariosGestion = [
+  { identificador: "a".repeat(32), nombre: "Javier", correo: "javier@ejemplo.es",
+    rol: "administrador", creadoEn: "2026-12-01T10:00:00.000Z", ultimoAccesoEn: null,
+    contrasena: "no", huella: "no", token: "no" },
+  { identificador: "b".repeat(32), nombre: "Lucía", correo: "lucia@ejemplo.es",
+    rol: "usuario", creadoEn: null, ultimoAccesoEn: "2026-12-29T10:00:00.000Z" },
+  { identificador: "", nombre: "Sin identificador", correo: "x@ejemplo.es", rol: "administrador" }
+];
+assert.deepEqual(logicaGestion.resumenUsuarios(usuariosGestion), { total: 2, administradores: 1 });
+assert.equal(logicaGestion.filtrarUsuarios(usuariosGestion, "lucia", "todos")[0].correo,
+  "lucia@ejemplo.es");
+assert.equal(logicaGestion.filtrarUsuarios(usuariosGestion, "", "administrador").length, 1);
+assert.equal(logicaGestion.filtrarUsuarios(usuariosGestion, "javier", "usuario").length, 0);
+const usuarioLimpio = logicaGestion.limpiarUsuario(usuariosGestion[0]);
+assert.deepEqual(Object.keys(usuarioLimpio).sort(),
+  ["correo", "creadoEn", "identificador", "nombre", "rol", "ultimoAccesoEn"]);
 
 const tokenPrueba = "0123456789abcdef".repeat(4);
 assert.equal(logica.tokenRecuperacionDesdeUrl("https://ejemplo.es/?recuperacion=" + tokenPrueba), tokenPrueba);
@@ -81,7 +106,7 @@ const pagina = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const guion = readFileSync(new URL("../assets/cuenta-web.js", import.meta.url), "utf8");
 for (const id of ["recuperacionAbrir", "recuperacionPanel", "recuperacionCorreo", "recuperacionPedir",
   "recuperacionConfirmarPanel", "recuperacionContrasenaNueva", "recuperacionConfirmar",
-  "panelAdmin", "adminLista", "adminActualizar", "privacidad"]) {
+  "enlaceGestion", "privacidad"]) {
   assert.ok(pagina.includes('id="' + id + '"'), "falta #" + id + " en la página");
   assert.ok(guion.includes('$("' + id + '")') || id === "privacidad", "falta el enlace de #" + id);
 }
@@ -90,8 +115,53 @@ assert.ok(pagina.includes("garridoterronjavier@gmail.com"));
 assert.match(pagina, /Sin venta ni seguimiento publicitario/);
 assert.match(pagina, /Como invitado/);
 assert.ok(guion.includes('"/recuperacion"') && guion.includes('"/recuperacion/confirmar"'));
-assert.ok(guion.includes('"/admin/usuarios"') && guion.includes('"/admin/usuarios/"'));
-assert.ok(!new RegExp(["funk" + "tasty", "duck" + "dns"].join("|"), "i").test(pagina + guion),
+assert.ok(!pagina.includes('id="panelAdmin"') && !pagina.includes('id="adminLista"'),
+  "la web pública no lleva el panel de gestión");
+assert.ok(!guion.includes("panelAdmin") && !guion.includes("adminLista") &&
+  !guion.includes("/admin/usuarios"), "cuenta-web.js sin lógica ni endpoints de gestión");
+assert.ok(pagina.includes('id="enlaceGestion" href="gestion.html"') &&
+  pagina.includes("Abrir gestión"), "enlace discreto a gestión para administradores");
+assert.ok(guion.includes('$("enlaceGestion").classList.toggle("hidden", !administrador)'));
+
+const paginaGestion = readFileSync(new URL("../gestion.html", import.meta.url), "utf8");
+const guionGestion = readFileSync(new URL("../assets/gestion-web.js", import.meta.url), "utf8");
+const estilosGestion = readFileSync(new URL("../assets/gestion-web.css", import.meta.url), "utf8");
+const estilosCuenta = readFileSync(new URL("../assets/cuenta-web.css", import.meta.url), "utf8");
+assert.ok(!estilosCuenta.includes(".admin-"), "cuenta-web.css sin estilos del panel retirado");
+assert.match(paginaGestion, /name="robots" content="noindex, nofollow"/);
+assert.ok(paginaGestion.includes('rel="manifest" href="gestion.webmanifest"'));
+assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261230-132/);
+assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261230-132/);
+assert.ok(paginaGestion.includes("Añadir a pantalla de inicio"));
+for (const id of ["gestionAcceso", "gestionFormulario", "gestionCorreo", "gestionContrasena",
+  "gestionEntrar", "gestionPanel", "gestionTotal", "gestionAdministradores", "gestionBuscar",
+  "gestionFiltro", "gestionActualizar", "gestionSalir", "gestionLista", "gestionMensaje"]) {
+  assert.ok(paginaGestion.includes('id="' + id + '"'), "falta #" + id + " en gestión");
+  assert.ok(guionGestion.includes('$("' + id + '")') || id === "gestionEntrar",
+    "falta el enlace de #" + id + " en gestión");
+}
+for (const ruta of ['"/acceso"', '"/perfil"', '"/admin/usuarios"', '"/admin/usuarios/"', '"/salir"']) {
+  assert.ok(guionGestion.includes(ruta), "falta la ruta " + ruta + " en gestión");
+}
+assert.ok(guionGestion.includes("kebrao_gestion_token_sesion") &&
+  guionGestion.includes("kebrao_gestion_perfil_sesion"));
+assert.ok(!guionGestion.includes("localStorage"), "el token de gestión solo vive en sessionStorage");
+assert.ok(!guionGestion.includes("innerHTML"), "gestión pinta datos remotos con textContent");
+assert.ok(guionGestion.includes("textContent"));
+assert.ok(guionGestion.includes("no tiene rol de administrador"));
+assert.ok(guionGestion.includes("sesión de gestión ha caducado"));
+assert.ok(estilosGestion.includes("#070707") && estilosGestion.includes("#F4F1E8") &&
+  estilosGestion.includes("#C8FF2E"));
+const manifiestoGestion = JSON.parse(
+  readFileSync(new URL("../gestion.webmanifest", import.meta.url), "utf8"));
+assert.equal(manifiestoGestion.name, "KEBRAO Gestión");
+assert.equal(manifiestoGestion.start_url, "gestion.html");
+assert.equal(manifiestoGestion.scope, ".");
+assert.equal(manifiestoGestion.theme_color, "#070707");
+assert.equal(manifiestoGestion.background_color, "#070707");
+assert.equal(manifiestoGestion.icons[0].src, "assets/icon.svg");
+assert.ok(!new RegExp(["funk" + "tasty", "duck" + "dns"].join("|"), "i")
+  .test(pagina + guion + paginaGestion + guionGestion + estilosGestion),
   "sin referencias prohibidas en la web");
 
 const resumenCorrupto = logica.resumenEstadisticas({
@@ -138,4 +208,4 @@ assert.ok(pagina.includes("Number.isInteger(oyentes)"));
 assert.ok(pagina.includes("enteroSaneado"));
 assert.ok(guion.includes('correoRecuperacionActivado = "desconocido"'));
 
-console.log("Cuenta web: pruebas locales en verde");
+console.log("Cuenta web y gestión: pruebas locales en verde");

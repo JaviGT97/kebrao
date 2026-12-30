@@ -394,7 +394,7 @@ object Reconocedor {
         val conexion = URL(RadioService.STREAM_URL).openConnection() as HttpURLConnection
         conexion.connectTimeout = 10000
         conexion.readTimeout = 15000
-        conexion.setRequestProperty("User-Agent", "Kebrao/1.31")
+        conexion.setRequestProperty("User-Agent", "Kebrao/1.32")
         return try {
             if (conexion.responseCode == 429) throw LimiteTemporalReconocimiento()
             conexion.inputStream.use { entrada ->

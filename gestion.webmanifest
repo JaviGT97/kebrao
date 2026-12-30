@@ -1,0 +1,1 @@
+{"background_color":"#070707","description":"Panel de gestión de usuarios de KEBRAO. Acceso solo para administradores.","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"assets/icon.svg","type":"image/svg+xml"}],"lang":"es","name":"KEBRAO Gestión","scope":".","short_name":"Gestión","start_url":"gestion.html","theme_color":"#070707"}
