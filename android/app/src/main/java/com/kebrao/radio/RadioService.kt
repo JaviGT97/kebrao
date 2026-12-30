@@ -25,6 +25,8 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
@@ -34,7 +36,7 @@ import com.kebrao.radio.audio.KebraoAudioProcessor
 import com.kebrao.radio.audio.KebraoDsp
 
 @OptIn(UnstableApi::class)
-class RadioService : MediaSessionService() {
+class RadioService : MediaLibraryService() {
 
     companion object {
         const val STREAM_URL = "https://kebrao-stream.pages.dev/stream"
@@ -72,7 +74,7 @@ class RadioService : MediaSessionService() {
         const val EQ_VOICE = KebraoDsp.MODE_VOICE
     }
 
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
     private lateinit var player: ExoPlayer
     private val handler = Handler(Looper.getMainLooper())
 
@@ -468,8 +470,7 @@ class RadioService : MediaSessionService() {
         val temaReconocido = SessionCommand(CMD_TEMA_RECONOCIDO, Bundle.EMPTY)
         handler.postDelayed(vigilante, 10_000L)
         prefs.registerOnSharedPreferenceChangeListener(oyentePreferencias)
-        session = MediaSession.Builder(this, player)
-            .setCallback(object : MediaSession.Callback {
+        session = MediaLibrarySession.Builder(this, player, object : MediaLibrarySession.Callback {
                 override fun onConnect(
                     session: MediaSession,
                     controller: MediaSession.ControllerInfo
@@ -501,7 +502,53 @@ class RadioService : MediaSessionService() {
                     }
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
+
+                override fun onGetLibraryRoot(
+                    session: MediaLibrarySession,
+                    browser: MediaSession.ControllerInfo,
+                    params: LibraryParams?
+                ): ListenableFuture<LibraryResult<MediaItem>> =
+                    Futures.immediateFuture(LibraryResult.ofItem(elementoRaiz(), params))
+
+                override fun onGetChildren(
+                    session: MediaLibrarySession,
+                    browser: MediaSession.ControllerInfo,
+                    parentId: String,
+                    page: Int,
+                    pageSize: Int,
+                    params: LibraryParams?
+                ): ListenableFuture<LibraryResult<com.google.common.collect.ImmutableList<MediaItem>>> =
+                    Futures.immediateFuture(
+                        LibraryResult.ofItemList(
+                            if (parentId == "kebrao-raiz") listOf(elementoDirecto()) else emptyList(),
+                            params
+                        )
+                    )
+
+                override fun onGetItem(
+                    session: MediaLibrarySession,
+                    browser: MediaSession.ControllerInfo,
+                    mediaId: String
+                ): ListenableFuture<LibraryResult<MediaItem>> =
+                    Futures.immediateFuture(
+                        if (mediaId == "kebrao-directo") LibraryResult.ofItem(elementoDirecto(), null)
+                        else LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
+                    )
+
+                override fun onAddMediaItems(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    mediaItems: List<MediaItem>
+                ): ListenableFuture<List<MediaItem>> =
+                    Futures.immediateFuture(mediaItems.map { elementoDirecto() })
             })
+            .setSessionActivity(
+                android.app.PendingIntent.getActivity(
+                    this, 0,
+                    Intent(this, MainActivity::class.java),
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                )
+            )
             .build()
     }
 
@@ -572,7 +619,41 @@ class RadioService : MediaSessionService() {
         audioFx.setTarget(gainDb, eqMode)
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    private fun elementoRaiz(): MediaItem = MediaItem.Builder()
+        .setMediaId("kebrao-raiz")
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle("KEBRAO")
+                .setIsBrowsable(true)
+                .setIsPlayable(false)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS)
+                .build()
+        )
+        .build()
+
+    private fun elementoDirecto(): MediaItem {
+        val tema = prefs.getString(PREF_TEMA_ACTUAL, "") ?: ""
+        val partes = tema.split(" - ", limit = 2)
+        val metadatos = MediaMetadata.Builder()
+            .setTitle(if (partes.size == 2) partes[1] else "KEBRAO")
+            .setArtist(if (partes.size == 2) partes[0] else "Breakbeat 24/7")
+            .setAlbumTitle("KEBRAO · Breakbeat 24/7")
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+        try {
+            val bytes = resources.openRawResource(R.drawable.kebrao_cover).use { it.readBytes() }
+            metadatos.setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+        } catch (_: Exception) {
+        }
+        return MediaItem.Builder()
+            .setMediaId("kebrao-directo")
+            .setUri(STREAM_URL)
+            .setMediaMetadata(metadatos.build())
+            .build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         cerrarTramoEscucha()

@@ -1,0 +1,158 @@
+package com.kebrao.radio
+
+import android.content.ComponentName
+import android.content.Context
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.WindowManager
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionToken
+import com.google.android.material.button.MaterialButton
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
+
+class ModoCocheActivity : AppCompatActivity() {
+
+    private var futuroControlador: ListenableFuture<MediaController>? = null
+    private var controlador: MediaController? = null
+    private val principal = Handler(Looper.getMainLooper())
+    private var temaActual: TemaReconocido? = null
+    private var identificando = false
+
+    private lateinit var estado: TextView
+    private lateinit var cancion: TextView
+    private lateinit var info: TextView
+    private lateinit var caratula: ImageView
+    private lateinit var botonReproducir: MaterialButton
+    private lateinit var botonMeGusta: MaterialButton
+
+    private val oyente = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = refrescar()
+    }
+
+    private val refresco = object : Runnable {
+        override fun run() {
+            mostrarUltimoTema()
+            refrescar()
+            principal.postDelayed(this, 5000)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setContentView(R.layout.activity_modo_coche)
+        estado = findViewById(R.id.estadoCoche)
+        cancion = findViewById(R.id.cancionCoche)
+        info = findViewById(R.id.infoCoche)
+        caratula = findViewById(R.id.caratulaCoche)
+        botonReproducir = findViewById(R.id.botonReproducirCoche)
+        botonMeGusta = findViewById(R.id.botonMeGustaCoche)
+
+        findViewById<MaterialButton>(R.id.botonSalirCoche).setOnClickListener { finish() }
+        botonReproducir.setOnClickListener {
+            val c = controlador ?: return@setOnClickListener
+            if (c.playWhenReady && c.playbackState != Player.STATE_IDLE) {
+                c.pause()
+            } else {
+                c.prepare()
+                c.play()
+            }
+        }
+        findViewById<MaterialButton>(R.id.botonIdentificarCoche).setOnClickListener { identificar() }
+        botonMeGusta.setOnClickListener {
+            val tema = temaActual ?: return@setOnClickListener
+            HistorialTemas.alternarFavoritoTema(this, tema)
+            mostrarUltimoTema()
+        }
+        mostrarUltimoTema()
+        refrescar()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val token = SessionToken(this, ComponentName(this, RadioService::class.java))
+        val futuro = MediaController.Builder(this, token).buildAsync()
+        futuroControlador = futuro
+        futuro.addListener({
+            controlador = futuro.get().also { it.addListener(oyente) }
+            refrescar()
+        }, MoreExecutors.directExecutor())
+        principal.post(refresco)
+    }
+
+    override fun onStop() {
+        principal.removeCallbacks(refresco)
+        controlador?.removeListener(oyente)
+        futuroControlador?.let { MediaController.releaseFuture(it) }
+        controlador = null
+        super.onStop()
+    }
+
+    private fun mostrarUltimoTema() {
+        val tema = HistorialTemas.leer(this).firstOrNull()
+        temaActual = tema
+        if (tema == null) {
+            cancion.text = "Breakbeat 24/7"
+            info.visibility = View.GONE
+            caratula.setImageResource(R.drawable.kebrao_cover)
+            botonMeGusta.isEnabled = false
+            botonMeGusta.text = "Me gusta"
+            return
+        }
+        cancion.text = listOf(tema.titulo, tema.artista).filter { it.isNotBlank() }.joinToString("\n")
+        val textoInfo = tema.infoBreve()
+        info.text = textoInfo
+        info.visibility = if (textoInfo.isBlank()) View.GONE else View.VISIBLE
+        CargadorCaratulas.mostrar(this, caratula, tema.caratula)
+        botonMeGusta.isEnabled = true
+        botonMeGusta.text = if (tema.favorito) "♥ Me gusta" else "Me gusta"
+    }
+
+    private fun refrescar() {
+        val sonando = controlador?.playWhenReady == true &&
+            controlador?.playbackState != Player.STATE_IDLE
+        estado.text = if (identificando) "IDENTIFICANDO…" else if (sonando) "EN DIRECTO" else "EN ESPERA"
+        botonReproducir.text = if (sonando) "Detener" else "Reproducir"
+        botonReproducir.setIconResource(if (sonando) R.drawable.ic_pause else R.drawable.ic_play)
+    }
+
+    private fun identificar() {
+        if (identificando) return
+        identificando = true
+        refrescar()
+        Thread {
+            val resultado = try {
+                Reconocedor.reconocer(this)
+            } catch (_: Exception) {
+                ResultadoReconocimiento(EstadoReconocimiento.ERROR)
+            }
+            runOnUiThread {
+                identificando = false
+                if (resultado.estado == EstadoReconocimiento.RECONOCIDO && resultado.tema != null) {
+                    HistorialTemas.guardar(this, resultado.tema)
+                    val guardado = HistorialTemas.leer(this).firstOrNull {
+                        it.artista == resultado.tema.artista && it.titulo == resultado.tema.titulo
+                    } ?: resultado.tema
+                    val argumentos = Bundle().apply {
+                        putString(RadioService.KEY_ARTISTA, guardado.artista)
+                        putString(RadioService.KEY_TITULO, guardado.titulo)
+                        putString(RadioService.KEY_CARATULA, guardado.caratula)
+                    }
+                    controlador?.sendCustomCommand(
+                        SessionCommand(RadioService.CMD_TEMA_RECONOCIDO, Bundle.EMPTY), argumentos
+                    )
+                }
+                mostrarUltimoTema()
+                refrescar()
+            }
+        }.start()
+    }
+}

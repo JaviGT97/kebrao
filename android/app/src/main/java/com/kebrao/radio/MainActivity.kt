@@ -203,6 +203,12 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<MaterialButton>(R.id.botonQueSuena).setOnClickListener { reconocerTema() }
         findViewById<MaterialButton>(R.id.botonHistorial).setOnClickListener { mostrarHistorial() }
+        findViewById<MaterialButton>(R.id.botonModoCoche).setOnClickListener {
+            startActivity(Intent(this, ModoCocheActivity::class.java))
+        }
+        findViewById<TextView>(R.id.infoTema).setOnClickListener {
+            temaActual?.let { mostrarDetalleTema(it) }
+        }
         findViewById<TextView>(R.id.enlaceYoutubeTema).setOnClickListener {
             temaActual?.let { abrirBusqueda(it, baseBusquedaYoutubeMusic) }
         }
@@ -319,6 +325,11 @@ class MainActivity : AppCompatActivity() {
         val caratula = findViewById<ImageView>(R.id.caratulaTema)
         caratula.visibility = View.VISIBLE
         CargadorCaratulas.mostrar(this, caratula, tema.caratula)
+        val info = findViewById<TextView>(R.id.infoTema)
+        val textoInfo = tema.infoBreve() +
+            if (tema.letra.isNotBlank()) (if (tema.infoBreve().isBlank()) "" else "  ·  ") + "Ver letra" else ""
+        info.text = textoInfo
+        info.visibility = if (textoInfo.isBlank()) View.GONE else View.VISIBLE
         findViewById<View>(R.id.enlacesTema).visibility = View.VISIBLE
     }
 
@@ -328,7 +339,35 @@ class MainActivity : AppCompatActivity() {
         texto.text = "Identifica la canción que está sonando"
         texto.setTextColor(Color.parseColor("#8C8B84"))
         findViewById<ImageView>(R.id.caratulaTema).visibility = View.GONE
+        findViewById<View>(R.id.infoTema).visibility = View.GONE
         findViewById<View>(R.id.enlacesTema).visibility = View.GONE
+    }
+
+    private fun mostrarDetalleTema(tema: TemaReconocido) {
+        val lineas = mutableListOf<String>()
+        if (tema.genero.isNotBlank()) lineas.add("Género: ${tema.genero}")
+        if (tema.album.isNotBlank()) lineas.add("Álbum: ${tema.album}")
+        if (tema.lanzamiento.isNotBlank()) lineas.add("Lanzamiento: ${tema.lanzamiento}")
+        if (tema.sello.isNotBlank()) lineas.add("Sello: ${tema.sello}")
+        if (tema.letra.isNotBlank()) {
+            if (lineas.isNotEmpty()) lineas.add("")
+            lineas.add(tema.letra)
+        }
+        if (lineas.isEmpty()) return
+        val densidad = resources.displayMetrics.density
+        fun dp(valor: Int): Int = (valor * densidad).toInt()
+        val contenido = TextView(this).apply {
+            text = lineas.joinToString("\n")
+            textSize = 15f
+            setTextColor(Color.parseColor("#F4F1E8"))
+            setPadding(dp(22), dp(8), dp(22), dp(8))
+        }
+        val desplazamiento = android.widget.ScrollView(this).apply { addView(contenido) }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(listOf(tema.artista, tema.titulo).filter { it.isNotBlank() }.joinToString(" - "))
+            .setView(desplazamiento)
+            .setPositiveButton("Cerrar", null)
+            .show()
     }
 
     private fun limpiarRestosCompartir() {
@@ -653,6 +692,17 @@ class MainActivity : AppCompatActivity() {
                     )
                     addView(textoTitulo)
                     if (tema.titulo.isNotEmpty()) addView(textoArtista)
+                    if (tema.infoBreve().isNotBlank()) {
+                        addView(TextView(this@MainActivity).apply {
+                            text = tema.infoBreve() +
+                                if (tema.letra.isNotBlank()) "  ·  Letra disponible" else ""
+                            textSize = 12f
+                            setTextColor(colorAcento)
+                            maxLines = 1
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                            setOnClickListener { mostrarDetalleTema(tema) }
+                        })
+                    }
                     addView(textoMeta)
                     setOnClickListener { copiar() }
                 }

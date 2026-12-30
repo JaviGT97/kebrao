@@ -15,6 +15,10 @@
         android:theme="@style/Theme.Radio"
         android:usesCleartextTraffic="false">
 
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -27,6 +31,12 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/atajos" />
         </activity>
+
+        <activity
+            android:name=".ModoCocheActivity"
+            android:exported="false"
+            android:label="Modo coche"
+            android:screenOrientation="portrait" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -78,7 +88,9 @@
             android:foregroundServiceType="mediaPlayback"
             android:stopWithTask="true">
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.session.MediaSessionService" />
             </intent-filter>
         </service>
     </application>

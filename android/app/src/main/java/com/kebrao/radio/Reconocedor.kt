@@ -36,8 +36,16 @@ data class TemaReconocido(
     val momento: Long,
     val favorito: Boolean = false,
     val caratula: String = "",
-    val veces: Int = 1
-)
+    val veces: Int = 1,
+    val genero: String = "",
+    val album: String = "",
+    val sello: String = "",
+    val lanzamiento: String = "",
+    val letra: String = ""
+) {
+    fun infoBreve(): String =
+        listOf(genero, album, lanzamiento, sello).filter { it.isNotBlank() }.joinToString(" · ")
+}
 
 object HistorialTemas {
     private const val NOMBRE = "historial_temas"
@@ -55,7 +63,12 @@ object HistorialTemas {
             tema.copy(
                 favorito = existente?.favorito ?: tema.favorito,
                 caratula = tema.caratula.ifEmpty { existente?.caratula ?: "" },
-                veces = (existente?.veces ?: 0) + 1
+                veces = (existente?.veces ?: 0) + 1,
+                genero = tema.genero.ifEmpty { existente?.genero ?: "" },
+                album = tema.album.ifEmpty { existente?.album ?: "" },
+                sello = tema.sello.ifEmpty { existente?.sello ?: "" },
+                lanzamiento = tema.lanzamiento.ifEmpty { existente?.lanzamiento ?: "" },
+                letra = tema.letra.ifEmpty { existente?.letra ?: "" }
             )
         )
         while (lista.size > TOPE) {
@@ -79,7 +92,12 @@ object HistorialTemas {
                 objeto.optLong("momento"),
                 objeto.optBoolean("favorito", false),
                 objeto.optString("caratula", ""),
-                objeto.optInt("veces", 1).coerceAtLeast(1)
+                objeto.optInt("veces", 1).coerceAtLeast(1),
+                objeto.optString("genero", ""),
+                objeto.optString("album", ""),
+                objeto.optString("sello", ""),
+                objeto.optString("lanzamiento", ""),
+                objeto.optString("letra", "")
             )
         }
         val fusionados = LinkedHashMap<String, TemaReconocido>()
@@ -93,7 +111,12 @@ object HistorialTemas {
                     momento = maxOf(previo.momento, tema.momento),
                     favorito = previo.favorito || tema.favorito,
                     caratula = previo.caratula.ifEmpty { tema.caratula },
-                    veces = previo.veces + tema.veces
+                    veces = previo.veces + tema.veces,
+                    genero = previo.genero.ifEmpty { tema.genero },
+                    album = previo.album.ifEmpty { tema.album },
+                    sello = previo.sello.ifEmpty { tema.sello },
+                    lanzamiento = previo.lanzamiento.ifEmpty { tema.lanzamiento },
+                    letra = previo.letra.ifEmpty { tema.letra }
                 )
             }
         }
@@ -144,6 +167,8 @@ object HistorialTemas {
                 JSONObject().put("artista", tema.artista).put("titulo", tema.titulo)
                     .put("momento", tema.momento).put("favorito", tema.favorito)
                     .put("caratula", tema.caratula).put("veces", tema.veces)
+                    .put("genero", tema.genero).put("album", tema.album).put("sello", tema.sello)
+                    .put("lanzamiento", tema.lanzamiento).put("letra", tema.letra)
             )
         }
         contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE).edit().putString(CLAVE, arreglo.toString()).apply()
@@ -323,9 +348,47 @@ object Reconocedor {
             if (titulo.isEmpty() && artista.isEmpty()) {
                 ResultadoReconocimiento(EstadoReconocimiento.NO_RECONOCIDO)
             } else {
+                val genero = pista.optJSONObject("genres")?.optString("primary")?.trim() ?: ""
+                var album = ""
+                var sello = ""
+                var lanzamiento = ""
+                var letra = ""
+                val secciones = pista.optJSONArray("sections")
+                if (secciones != null) {
+                    for (indice in 0 until secciones.length()) {
+                        val seccion = secciones.optJSONObject(indice) ?: continue
+                        when (seccion.optString("type")) {
+                            "SONG" -> {
+                                val metadatos = seccion.optJSONArray("metadata")
+                                if (metadatos != null) {
+                                    for (posicion in 0 until metadatos.length()) {
+                                        val dato = metadatos.optJSONObject(posicion) ?: continue
+                                        val valor = dato.optString("text").trim()
+                                        when (dato.optString("title").trim().lowercase()) {
+                                            "album", "álbum" -> album = valor
+                                            "label", "sello" -> sello = valor
+                                            "released", "lanzamiento", "fecha de lanzamiento", "lanzado a la venta", "publicado" -> lanzamiento = valor
+                                        }
+                                    }
+                                }
+                            }
+                            "LYRICS" -> {
+                                val lineas = seccion.optJSONArray("text")
+                                if (lineas != null) {
+                                    letra = List(lineas.length()) { lineas.optString(it) }
+                                        .joinToString("\n").trim().take(6000)
+                                }
+                            }
+                        }
+                    }
+                }
                 ResultadoReconocimiento(
                     EstadoReconocimiento.RECONOCIDO,
-                    TemaReconocido(artista, titulo, System.currentTimeMillis(), caratula = caratula)
+                    TemaReconocido(
+                        artista, titulo, System.currentTimeMillis(), caratula = caratula,
+                        genero = genero, album = album, sello = sello,
+                        lanzamiento = lanzamiento, letra = letra
+                    )
                 )
             }
         } catch (_: Exception) {
