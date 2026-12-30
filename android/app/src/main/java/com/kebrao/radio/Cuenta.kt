@@ -221,10 +221,24 @@ object Cuenta {
         if (tokenNuevo != null) {
             val correo = preferencias(contexto).getString(CLAVE_CORREO, "") ?: ""
             val descartarLocal = preferencias(contexto).getBoolean(CLAVE_DESCARTAR_LOCAL, false)
+            val eleccionPendiente =
+                preferencias(contexto).getString(CLAVE_ELECCION_PENDIENTE, "") ?: ""
+            val correoDatosLocales =
+                preferencias(contexto).getString(CLAVE_CORREO_DATOS_LOCALES, "") ?: ""
             guardarSesion(contexto, respuesta, correo)
-            preferencias(contexto).edit()
+            val editor = preferencias(contexto).edit()
                 .putBoolean(CLAVE_DESCARTAR_LOCAL, descartarLocal)
-                .apply()
+            if (eleccionPendiente.isBlank()) {
+                editor.remove(CLAVE_ELECCION_PENDIENTE)
+            } else {
+                editor.putString(CLAVE_ELECCION_PENDIENTE, eleccionPendiente)
+            }
+            if (correoDatosLocales.isBlank()) {
+                editor.remove(CLAVE_CORREO_DATOS_LOCALES)
+            } else {
+                editor.putString(CLAVE_CORREO_DATOS_LOCALES, correoDatosLocales)
+            }
+            editor.apply()
         }
     }
 
