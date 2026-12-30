@@ -12,6 +12,7 @@
 <meta name="twitter:card" content="summary">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="assets/cuenta-web.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' fill='%23070707'/%3E%3Cpath fill='%23F4F1E8' d='M33,24h9v34h-9zM42,41L64,58L75,58L53,41z'/%3E%3Cpath fill='%23C8FF2E' d='M42,41L64,24L75,24L53,41z'/%3E%3Cpath fill='%23F4F1E8' d='M33,66h13v4h-13zM57,66h10v4h-10z'/%3E%3Cpath fill='%23C8FF2E' d='M48,69h7v4h-7zM69,63h6v4h-6z'/%3E%3C/svg%3E">
 <style>
   :root{
@@ -94,7 +95,8 @@
   <h1 class="sr">KEBRAO, radio de breakbeat 24/7</h1>
   <header>
     <div class="brand"><i></i>KEBRAO RADIO</div>
-    <div style="display:flex;gap:4px">
+    <div style="display:flex;gap:8px;align-items:center">
+      <button id="cuentaAcceso" class="cuenta-acceso" type="button">Cuenta</button>
       <button id="share" class="iconbtn" title="Compartir" aria-label="Compartir">
         <svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
       </button>
@@ -152,6 +154,123 @@
       </section>
     </div>
   </main>
+
+  <section class="cuenta-zona" aria-label="Cuenta y biblioteca">
+    <article class="card" id="cuenta">
+      <div class="label">CUENTA</div>
+      <div id="cuentaSinSesion">
+        <h2 class="cuenta-titulo">Inicia sesión o crea tu cuenta</h2>
+        <p class="cuenta-texto">Sincroniza tu Historial, Me gusta, estadísticas y ajustes con la app. La radio suena igual sin cuenta.</p>
+        <form class="cuenta-formulario" id="cuentaFormulario">
+          <label class="cuenta-campo">Correo electrónico
+            <input id="cuentaCorreo" type="email" autocomplete="email" required>
+          </label>
+          <label class="cuenta-campo">Contraseña
+            <input id="cuentaContrasena" type="password" autocomplete="current-password" minlength="10" required>
+          </label>
+          <label class="cuenta-campo">Nombre (opcional, solo al crear la cuenta)
+            <input id="cuentaNombre" type="text" autocomplete="name" maxlength="60">
+          </label>
+          <div class="cuenta-botones">
+            <button class="cuenta-boton principal" id="cuentaIniciar" type="submit" data-cuenta-ocupable>Iniciar sesión</button>
+            <button class="cuenta-boton" id="cuentaCrear" type="button" data-cuenta-ocupable>Crear cuenta</button>
+          </div>
+        </form>
+        <div class="cuenta-separador">O</div>
+        <div class="cuenta-botones">
+          <button class="cuenta-boton principal" id="cuentaInvitadoBoton" type="button">Entrar como invitado</button>
+        </div>
+        <p class="cuenta-texto">Como invitado, tu biblioteca quedará solo en este navegador.</p>
+      </div>
+      <div id="cuentaInvitado" class="hidden">
+        <h2 class="cuenta-titulo">Modo invitado</h2>
+        <p class="cuenta-texto">Estás usando KEBRAO sin cuenta. Tu biblioteca y tus estadísticas se guardan solo en este navegador. Inicia sesión o crea una cuenta para sincronizarlas con la app.</p>
+        <div class="cuenta-botones">
+          <button class="cuenta-boton principal" id="cuentaInvitadoAcceder" type="button">Iniciar sesión o crear cuenta</button>
+        </div>
+      </div>
+      <div id="cuentaConSesion" class="hidden">
+        <h2 class="cuenta-titulo" id="cuentaNombreVisible">Tu cuenta KEBRAO</h2>
+        <p class="cuenta-texto" id="cuentaCorreoVisible"></p>
+        <div class="cuenta-estado">
+          <span class="cuenta-insignia fuerte" id="cuentaRol">Usuario</span>
+          <span class="cuenta-insignia" id="cuentaUltimaSincronizacion"></span>
+        </div>
+        <div class="cuenta-eleccion hidden" id="cuentaEleccion">
+          <p class="cuenta-texto" id="cuentaEleccionTexto"></p>
+          <div class="cuenta-botones">
+            <button class="cuenta-boton principal" id="cuentaPasarLocal" type="button" data-cuenta-ocupable>Pasar a mi cuenta</button>
+            <button class="cuenta-boton" id="cuentaSoloCuenta" type="button" data-cuenta-ocupable>Solo la cuenta</button>
+            <button class="cuenta-boton" id="cuentaAhoraNo" type="button">Ahora no</button>
+          </div>
+        </div>
+        <div class="cuenta-botones">
+          <button class="cuenta-boton principal" id="cuentaSincronizar" type="button" data-cuenta-ocupable>Sincronizar ahora</button>
+          <button class="cuenta-boton" id="cuentaSalir" type="button" data-cuenta-ocupable>Cerrar sesión</button>
+        </div>
+        <hr>
+        <h3>Cambiar contraseña</h3>
+        <div class="cuenta-formulario">
+          <label class="cuenta-campo">Contraseña actual
+            <input id="cuentaContrasenaActual" type="password" autocomplete="current-password">
+          </label>
+          <label class="cuenta-campo">Contraseña nueva
+            <input id="cuentaContrasenaNueva" type="password" autocomplete="new-password" minlength="10">
+          </label>
+        </div>
+        <div class="cuenta-botones">
+          <button class="cuenta-boton" id="cuentaCambiarContrasena" type="button" data-cuenta-ocupable>Cambiar contraseña</button>
+        </div>
+        <hr>
+        <h3>Borrar cuenta</h3>
+        <p class="cuenta-texto">Borra tu cuenta y los datos sincronizados en el servidor. La biblioteca de este navegador se conservará.</p>
+        <div class="cuenta-formulario">
+          <label class="cuenta-campo">Confirma tu contraseña
+            <input id="cuentaContrasenaBorrar" type="password" autocomplete="current-password">
+          </label>
+        </div>
+        <div class="cuenta-botones">
+          <button class="cuenta-boton peligro" id="cuentaBorrar" type="button" data-cuenta-ocupable>Borrar cuenta</button>
+        </div>
+      </div>
+      <p class="cuenta-mensaje" id="cuentaMensaje" role="status" aria-live="polite"></p>
+    </article>
+
+    <article class="card" id="biblioteca">
+      <div class="biblioteca-cabecera">
+        <div>
+          <div class="label">BIBLIOTECA</div>
+          <h2 class="cuenta-titulo">Historial y Me gusta</h2>
+          <p class="cuenta-texto" id="bibliotecaResumen"></p>
+        </div>
+        <div class="cuenta-botones" style="margin-top:0">
+          <button class="cuenta-boton" id="bibliotecaExportar" type="button">Exportar lista</button>
+          <button class="cuenta-boton peligro" id="bibliotecaBorrar" type="button">Borrar historial</button>
+        </div>
+      </div>
+      <div class="biblioteca-pestanas" role="tablist" aria-label="Biblioteca">
+        <button class="biblioteca-pestana" id="bibliotecaHistorial" type="button" role="tab" aria-selected="true">Historial</button>
+        <button class="biblioteca-pestana" id="bibliotecaMeGusta" type="button" role="tab" aria-selected="false">Me gusta</button>
+      </div>
+      <input class="biblioteca-buscar" id="bibliotecaBuscar" type="search" placeholder="Buscar por artista o título" aria-label="Buscar por artista o título">
+      <div class="biblioteca-lista" id="bibliotecaLista"></div>
+    </article>
+
+    <article class="card cuenta-estadisticas" id="estadisticas">
+      <div class="label">ESTADÍSTICAS</div>
+      <h2 class="cuenta-titulo">Tu escucha</h2>
+      <div class="estadisticas-rejilla">
+        <div class="estadistica"><strong id="estadisticaEscucha">0 s</strong><span>Tiempo de escucha sincronizado</span></div>
+        <div class="estadistica"><strong id="estadisticaIdentificadas">0</strong><span>Canciones identificadas</span></div>
+        <div class="estadistica"><strong id="estadisticaAcierto">—</strong><span>Acierto del identificador</span></div>
+        <div class="estadistica"><strong id="estadisticaDias">0</strong><span>Días con escucha</span></div>
+      </div>
+      <div class="estadisticas-listas">
+        <div><h3>Artistas más oídos</h3><ol id="estadisticaArtistas"></ol></div>
+        <div><h3>Canciones más repetidas</h3><ol id="estadisticaCanciones"></ol></div>
+      </div>
+    </article>
+  </section>
 
   <footer>KEBRAO · BREAKBEAT 24/7 · SI SATURA, BAJA UNOS dB</footer>
 </div>
@@ -281,19 +400,25 @@
     if (wantPlay) { stop(); return; }
     wantPlay = true; retry = 0; start(true);
   });
-  function setGain(v, fromUser){
+  function setGain(v, desdeCuenta){
     state.gain = v; $("gain").value = v; $("gainV").textContent = "+"+v+" dB"; paintRange($("gain"));
     store.set("gain", v); applyFx();
+    dispatchEvent(new CustomEvent("kebrao-ajustes", { detail: { ganancia: state.gain, modo: state.mode, desdeCuenta: Boolean(desdeCuenta) } }));
   }
   function setVol(v){
     state.vol = v; $("vol").value = v; $("volV").textContent = v+"%"; paintRange($("vol"));
     store.set("vol", v); if (audio) audio.volume = v/100;
   }
-  function setMode(m){
+  function setMode(m, desdeCuenta){
     state.mode = m; store.set("mode", m);
     document.querySelectorAll("#modes .chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.m === m)));
     applyFx();
+    dispatchEvent(new CustomEvent("kebrao-ajustes", { detail: { ganancia: state.gain, modo: state.mode, desdeCuenta: Boolean(desdeCuenta) } }));
   }
+  window.aplicarAjustesCuenta = ajustes => {
+    if (Number.isFinite(ajustes.ganancia)) setGain(Math.max(0, Math.min(15, Math.round(ajustes.ganancia))), true);
+    if (["natural","clarity","bass","voice"].includes(ajustes.modo)) setMode(ajustes.modo, true);
+  };
   $("gain").addEventListener("input", e => setGain(+e.target.value));
   $("vol").addEventListener("input", e => setVol(+e.target.value));
   $("presets").addEventListener("click", e => { const b = e.target.closest("[data-g]"); if (b) setGain(+b.dataset.g); });
@@ -401,10 +526,11 @@
   requestAnimationFrame(frame);
   setGain(state.gain); setVol(state.vol); setMode(state.mode);
   addEventListener("keydown", e => {
-    if (e.code !== "Space" || e.repeat || /INPUT|BUTTON|A/.test(document.activeElement.tagName)) return;
+    if (e.code !== "Space" || e.repeat || /INPUT|BUTTON|A|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
     e.preventDefault(); $("play").click();
   });
 })();
 </script>
+<script src="assets/cuenta-web.js"></script>
 </body>
 </html>

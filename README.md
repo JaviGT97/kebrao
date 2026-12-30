@@ -20,7 +20,7 @@ El ritmo kebrao del sur. Dale al play y a seguir a lo tuyo.
 
 ## Qué es
 
-KEBRAO es una radio online de breakbeat que emite las 24 horas. Esta es su página de escucha: una sola página, sin registro, sin anuncios y sin vueltas. Abrir, darle al play y sonar.
+KEBRAO es una radio online de breakbeat que emite las 24 horas. Esta es su página de escucha: una sola página, sin anuncios y sin vueltas. Abrir, darle al play y sonar. La cuenta es opcional: como invitado todo queda en el navegador y con cuenta se sincronizan biblioteca, estadísticas y ajustes con la app.
 
 Está pensada para el móvil primero, pero funciona igual en el ordenador, la tablet o la tele del salón.
 
@@ -37,6 +37,9 @@ Está pensada para el móvil primero, pero funciona igual en el ordenador, la ta
 | **Controles del sistema** | Play y pausa desde la pantalla de bloqueo y los auriculares |
 | **Compartir** | Enlace directo con el botón de compartir del móvil |
 | **Memoria** | Recuerda tu volumen, modo de sonido y amplificación |
+| **Cuenta opcional** | Iniciar sesión, crear cuenta o entrar como invitado |
+| **Biblioteca** | Historial y Me gusta sincronizados con la app, con búsqueda y exportación |
+| **Estadísticas** | Tiempo de escucha, identificaciones, acierto, artistas y canciones más oídas |
 
 > Consejo de altavoz Bluetooth: pon el volumen del móvil al máximo y ajusta la amplificación según el altavoz. Si notas saturación, baja unos dB.
 
@@ -65,6 +68,9 @@ kebrao/
 ├── manifest.webmanifest    Instalable como app en el móvil
 ├── assets/icon.svg         Icono
 ├── assets/motor-audio.js   Motor de audio de la web (AudioWorklet, el mismo que la app)
+├── assets/cuenta-web.js    Cuenta, invitado, biblioteca y estadísticas de la web
+├── assets/cuenta-web.css   Estilos de cuenta y biblioteca
+├── functions/api/          API de cuentas y sincronización en Cloudflare
 ├── functions/stream.js     Proxy HTTPS de la emisión
 ├── wrangler.toml           Configuración de Cloudflare Pages
 ├── android/                App Android nativa (Kotlin + Media3)
@@ -114,7 +120,7 @@ Y abre `http://localhost:8000`. El reproductor tirará del proxy público, así 
 ## Despliegue
 
 - **Web:** GitHub Pages, rama `main`, carpeta raíz.
-- **Proxy:** Cloudflare Pages con la función `functions/stream.js` y la variable secreta `EMISION_URL` apuntando al servidor de emisión. Esa variable nunca se sube al repositorio.
+- **Proxy y cuentas:** Cloudflare Pages con `functions/stream.js`, la API de cuentas y la base D1 `kebrao-usuarios`. La variable secreta `EMISION_URL` apunta al servidor de emisión y nunca se sube al repositorio.
 
 ## Identidad
 

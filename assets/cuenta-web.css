@@ -1,0 +1,57 @@
+.cuenta-acceso{border:1px solid var(--stroke2);background:transparent;color:var(--text);border-radius:999px;padding:9px 15px;font:800 12px var(--sans);letter-spacing:.08em;cursor:pointer}
+.cuenta-acceso:hover{border-color:var(--accent);color:var(--accent)}
+.cuenta-zona{display:grid;gap:14px;margin-top:14px}
+@media(min-width:880px){.cuenta-zona{grid-template-columns:1fr 1.35fr;align-items:start}.cuenta-estadisticas{grid-column:1/-1}}
+.cuenta-titulo{font-size:24px;line-height:1.1;margin-top:10px}
+.cuenta-texto{color:var(--muted);line-height:1.55;margin-top:10px}
+.cuenta-estado{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+.cuenta-insignia{border:1px solid var(--stroke2);border-radius:999px;padding:6px 10px;font:700 11px var(--mono);letter-spacing:.08em;color:var(--muted)}
+.cuenta-insignia.fuerte{border-color:var(--accent);color:var(--accent)}
+.cuenta-formulario{display:grid;gap:10px;margin-top:16px}
+.cuenta-campo{display:grid;gap:6px;color:var(--muted);font:700 11px var(--mono);letter-spacing:.1em}
+.cuenta-campo input{width:100%;border:1px solid var(--stroke2);border-radius:10px;background:#0b0b0b;color:var(--text);padding:13px 14px;font:600 15px var(--sans);letter-spacing:0}
+.cuenta-campo input:focus{border-color:var(--accent);outline:2px solid rgba(200,255,46,.25);outline-offset:1px}
+.cuenta-botones{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+.cuenta-boton{border:1px solid var(--stroke2);background:transparent;color:var(--text);border-radius:999px;padding:11px 16px;font:800 13px var(--sans);cursor:pointer}
+.cuenta-boton:hover{border-color:var(--accent);color:var(--accent)}
+.cuenta-boton.principal{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.cuenta-boton.principal:hover{color:var(--bg);filter:brightness(1.06)}
+.cuenta-boton.peligro{border-color:#5b2636;color:#ff7b9c}
+.cuenta-boton:disabled{opacity:.45;cursor:wait}
+.cuenta-mensaje{min-height:22px;margin-top:12px;color:var(--muted);font-size:13px;line-height:1.45}
+.cuenta-mensaje.error{color:#ff7b9c}
+.cuenta-mensaje.bien{color:var(--accent)}
+.cuenta-separador{display:flex;align-items:center;gap:12px;color:var(--muted);font:700 11px var(--mono);margin:16px 0 2px}
+.cuenta-separador::before,.cuenta-separador::after{content:"";height:1px;background:var(--stroke);flex:1}
+.cuenta-eleccion{border:1px solid rgba(200,255,46,.45);background:rgba(200,255,46,.06);border-radius:12px;padding:14px;margin-top:14px}
+.biblioteca-cabecera{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.biblioteca-pestanas{display:flex;background:#0b0b0b;border:1px solid var(--stroke2);border-radius:999px;padding:4px;margin-top:16px}
+.biblioteca-pestana{flex:1;border:0;background:transparent;color:var(--muted);border-radius:999px;padding:10px 12px;font:800 13px var(--sans);cursor:pointer}
+.biblioteca-pestana[aria-selected=true]{background:var(--accent);color:var(--bg)}
+.biblioteca-buscar{width:100%;margin-top:12px;border:1px solid var(--stroke2);border-radius:999px;background:#0b0b0b;color:var(--text);padding:12px 16px;font:600 14px var(--sans)}
+.biblioteca-buscar:focus{border-color:var(--accent);outline:2px solid rgba(200,255,46,.25)}
+.biblioteca-lista{display:grid;gap:10px;margin-top:14px;max-height:620px;overflow:auto;padding-right:2px}
+.biblioteca-vacia{border:1px dashed var(--stroke2);border-radius:12px;padding:20px;color:var(--muted);line-height:1.55;text-align:center}
+.cancion{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid var(--stroke);background:#0e0e0e;border-radius:14px;padding:10px}
+.cancion-portada{width:56px;height:56px;border-radius:10px;object-fit:cover;background:#1c1c1c;display:grid;place-items:center;color:var(--accent);font:900 20px var(--sans)}
+.cancion-titulo{font-weight:850;line-height:1.25;overflow-wrap:anywhere}
+.cancion-artista{color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+.cancion-meta{color:var(--muted);font:11px/1.45 var(--mono);margin-top:6px;overflow-wrap:anywhere}
+.cancion-enlaces{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+.cancion-enlaces a{color:var(--accent);font:800 12px var(--sans);text-decoration:none}
+.cancion-enlaces a:hover{text-decoration:underline}
+.cancion-acciones{display:grid;gap:6px}
+.cancion-accion{width:42px;height:42px;border:1px solid var(--stroke2);border-radius:50%;background:transparent;color:var(--muted);font-size:19px;cursor:pointer}
+.cancion-accion:hover{border-color:var(--accent);color:var(--accent)}
+.cancion-accion.activa{border-color:var(--accent);color:var(--accent);background:rgba(200,255,46,.1)}
+.estadisticas-rejilla{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+@media(min-width:700px){.estadisticas-rejilla{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.estadistica{border:1px solid var(--stroke);background:#0e0e0e;border-radius:14px;padding:15px}
+.estadistica strong{display:block;color:var(--accent);font:850 24px var(--mono);overflow-wrap:anywhere}
+.estadistica span{display:block;color:var(--muted);font-size:12px;line-height:1.4;margin-top:5px}
+.estadisticas-listas{display:grid;gap:16px;margin-top:18px}
+@media(min-width:700px){.estadisticas-listas{grid-template-columns:1fr 1fr}}
+.estadisticas-listas h3{font-size:15px;margin-bottom:9px}
+.estadisticas-listas ol{display:grid;gap:7px;padding-left:22px;color:var(--muted);line-height:1.45}
+.estadisticas-listas b{color:var(--text)}
+@media(max-width:520px){.cancion{grid-template-columns:48px minmax(0,1fr) auto}.cancion-portada{width:48px;height:48px}.cuenta-boton{flex:1 1 auto}.biblioteca-cabecera{align-items:flex-start}}
