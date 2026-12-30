@@ -60,7 +60,7 @@ class ModoCocheActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.botonSalirCoche).setOnClickListener { finish() }
         botonReproducir.setOnClickListener {
             val c = controlador ?: return@setOnClickListener
-            if (c.playWhenReady && c.playbackState != Player.STATE_IDLE) {
+            if (c.playWhenReady) {
                 c.pause()
             } else {
                 c.prepare()
@@ -119,16 +119,18 @@ class ModoCocheActivity : AppCompatActivity() {
     }
 
     private fun refrescar() {
-        val sonando = controlador?.playWhenReady == true &&
-            controlador?.playbackState != Player.STATE_IDLE
+        val quiereSonar = controlador?.playWhenReady == true
+        val sonando = controlador?.isPlaying == true
         estado.text = when {
             identificando -> "IDENTIFICANDO…"
             System.currentTimeMillis() < avisoLimiteHasta -> "LÍMITE TEMPORAL, ESPERA UNOS MINUTOS"
             sonando -> "EN DIRECTO"
+            quiereSonar && controlador?.playerError != null -> "RECONECTANDO"
+            quiereSonar -> "CONECTANDO"
             else -> "EN ESPERA"
         }
-        botonReproducir.text = if (sonando) "Detener" else "Reproducir"
-        botonReproducir.setIconResource(if (sonando) R.drawable.ic_pause else R.drawable.ic_play)
+        botonReproducir.text = if (quiereSonar) "Detener" else "Reproducir"
+        botonReproducir.setIconResource(if (quiereSonar) R.drawable.ic_pause else R.drawable.ic_play)
     }
 
     private fun identificar() {

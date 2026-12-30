@@ -446,7 +446,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun alternarReproduccion() {
         val c = controller ?: return
-        if (c.playWhenReady && c.playbackState != Player.STATE_IDLE) {
+        if (c.playWhenReady) {
             c.pause()
         } else {
             c.prepare()
@@ -2001,7 +2001,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshUi() {
         val c = controller ?: return
-        val wants = c.playWhenReady && c.playbackState != Player.STATE_IDLE
+        val wants = c.playWhenReady
         val error = c.playerError != null
         val label: String
         val dotColor: Int

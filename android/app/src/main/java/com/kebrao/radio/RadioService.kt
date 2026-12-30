@@ -60,7 +60,11 @@ class RadioService : MediaLibraryService() {
         const val PREF_ULTIMO_RESULTADO = "ultimo_resultado_automatico"
         const val PREF_INTERVALO = "intervalo_escaneo_min"
         const val PREF_SONANDO = "sonando"
+        const val PREF_QUIERE_SONAR = "quiere_sonar"
+        const val PREF_ESTADO_TEXTO = "estado_texto"
+        const val PREF_ESTADO_EN = "estado_en"
         const val PREF_TEMA_ACTUAL = "tema_actual"
+        const val PREF_TEMA_ACTUAL_EN = "tema_actual_en"
         const val INTERVALO_POR_DEFECTO_MIN = 3
 
         const val DEFAULT_GAIN_DB = 9
@@ -83,7 +87,8 @@ class RadioService : MediaLibraryService() {
 
     private var gainDb = DEFAULT_GAIN_DB
     private var eqMode = EQ_NATURAL
-    private var retryCount = 0
+    private val planificadorReintentos = PlanificadorReintentos()
+    private var ultimoError = false
 
     // Pausa / foco de audio
     private var pausedAt = 0L
@@ -98,10 +103,17 @@ class RadioService : MediaLibraryService() {
     private val prefs get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private val retryRunnable = Runnable {
-        if (quiereSonar && !pausedByFocus) {
+        if (planificadorReintentos.ejecutar() && quiereSonar && !pausedByFocus) {
+            ultimoError = false
             player.prepare()
             player.play()
+            publicarEstadoExterno()
         }
+    }
+
+    private fun cancelarReintento() {
+        handler.removeCallbacks(retryRunnable)
+        planificadorReintentos.cancelar()
     }
 
     private var bufferizandoDesde = 0L
@@ -134,6 +146,7 @@ class RadioService : MediaLibraryService() {
                 }
             }
             if (quiereSonar && !pausedByFocus) {
+                prefs.edit().putLong(PREF_ESTADO_EN, System.currentTimeMillis()).apply()
                 handler.removeCallbacks(this)
                 handler.postDelayed(this, 10_000L)
             }
@@ -146,10 +159,9 @@ class RadioService : MediaLibraryService() {
     }
 
     private fun reconectar() {
-        handler.removeCallbacks(retryRunnable)
-        val espera = minOf(3_000L * (retryCount + 1), 15_000L)
-        retryCount++
+        val espera = planificadorReintentos.programar() ?: return
         handler.postDelayed(retryRunnable, espera)
+        publicarEstadoExterno()
     }
 
     private val caducidadSilencio = Runnable {
@@ -157,6 +169,7 @@ class RadioService : MediaLibraryService() {
             enSilencioPorFoco = false
             pausedByFocus = true
             player.pause()
+            publicarEstadoExterno()
         }
     }
 
@@ -194,6 +207,7 @@ class RadioService : MediaLibraryService() {
         enSilencioPorFoco = true
         bajadoPorFoco = false
         player.volume = 0f
+        publicarEstadoExterno()
         handler.removeCallbacks(caducidadSilencio)
         handler.postDelayed(caducidadSilencio, 120_000L)
     }
@@ -203,6 +217,7 @@ class RadioService : MediaLibraryService() {
         enSilencioPorFoco = false
         bajadoPorFoco = false
         player.volume = 1f
+        publicarEstadoExterno()
         abrirTramoEscucha()
     }
 
@@ -355,10 +370,22 @@ class RadioService : MediaLibraryService() {
 
     private val sleepRunnable = Runnable {
         cancelarBajadaSuave(false)
+        cancelarReintento()
+        quiereSonar = false
+        ultimoError = false
         player.pause()
         player.stop()
+        limpiarTemaActual()
+        publicarEstadoExterno()
         if (!enSilencioPorFoco && !bajadoPorFoco) player.volume = 1f
-        prefs.edit().putLong(PREF_SLEEP_END, 0L).putInt(PREF_SLEEP_MIN, 0).apply()
+        prefs.edit().putLong(PREF_SLEEP_END, 0L).putInt(PREF_SLEEP_MIN, 0)
+            .putBoolean(PREF_SONANDO, false)
+            .putBoolean(PREF_QUIERE_SONAR, false)
+            .putString(PREF_ESTADO_TEXTO, "EN ESPERA")
+            .putLong(PREF_ESTADO_EN, System.currentTimeMillis())
+            .remove(PREF_TEMA_ACTUAL)
+            .remove(PREF_TEMA_ACTUAL_EN)
+            .apply()
     }
 
     override fun onCreate() {
@@ -430,14 +457,17 @@ class RadioService : MediaLibraryService() {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) abrirTramoEscucha() else cerrarTramoEscucha()
+                publicarEstadoExterno()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
-                    retryCount = 0
+                    ultimoError = false
+                    cancelarReintento()
                     handler.removeCallbacks(automatico)
                     handler.post(automatico)
                 }
+                publicarEstadoExterno()
                 if (playbackState == Player.STATE_ENDED && quiereSonar && !pausedByFocus) reconectar()
             }
 
@@ -459,23 +489,37 @@ class RadioService : MediaLibraryService() {
                     }
                     val stale = pausedAt > 0 && System.currentTimeMillis() - pausedAt > STALE_AFTER_MS
                     pausedAt = 0L
+                    if (!stale && !planificadorReintentos.programado &&
+                        (player.playbackState == Player.STATE_IDLE ||
+                            player.playbackState == Player.STATE_ENDED)
+                    ) {
+                        ultimoError = false
+                        handler.post { if (quiereSonar) player.prepare() }
+                    }
                     // Tras una pausa larga, el buffer es antiguo: reconectar al directo
                     if (stale) handler.post { player.stop(); player.prepare() }
                 } else {
                     pausedAt = System.currentTimeMillis()
+                    cancelarReintento()
+                    handler.removeCallbacks(vigilante)
                     if (!pausedByFocus) {
                         quiereSonar = false
-                        publicarEstadoExterno()
-                        handler.removeCallbacks(vigilante)
+                        ultimoError = false
                         handler.removeCallbacks(automatico)
                         salirDelSilencioPorFoco()
+                        limpiarTemaActual()
+                        publicarEstadoExterno()
                         soltarFoco()
+                    } else {
+                        publicarEstadoExterno()
                     }
                 }
             }
 
             // Reconexión automática con espera creciente (3 s, 6 s ... hasta 15 s)
             override fun onPlayerError(error: PlaybackException) {
+                ultimoError = true
+                publicarEstadoExterno()
                 if (quiereSonar && !pausedByFocus) reconectar()
             }
         })
@@ -567,10 +611,23 @@ class RadioService : MediaLibraryService() {
     }
 
     private fun publicarEstadoExterno() {
-        val sonando = quiereSonar
-        if (prefs.getBoolean(PREF_SONANDO, false) != sonando) {
-            prefs.edit().putBoolean(PREF_SONANDO, sonando).apply()
+        val inicializado = ::player.isInitialized
+        val sonando = inicializado && player.isPlaying && !enSilencioPorFoco
+        val texto = when {
+            sonando -> "EN DIRECTO"
+            quiereSonar && (ultimoError || !inicializado ||
+                player.playbackState == Player.STATE_IDLE ||
+                player.playbackState == Player.STATE_ENDED) -> "RECONECTANDO"
+            quiereSonar -> "CONECTANDO"
+            pausedByFocus || (inicializado && player.playbackState != Player.STATE_IDLE) -> "EN PAUSA"
+            else -> "EN ESPERA"
         }
+        prefs.edit()
+            .putBoolean(PREF_SONANDO, sonando)
+            .putBoolean(PREF_QUIERE_SONAR, quiereSonar)
+            .putString(PREF_ESTADO_TEXTO, texto)
+            .putLong(PREF_ESTADO_EN, System.currentTimeMillis())
+            .apply()
         WidgetKebrao.actualizarTodos(this)
         try {
             android.service.quicksettings.TileService.requestListeningState(
@@ -581,10 +638,35 @@ class RadioService : MediaLibraryService() {
         }
     }
 
+    private fun limpiarTemaActual() {
+        prefs.edit().remove(PREF_TEMA_ACTUAL).remove(PREF_TEMA_ACTUAL_EN).apply()
+        if (!::player.isInitialized || player.mediaItemCount == 0) return
+        val titulo = player.mediaMetadata.title?.toString().orEmpty()
+        if (titulo.isBlank() || titulo == "KEBRAO") return
+        val metadatos = MediaMetadata.Builder()
+            .setTitle("KEBRAO")
+            .setArtist("Breakbeat 24/7")
+            .setAlbumTitle("KEBRAO · Breakbeat 24/7")
+        try {
+            val bytes = resources.openRawResource(R.drawable.kebrao_cover).use { it.readBytes() }
+            metadatos.setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+        } catch (_: Exception) {
+        }
+        player.replaceMediaItem(
+            0,
+            MediaItem.Builder()
+                .setMediaId("kebrao-directo")
+                .setUri(STREAM_URL)
+                .setMediaMetadata(metadatos.build())
+                .build()
+        )
+    }
+
     private fun actualizarTemaReconocido(artista: String, titulo: String, caratula: String) {
         if (titulo.isBlank() && artista.isBlank()) return
         val textoTema = listOf(artista, titulo).filter { it.isNotBlank() }.joinToString(" - ")
-        prefs.edit().putString(PREF_TEMA_ACTUAL, textoTema).apply()
+        prefs.edit().putString(PREF_TEMA_ACTUAL, textoTema)
+            .putLong(PREF_TEMA_ACTUAL_EN, System.currentTimeMillis()).apply()
         publicarEstadoExterno()
         val metadatos = MediaMetadata.Builder()
             .setTitle(titulo.ifBlank { artista })
@@ -646,7 +728,20 @@ class RadioService : MediaLibraryService() {
         .build()
 
     private fun elementoDirecto(): MediaItem {
-        val tema = prefs.getString(PREF_TEMA_ACTUAL, "") ?: ""
+        val ahora = System.currentTimeMillis()
+        val estadoFresco = EstadoExterno.fresco(
+            prefs.getLong(PREF_ESTADO_EN, 0L), ahora, EstadoExterno.CADUCIDAD_ESTADO_MS
+        )
+        val temaFresco = EstadoExterno.fresco(
+            prefs.getLong(PREF_TEMA_ACTUAL_EN, 0L), ahora, EstadoExterno.CADUCIDAD_TEMA_MS
+        )
+        val tema = if (estadoFresco && temaFresco &&
+            prefs.getBoolean(PREF_SONANDO, false)
+        ) {
+            prefs.getString(PREF_TEMA_ACTUAL, "") ?: ""
+        } else {
+            ""
+        }
         val partes = tema.split(" - ", limit = 2)
         val metadatos = MediaMetadata.Builder()
             .setTitle(if (partes.size == 2) partes[1] else "KEBRAO")
@@ -671,16 +766,22 @@ class RadioService : MediaLibraryService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         cerrarTramoEscucha()
+        cancelarReintento()
         quiereSonar = false
-        publicarEstadoExterno()
+        ultimoError = false
         pausedByFocus = false
+        limpiarTemaActual()
+        publicarEstadoExterno()
         player.stop()
         stopSelf()
     }
 
     override fun onDestroy() {
         cerrarTramoEscucha()
+        cancelarReintento()
         quiereSonar = false
+        ultimoError = false
+        limpiarTemaActual()
         publicarEstadoExterno()
         prefs.unregisterOnSharedPreferenceChangeListener(oyentePreferencias)
         soltarFoco()

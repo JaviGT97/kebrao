@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
-import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
@@ -21,7 +20,7 @@ object ControlRadio {
             var sonando = false
             try {
                 val controlador = futuro.get()
-                if (controlador.playWhenReady && controlador.playbackState != Player.STATE_IDLE) {
+                if (controlador.playWhenReady) {
                     controlador.pause()
                     sonando = false
                 } else {

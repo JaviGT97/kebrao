@@ -46,6 +46,8 @@ object Cuenta {
     private const val CLAVE_ULTIMO_INTENTO = "ultimo_intento_sincronizacion"
     private const val CLAVE_ULTIMO_ERROR = "ultimo_error_sincronizacion"
     private const val CLAVE_DESCARTAR_LOCAL = "descartar_local_pendiente"
+    private const val CLAVE_ELECCION_PENDIENTE = "eleccion_fusion_pendiente_correo"
+    private const val CLAVE_CORREO_DATOS_LOCALES = "correo_datos_locales"
     private const val ALIAS_CLAVE = "kebrao_cuenta_token"
     private const val ESPERA_SINCRONIZACION_MS = 60_000L
     private const val AJUSTE_SONIDO = "sonido_eq"
@@ -252,6 +254,41 @@ object Cuenta {
         return sincronizar(contexto, true)
     }
 
+    fun hayEleccionPendiente(contexto: Context): Boolean {
+        val preferencias = preferencias(contexto)
+        return tokenActual(contexto) != null && EleccionFusion.mismaCuenta(
+            preferencias.getString(CLAVE_ELECCION_PENDIENTE, "") ?: "",
+            preferencias.getString(CLAVE_CORREO, "") ?: ""
+        )
+    }
+
+    fun autorizarPasarLocal(contexto: Context) {
+        val preferencias = preferencias(contexto)
+        val correo = preferencias.getString(CLAVE_CORREO, "") ?: ""
+        preferencias.edit()
+            .putString(CLAVE_CORREO_DATOS_LOCALES, correo)
+            .remove(CLAVE_ELECCION_PENDIENTE)
+            .putBoolean(CLAVE_DESCARTAR_LOCAL, false)
+            .apply()
+    }
+
+    fun hayDatosLocalesPrevios(contexto: Context): Boolean {
+        if (HistorialTemas.leer(contexto).isNotEmpty()) return true
+        if (HistorialTemas.leerBorradas(contexto).isNotEmpty()) return true
+        val datos = Estadisticas.leer(contexto)
+        if (datos.escuchaTotalMs > 0L || datos.intentosIdentificacion > 0 ||
+            datos.identificacionesCorrectas > 0 ||
+            datos.identificacionesPorDia.values.any { it > 0 } ||
+            datos.meGustaPorDia.values.any { it > 0 } ||
+            datos.escuchaPorHora.any { it > 0L }
+        ) {
+            return true
+        }
+        return clavesAjustes.any { clave ->
+            leerValorAjuste(contexto, clave) != valorPorDefectoAjuste(clave)
+        }
+    }
+
     fun sincronizarEnSegundoPlano(
         contexto: Context,
         forzado: Boolean = false,
@@ -259,6 +296,12 @@ object Cuenta {
     ) {
         val contextoAplicacion = contexto.applicationContext
         if (!haySesion(contextoAplicacion)) {
+            alTerminar?.invoke(false)
+            return
+        }
+        if (hayEleccionPendiente(contextoAplicacion) &&
+            !preferencias(contextoAplicacion).getBoolean(CLAVE_DESCARTAR_LOCAL, false)
+        ) {
             alTerminar?.invoke(false)
             return
         }
@@ -304,8 +347,16 @@ object Cuenta {
             )
             return false
         }
-        preferencias.edit().putLong(CLAVE_ULTIMO_INTENTO, ahora).apply()
         val descartarLocal = preferencias.getBoolean(CLAVE_DESCARTAR_LOCAL, false)
+        if (EleccionFusion.debeBloquearSubida(
+                preferencias.getString(CLAVE_ELECCION_PENDIENTE, "") ?: "",
+                preferencias.getString(CLAVE_CORREO, "") ?: "",
+                descartarLocal
+            )
+        ) {
+            return false
+        }
+        preferencias.edit().putLong(CLAVE_ULTIMO_INTENTO, ahora).apply()
         return try {
             val respuesta = if (descartarLocal) {
                 peticion(contexto, "GET", "/sincronizacion", null, true)
@@ -315,7 +366,7 @@ object Cuenta {
                     construirCuerpoSincronizacion(contexto, ahora), true
                 )
             }
-            aplicarRespuestaSincronizacion(contexto, respuesta, ahora)
+            aplicarRespuestaSincronizacion(contexto, respuesta, ahora, descartarLocal)
             val sincronizadoEn = respuesta.optLong("sincronizadoEn", 0L)
             preferencias.edit()
                 .putLong(
@@ -324,6 +375,11 @@ object Cuenta {
                 )
                 .putString(CLAVE_ULTIMO_ERROR, "")
                 .putBoolean(CLAVE_DESCARTAR_LOCAL, false)
+                .putString(
+                    CLAVE_CORREO_DATOS_LOCALES,
+                    preferencias.getString(CLAVE_CORREO, "") ?: ""
+                )
+                .remove(CLAVE_ELECCION_PENDIENTE)
                 .apply()
             cancelarSincronizacionProgramada()
             true
@@ -458,7 +514,8 @@ object Cuenta {
     private fun aplicarRespuestaSincronizacion(
         contexto: Context,
         respuesta: JSONObject,
-        inicioSincronizacion: Long
+        inicioSincronizacion: Long,
+        descartarLocal: Boolean
     ) {
         if (!respuesta.has("canciones") || !respuesta.has("borradas")) {
             throw ExcepcionCuenta(
@@ -547,17 +604,30 @@ object Cuenta {
         }
         val ajustes = respuesta.optJSONObject("ajustes") ?: JSONObject()
         val detalle = leerDetalleEstadisticas(ajustes.optJSONObject(AJUSTE_DETALLE))
-        Estadisticas.fusionarDesdeSincronizacion(
-            contexto,
-            escuchaPorDiaMs,
-            aciertosPorDia,
-            detalle.meGustaPorDia,
-            detalle.escuchaPorHora,
-            detalle.intentos,
-            detalle.correctas,
-            detalle.inicio
-        )
-        aplicarAjustesRemotos(contexto, ajustes, inicioSincronizacion)
+        if (descartarLocal) {
+            Estadisticas.reemplazarDesdeSincronizacion(
+                contexto,
+                escuchaPorDiaMs,
+                aciertosPorDia,
+                detalle.meGustaPorDia,
+                detalle.escuchaPorHora,
+                detalle.intentos,
+                detalle.correctas,
+                detalle.inicio
+            )
+        } else {
+            Estadisticas.fusionarDesdeSincronizacion(
+                contexto,
+                escuchaPorDiaMs,
+                aciertosPorDia,
+                detalle.meGustaPorDia,
+                detalle.escuchaPorHora,
+                detalle.intentos,
+                detalle.correctas,
+                detalle.inicio
+            )
+        }
+        aplicarAjustesRemotos(contexto, ajustes, inicioSincronizacion, descartarLocal)
     }
 
     private data class DetalleEstadisticas(
@@ -639,22 +709,35 @@ object Cuenta {
     private fun aplicarAjustesRemotos(
         contexto: Context,
         ajustes: JSONObject,
-        inicioSincronizacion: Long
+        inicioSincronizacion: Long,
+        descartarLocal: Boolean
     ) {
         synchronized(bloqueoAjustes) {
             val preferencias = preferencias(contexto)
             val editor = preferencias.edit()
             var cambios = false
             clavesAjustes.forEach { clave ->
-                val entrada = ajustes.optJSONObject(clave) ?: return@forEach
-                val valorRemoto = normalizarValorAjuste(entrada.opt("valor")) ?: return@forEach
-                val fechaRemota = entrada.optLong("actualizadoEn")
+                val entrada = ajustes.optJSONObject(clave)
+                val valorRemoto = entrada?.let { normalizarValorAjuste(it.opt("valor")) }
+                val fechaRemota = entrada?.optLong("actualizadoEn") ?: 0L
                 val fechaLocal = preferencias.getLong(claveAjusteFecha(clave), 0L)
                 val valorLocal = leerValorAjuste(contexto, clave)
                 val cambiadoDuranteSincronizacion =
                     fechaLocal > inicioSincronizacion && valorLocal != valorRemoto
                 when {
                     cambiadoDuranteSincronizacion -> Unit
+                    descartarLocal -> {
+                        val valorFinal = valorRemoto ?: valorPorDefectoAjuste(clave)
+                        if (valorFinal == valorLocal ||
+                            aplicarValorAjuste(contexto, clave, valorFinal)
+                        ) {
+                            editor.putString(claveAjusteVisto(clave), valorFinal)
+                            editor.putString(claveAjusteSincronizado(clave), valorFinal)
+                            editor.putLong(claveAjusteFecha(clave), fechaRemota)
+                            cambios = true
+                        }
+                    }
+                    valorRemoto == null -> Unit
                     fechaRemota >= fechaLocal -> {
                         if (valorRemoto == valorLocal ||
                             aplicarValorAjuste(contexto, clave, valorRemoto)
@@ -790,15 +873,23 @@ object Cuenta {
         )
         val caducaEn = analizarCaducidad(sesion?.opt("caducaEn") ?: respuesta.opt("caducaEn"))
         cifrarToken(contexto, token)
-        preferencias(contexto).edit()
+        val preferencias = preferencias(contexto)
+        val correoDatosLocales = preferencias.getString(CLAVE_CORREO_DATOS_LOCALES, "") ?: ""
+        val pendientePrevia = preferencias.getString(CLAVE_ELECCION_PENDIENTE, "") ?: ""
+        val editor = preferencias.edit()
             .putString(CLAVE_CORREO, usuario.correo)
             .putString(CLAVE_NOMBRE, usuario.nombre)
             .putString(CLAVE_ROL, usuario.rol)
             .putLong(CLAVE_CADUCA_EN, caducaEn)
             .putBoolean(CLAVE_INVITADO, false)
-            .putBoolean(CLAVE_DESCARTAR_LOCAL, false)
             .putString(CLAVE_ULTIMO_ERROR, "")
-            .apply()
+        if (EleccionFusion.pendienteAlEntrar(correoDatosLocales, usuario.correo)) {
+            editor.putString(CLAVE_ELECCION_PENDIENTE, usuario.correo)
+            editor.putBoolean(CLAVE_DESCARTAR_LOCAL, false)
+        } else if (!EleccionFusion.mismaCuenta(pendientePrevia, usuario.correo)) {
+            editor.remove(CLAVE_ELECCION_PENDIENTE)
+        }
+        editor.apply()
         return usuario
     }
 
@@ -817,6 +908,8 @@ object Cuenta {
             .remove(CLAVE_ULTIMO_ERROR)
             .putBoolean(CLAVE_INVITADO, false)
             .putBoolean(CLAVE_DESCARTAR_LOCAL, false)
+            .remove(CLAVE_ELECCION_PENDIENTE)
+            .remove(CLAVE_CORREO_DATOS_LOCALES)
         clavesAjustes.forEach { clave ->
             editor.remove(claveAjusteVisto(clave))
             editor.remove(claveAjusteSincronizado(clave))

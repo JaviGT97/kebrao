@@ -82,6 +82,8 @@ class CuentaActivity : AppCompatActivity() {
     private var creandoCuenta = false
     private var desdeBienvenida = false
     private var pendienteEntrarALaRadio = false
+    private var dialogoEleccionVisible = false
+    private var eleccionCuentaNueva = false
     private var intentoAcceso = false
     private var intentoCambioContrasena = false
     private var intentoBorrarCuenta = false
@@ -210,7 +212,11 @@ class CuentaActivity : AppCompatActivity() {
             finish()
         }
         findViewById<MaterialButton>(R.id.botonSincronizar).setOnClickListener {
-            sincronizarAhora()
+            if (Cuenta.hayEleccionPendiente(this)) {
+                mostrarEleccionFusion(eleccionCuentaNueva)
+            } else {
+                sincronizarAhora()
+            }
         }
         findViewById<MaterialButton>(R.id.botonMostrarCambiarContrasena).setOnClickListener {
             seccionCambiarContrasena.visibility =
@@ -252,6 +258,24 @@ class CuentaActivity : AppCompatActivity() {
         Cuenta.observarAjustes(this)
         refrescarPantalla()
         if (Cuenta.haySesion(this)) cargarPerfil()
+        if (savedInstanceState != null) {
+            pendienteEntrarALaRadio =
+                savedInstanceState.getBoolean("pendiente_entrar_radio", false)
+            eleccionCuentaNueva =
+                savedInstanceState.getBoolean("eleccion_cuenta_nueva", false)
+            if (savedInstanceState.getBoolean("dialogo_eleccion_visible", false) &&
+                Cuenta.hayEleccionPendiente(this)
+            ) {
+                mostrarEleccionFusion(eleccionCuentaNueva)
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(estadoGuardado: Bundle) {
+        super.onSaveInstanceState(estadoGuardado)
+        estadoGuardado.putBoolean("pendiente_entrar_radio", pendienteEntrarALaRadio)
+        estadoGuardado.putBoolean("eleccion_cuenta_nueva", eleccionCuentaNueva)
+        estadoGuardado.putBoolean("dialogo_eleccion_visible", dialogoEleccionVisible)
     }
 
     private fun prepararNavegacionCuenta() {
@@ -286,9 +310,7 @@ class CuentaActivity : AppCompatActivity() {
         mini.setOnClickListener { irASeccion("inicio") }
         findViewById<MaterialButton>(R.id.miniBoton).setOnClickListener {
             val reproductor = controlador ?: return@setOnClickListener
-            if (reproductor.playWhenReady &&
-                reproductor.playbackState != Player.STATE_IDLE
-            ) {
+            if (reproductor.playWhenReady) {
                 reproductor.pause()
             } else {
                 reproductor.prepare()
@@ -322,8 +344,7 @@ class CuentaActivity : AppCompatActivity() {
 
     private fun refrescarMini() {
         val reproductor = controlador ?: return
-        val quiereSonar = reproductor.playWhenReady &&
-            reproductor.playbackState != Player.STATE_IDLE
+        val quiereSonar = reproductor.playWhenReady
         val etiqueta: String
         val colorPunto: Int
         when {
@@ -411,10 +432,12 @@ class CuentaActivity : AppCompatActivity() {
             ModoCuenta.INVITADO -> "Perfil local, solo en este móvil"
             ModoCuenta.SIN_SESION -> "Tu escucha se guarda solo en este móvil"
         }
-        estadoPerfil.text = when (modo) {
-            ModoCuenta.CON_SESION -> "Sesión iniciada · sincronización activada"
-            ModoCuenta.INVITADO -> "Modo invitado"
-            ModoCuenta.SIN_SESION -> "Sin sesión"
+        estadoPerfil.text = when {
+            modo == ModoCuenta.CON_SESION && Cuenta.hayEleccionPendiente(this) ->
+                "Sesión iniciada · elección de datos pendiente"
+            modo == ModoCuenta.CON_SESION -> "Sesión iniciada · sincronización activada"
+            modo == ModoCuenta.INVITADO -> "Modo invitado"
+            else -> "Sin sesión"
         }
         if (!campoNombrePerfil.hasFocus() &&
             campoNombrePerfil.text?.toString() != nombreGuardado
@@ -490,6 +513,9 @@ class CuentaActivity : AppCompatActivity() {
                 val ultima = Cuenta.ultimaSincronizacion(this)
                 val error = Cuenta.ultimoErrorSincronizacion(this)
                 when {
+                    Cuenta.hayEleccionPendiente(this) ->
+                        "Sincronización en pausa: no se subirá nada de este móvil " +
+                            "hasta que elijas. Pulsa «Sincronizar ahora» para elegir."
                     error.isNotBlank() -> "Sincronización: última vez falló ($error). " +
                         "Se reintentará más tarde."
                     ultima in 1L..253_402_300_799_999L ->
@@ -569,10 +595,15 @@ class CuentaActivity : AppCompatActivity() {
                 "Todavía no se ha sincronizado."
             }
             val error = Cuenta.ultimoErrorSincronizacion(this)
-            textoErrorSincronizacion.text =
-                if (error.isBlank()) "" else "Última sincronización fallida: $error"
+            textoErrorSincronizacion.text = when {
+                Cuenta.hayEleccionPendiente(this) ->
+                    "Elección pendiente: no se subirá nada de este móvil hasta que " +
+                        "elijas pasarlo a tu cuenta o empezar solo con la cuenta."
+                error.isBlank() -> ""
+                else -> "Última sincronización fallida: $error"
+            }
             textoErrorSincronizacion.visibility =
-                if (error.isBlank()) View.GONE else View.VISIBLE
+                if (textoErrorSincronizacion.text.isBlank()) View.GONE else View.VISIBLE
         }
         refrescarPerfil()
     }
@@ -824,22 +855,40 @@ class CuentaActivity : AppCompatActivity() {
     private fun trasAcceso(cuentaNueva: Boolean) {
         refrescarPantalla()
         pendienteEntrarALaRadio = desdeBienvenida
-        val totalLocal = HistorialTemas.leer(this).size
-        if (totalLocal == 0) {
+        eleccionCuentaNueva = cuentaNueva
+        if (!Cuenta.hayDatosLocalesPrevios(this)) {
+            Cuenta.autorizarPasarLocal(this)
             sincronizarAhora(
                 if (cuentaNueva) "Cuenta creada. Sincronizando…" else "Sesión iniciada. Sincronizando…"
             )
             return
         }
+        mostrarEleccionFusion(cuentaNueva)
+    }
+
+    private fun mostrarEleccionFusion(cuentaNueva: Boolean) {
+        if (dialogoEleccionVisible || isFinishing || isDestroyed) return
+        eleccionCuentaNueva = cuentaNueva
+        val totalLocal = HistorialTemas.leer(this).size
         val nombreCanciones = if (totalLocal == 1) "canción guardada" else "canciones guardadas"
-        AlertDialog.Builder(this)
+        val descripcionLocal = if (totalLocal > 0) {
+            "En este móvil hay $totalLocal $nombreCanciones, además de tus " +
+                "estadísticas y ajustes. "
+        } else {
+            "En este móvil hay datos locales (estadísticas, ajustes o canciones " +
+                "borradas). "
+        }
+        dialogoEleccionVisible = true
+        val dialogo = AlertDialog.Builder(this)
             .setTitle(if (cuentaNueva) "Cuenta creada" else "Sesión iniciada")
             .setMessage(
-                "En este móvil hay $totalLocal $nombreCanciones. " +
-                    "¿Las pasamos a tu cuenta o empiezas solo con lo que haya en la cuenta?"
+                descripcionLocal +
+                    "¿Los pasamos a tu cuenta o empiezas solo con lo que haya en la cuenta? " +
+                    "Si eliges «Ahora no», no se subirá nada hasta que lo decidas."
             )
             .setPositiveButton("Pasar a mi cuenta") { _, _ ->
-                sincronizarAhora("Pasando tu biblioteca a tu cuenta…")
+                Cuenta.autorizarPasarLocal(this)
+                sincronizarAhora("Pasando tus datos a tu cuenta…")
             }
             .setNegativeButton("Solo la cuenta") { _, _ ->
                 confirmarDescartarLocal(totalLocal)
@@ -850,23 +899,31 @@ class CuentaActivity : AppCompatActivity() {
                     entrarALaRadio()
                 } else {
                     mostrarMensaje(
-                        "Sesión iniciada. Tu biblioteca se pasará a tu cuenta en la próxima sincronización."
+                        "Sesión iniciada. No se subirá nada de este móvil hasta que " +
+                            "elijas; puedes hacerlo con «Sincronizar ahora»."
                     )
                     refrescarPantalla()
                 }
             }
             .setCancelable(false)
-            .show()
+            .create()
+        dialogo.setOnDismissListener { dialogoEleccionVisible = false }
+        dialogo.show()
     }
 
     private fun confirmarDescartarLocal(totalLocal: Int) {
         val nombreCanciones = if (totalLocal == 1) "la canción" else "las $totalLocal canciones"
-        AlertDialog.Builder(this)
+        val descripcionBorrado = if (totalLocal > 0) {
+            "Se borrarán $nombreCanciones, las estadísticas y los ajustes de este " +
+                "móvil y se cargará lo de tu cuenta. "
+        } else {
+            "Se borrarán las estadísticas, los ajustes y demás datos locales de " +
+                "este móvil y se cargará lo de tu cuenta. "
+        }
+        dialogoEleccionVisible = true
+        val dialogo = AlertDialog.Builder(this)
             .setTitle("¿Empezar solo con la cuenta?")
-            .setMessage(
-                "Se borrará $nombreCanciones de la biblioteca de este móvil y se cargará la de tu cuenta. " +
-                    "Esto no se puede deshacer."
-            )
+            .setMessage(descripcionBorrado + "Esto no se puede deshacer.")
             .setPositiveButton("Borrar y cargar la cuenta") { _, _ ->
                 operar(
                     accion = { Cuenta.descargarSoloCuenta(this) },
@@ -876,11 +933,12 @@ class CuentaActivity : AppCompatActivity() {
                             pendienteEntrarALaRadio = false
                             entrarALaRadio()
                         } else if (exito) {
-                            mostrarMensaje("Biblioteca de tu cuenta cargada en este móvil.")
+                            mostrarMensaje("Datos de tu cuenta cargados en este móvil.")
                         } else {
                             mostrarError(
                                 Cuenta.ultimoErrorSincronizacion(this).ifBlank {
-                                    "No se ha podido cargar tu cuenta. Se reintentará en la próxima sincronización."
+                                    "No se ha podido cargar tu cuenta. No se subirá nada " +
+                                        "local; se reintentará solo la descarga."
                                 }
                             )
                         }
@@ -893,14 +951,23 @@ class CuentaActivity : AppCompatActivity() {
                     entrarALaRadio()
                 } else {
                     mostrarMensaje(
-                        "No se ha borrado nada. Tu biblioteca se pasará a tu cuenta en la próxima sincronización."
+                        "No se ha borrado ni subido nada. La elección queda pendiente; " +
+                            "puedes hacerla con «Sincronizar ahora»."
                     )
+                    refrescarPantalla()
                 }
             }
-            .show()
+            .setCancelable(false)
+            .create()
+        dialogo.setOnDismissListener { dialogoEleccionVisible = false }
+        dialogo.show()
     }
 
     private fun sincronizarAhora(mensajePrevio: String? = null) {
+        if (Cuenta.hayEleccionPendiente(this)) {
+            mostrarEleccionFusion(eleccionCuentaNueva)
+            return
+        }
         if (mensajePrevio != null) mostrarMensaje(mensajePrevio)
         operar(
             accion = { Cuenta.sincronizar(this, true) },

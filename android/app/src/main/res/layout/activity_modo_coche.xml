@@ -1,145 +1,166 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg"
-    android:orientation="vertical"
-    android:padding="24dp">
-
-    <RelativeLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_centerVertical="true"
-            android:fontFamily="monospace"
-            android:letterSpacing="0.2"
-            android:text="KEBRAO · MODO COCHE"
-            android:textColor="@color/text"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/botonSalirCoche"
-            android:layout_width="wrap_content"
-            android:layout_height="56dp"
-            android:layout_alignParentEnd="true"
-            android:text="Salir"
-            android:textColor="@color/text"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            app:backgroundTint="@android:color/transparent"
-            app:cornerRadius="16dp"
-            app:strokeColor="@color/accent"
-            app:strokeWidth="1dp" />
-    </RelativeLayout>
-
-    <ImageView
-        android:id="@+id/caratulaCoche"
-        android:layout_width="180dp"
-        android:layout_height="180dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="28dp"
-        android:contentDescription="Portada de la canción"
-        android:scaleType="centerCrop"
-        android:src="@drawable/kebrao_cover" />
-
-    <TextView
-        android:id="@+id/estadoCoche"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:fontFamily="monospace"
-        android:gravity="center"
-        android:letterSpacing="0.15"
-        android:text="EN ESPERA"
-        android:textColor="@color/accent"
-        android:textSize="13sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/cancionCoche"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:ellipsize="end"
-        android:gravity="center"
-        android:maxLines="3"
-        android:text="Breakbeat 24/7"
-        android:textColor="@color/text"
-        android:textSize="34sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/infoCoche"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:ellipsize="end"
-        android:gravity="center"
-        android:maxLines="2"
-        android:textColor="@color/muted"
-        android:textSize="16sp"
-        android:visibility="gone" />
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
-
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/botonReproducirCoche"
-        android:layout_width="match_parent"
-        android:layout_height="110dp"
-        android:letterSpacing="0.15"
-        android:text="Reproducir"
-        android:textColor="@color/bg"
-        android:textSize="24sp"
-        android:textStyle="bold"
-        app:backgroundTint="@color/accent"
-        app:cornerRadius="24dp"
-        app:icon="@drawable/ic_play"
-        app:iconGravity="textStart"
-        app:iconPadding="16dp"
-        app:iconSize="40dp"
-        app:iconTint="@color/bg" />
+    android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:orientation="horizontal">
+        android:minHeight="0dp"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <TextView
+                android:id="@+id/tituloCoche"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
+                android:layout_marginEnd="12dp"
+                android:layout_toStartOf="@+id/botonSalirCoche"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:letterSpacing="0.2"
+                android:maxLines="2"
+                android:text="KEBRAO · MODO COCHE"
+                android:textColor="@color/text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/botonSalirCoche"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentEnd="true"
+                android:minHeight="56dp"
+                android:text="Salir"
+                android:textColor="@color/text"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                app:backgroundTint="@android:color/transparent"
+                app:cornerRadius="16dp"
+                app:strokeColor="@color/accent"
+                app:strokeWidth="1dp" />
+        </RelativeLayout>
+
+        <ImageView
+            android:id="@+id/caratulaCoche"
+            android:layout_width="180dp"
+            android:layout_height="180dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="28dp"
+            android:contentDescription="Portada de la canción"
+            android:scaleType="centerCrop"
+            android:src="@drawable/kebrao_cover" />
+
+        <TextView
+            android:id="@+id/estadoCoche"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:fontFamily="monospace"
+            android:gravity="center"
+            android:letterSpacing="0.15"
+            android:text="EN ESPERA"
+            android:textColor="@color/accent"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/cancionCoche"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:autoSizeMaxTextSize="34sp"
+            android:autoSizeMinTextSize="20sp"
+            android:autoSizeStepGranularity="2sp"
+            android:autoSizeTextType="uniform"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="3"
+            android:text="Breakbeat 24/7"
+            android:textColor="@color/text"
+            android:textSize="34sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/infoCoche"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="2"
+            android:textColor="@color/muted"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/botonIdentificarCoche"
-            android:layout_width="0dp"
-            android:layout_height="84dp"
-            android:layout_weight="1"
-            android:text="Identificar"
-            android:textColor="@color/text"
-            android:textSize="19sp"
+            android:id="@+id/botonReproducirCoche"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:minHeight="110dp"
+            android:letterSpacing="0.15"
+            android:text="Reproducir"
+            android:textColor="@color/bg"
+            android:textSize="24sp"
             android:textStyle="bold"
-            app:backgroundTint="@android:color/transparent"
-            app:cornerRadius="20dp"
-            app:strokeColor="@color/accent"
-            app:strokeWidth="1dp" />
+            app:backgroundTint="@color/accent"
+            app:cornerRadius="24dp"
+            app:icon="@drawable/ic_play"
+            app:iconGravity="textStart"
+            app:iconPadding="16dp"
+            app:iconSize="40dp"
+            app:iconTint="@color/bg" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/botonMeGustaCoche"
-            android:layout_width="0dp"
-            android:layout_height="84dp"
-            android:layout_marginStart="16dp"
-            android:layout_weight="1"
-            android:text="Me gusta"
-            android:textColor="@color/text"
-            android:textSize="19sp"
-            android:textStyle="bold"
-            app:backgroundTint="@android:color/transparent"
-            app:cornerRadius="20dp"
-            app:strokeColor="@color/accent"
-            app:strokeWidth="1dp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/botonIdentificarCoche"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="84dp"
+                android:text="Identificar"
+                android:textColor="@color/text"
+                android:textSize="19sp"
+                android:textStyle="bold"
+                app:backgroundTint="@android:color/transparent"
+                app:cornerRadius="20dp"
+                app:strokeColor="@color/accent"
+                app:strokeWidth="1dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/botonMeGustaCoche"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_weight="1"
+                android:minHeight="84dp"
+                android:text="Me gusta"
+                android:textColor="@color/text"
+                android:textSize="19sp"
+                android:textStyle="bold"
+                app:backgroundTint="@android:color/transparent"
+                app:cornerRadius="20dp"
+                app:strokeColor="@color/accent"
+                app:strokeWidth="1dp" />
+        </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+</ScrollView>

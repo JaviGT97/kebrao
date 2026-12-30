@@ -169,6 +169,45 @@ object Estadisticas {
         editor.apply()
     }
 
+    @Synchronized
+    fun reemplazarDesdeSincronizacion(
+        contexto: Context,
+        escuchaPorDiaMs: Map<String, Long>,
+        aciertosPorDia: Map<String, Int>,
+        meGustaPorDiaRemoto: Map<String, Int>,
+        escuchaPorHoraRemota: LongArray,
+        intentosRemotos: Int,
+        correctasRemotas: Int,
+        inicioRemoto: Long
+    ) {
+        val preferencias = contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE)
+        val patronDia = Regex("\\d{4}-\\d{2}-\\d{2}")
+        val porDia = escuchaPorDiaMs.filter { (dia, valor) ->
+            patronDia.matches(dia) && valor > 0L
+        }
+        val identificaciones = aciertosPorDia.filter { (dia, valor) ->
+            patronDia.matches(dia) && valor > 0
+        }
+        val meGusta = meGustaPorDiaRemoto.filter { (dia, valor) ->
+            patronDia.matches(dia) && valor > 0
+        }
+        val porHora = LongArray(24) { hora ->
+            escuchaPorHoraRemota.getOrElse(hora) { 0L }.coerceAtLeast(0L)
+        }
+        preferencias.edit()
+            .putString(CLAVE_ESCUCHA_DIA, escribirMapaLong(podar(porDia)))
+            .putString(CLAVE_ESCUCHA_HORA, escribirHoras(porHora))
+            .putString(CLAVE_IDENTIFICACIONES_DIA, escribirMapaInt(podar(identificaciones)))
+            .putString(CLAVE_ME_GUSTA_DIA, escribirMapaInt(podar(meGusta)))
+            .putInt(CLAVE_INTENTOS, intentosRemotos.coerceAtLeast(0))
+            .putInt(CLAVE_CORRECTAS, correctasRemotas.coerceAtLeast(0))
+            .putLong(
+                CLAVE_INICIO,
+                if (inicioRemoto > 0L) inicioRemoto else System.currentTimeMillis()
+            )
+            .apply()
+    }
+
     fun claveDia(momento: Long): String = synchronized(formatoDia) { formatoDia.format(Date(momento)) }
 
     fun ultimosDias(cantidad: Int): List<String> {

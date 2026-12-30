@@ -6,7 +6,7 @@
     android:targetCellHeight="2"
     android:maxResizeWidth="320dp"
     android:maxResizeHeight="160dp"
-    android:updatePeriodMillis="0"
+    android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget_kebrao"
     android:previewLayout="@layout/widget_kebrao"
     android:resizeMode="horizontal|vertical"
