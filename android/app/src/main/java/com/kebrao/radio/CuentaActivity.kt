@@ -1,25 +1,38 @@
 package com.kebrao.radio
 
+import android.content.Context
+import androidx.appcompat.view.ContextThemeWrapper
 import android.content.Intent
-import android.graphics.Color
-import android.net.Uri
 import android.os.Bundle
+import android.util.Patterns
 import android.view.View
-import android.widget.EditText
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 class CuentaActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_CREAR_CUENTA = "crear_cuenta"
+        const val EXTRA_DESDE_BIENVENIDA = "desde_bienvenida"
+    }
+
+    private lateinit var desplazamiento: ScrollView
     private lateinit var subtitulo: TextView
     private lateinit var textoError: TextView
     private lateinit var textoMensaje: TextView
@@ -27,29 +40,50 @@ class CuentaActivity : AppCompatActivity() {
     private lateinit var seccionInvitado: MaterialCardView
     private lateinit var seccionAcceso: MaterialCardView
     private lateinit var seccionSesion: MaterialCardView
+    private lateinit var tituloAcceso: TextView
+    private lateinit var descripcionAcceso: TextView
+    private lateinit var grupoModoAcceso: MaterialButtonToggleGroup
+    private lateinit var contenedorCorreo: TextInputLayout
+    private lateinit var contenedorContrasena: TextInputLayout
+    private lateinit var contenedorNombre: TextInputLayout
     private lateinit var campoCorreo: TextInputEditText
     private lateinit var campoContrasena: TextInputEditText
     private lateinit var campoNombre: TextInputEditText
+    private lateinit var botonAccesoPrincipal: MaterialButton
+    private lateinit var botonOlvidasteContrasena: MaterialButton
     private lateinit var botonInvitado: MaterialButton
+    private lateinit var textoSeparadorInvitado: TextView
+    private lateinit var textoNotaInvitado: TextView
     private lateinit var textoNombreCuenta: TextView
     private lateinit var textoCorreoCuenta: TextView
-    private lateinit var textoRolCuenta: TextView
     private lateinit var textoUltimaSincronizacion: TextView
     private lateinit var textoErrorSincronizacion: TextView
     private lateinit var seccionCambiarContrasena: View
+    private lateinit var contenedorContrasenaActual: TextInputLayout
+    private lateinit var contenedorContrasenaNueva: TextInputLayout
+    private lateinit var contenedorContrasenaNuevaRepetida: TextInputLayout
     private lateinit var campoContrasenaActual: TextInputEditText
     private lateinit var campoContrasenaNueva: TextInputEditText
     private lateinit var campoContrasenaNuevaRepetida: TextInputEditText
     private lateinit var seccionBorrarCuenta: View
+    private lateinit var contenedorContrasenaBorrar: TextInputLayout
     private lateinit var campoContrasenaBorrar: TextInputEditText
-    private lateinit var seccionGestion: MaterialCardView
     private lateinit var textoPrivacidad: TextView
     private lateinit var botonPrivacidad: MaterialButton
     private var operando = false
+    private var creandoCuenta = false
+    private var desdeBienvenida = false
+    private var pendienteEntrarALaRadio = false
+    private var intentoAcceso = false
+    private var intentoCambioContrasena = false
+    private var intentoBorrarCuenta = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_cuenta)
+        creandoCuenta = intent.getBooleanExtra(EXTRA_CREAR_CUENTA, false)
+        desdeBienvenida = intent.getBooleanExtra(EXTRA_DESDE_BIENVENIDA, false)
+        desplazamiento = findViewById(R.id.desplazamientoCuenta)
         subtitulo = findViewById(R.id.subtituloCuenta)
         textoError = findViewById(R.id.textoErrorCuenta)
         textoMensaje = findViewById(R.id.textoMensajeCuenta)
@@ -57,39 +91,66 @@ class CuentaActivity : AppCompatActivity() {
         seccionInvitado = findViewById(R.id.seccionInvitado)
         seccionAcceso = findViewById(R.id.seccionAcceso)
         seccionSesion = findViewById(R.id.seccionSesion)
+        tituloAcceso = findViewById(R.id.tituloAcceso)
+        descripcionAcceso = findViewById(R.id.descripcionAcceso)
+        grupoModoAcceso = findViewById(R.id.grupoModoAcceso)
+        contenedorCorreo = findViewById(R.id.contenedorCorreo)
+        contenedorContrasena = findViewById(R.id.contenedorContrasena)
+        contenedorNombre = findViewById(R.id.contenedorNombre)
         campoCorreo = findViewById(R.id.campoCorreo)
         campoContrasena = findViewById(R.id.campoContrasena)
         campoNombre = findViewById(R.id.campoNombre)
+        botonAccesoPrincipal = findViewById(R.id.botonAccesoPrincipal)
+        botonOlvidasteContrasena = findViewById(R.id.botonOlvidasteContrasena)
         botonInvitado = findViewById(R.id.botonInvitado)
+        textoSeparadorInvitado = findViewById(R.id.textoSeparadorInvitado)
+        textoNotaInvitado = findViewById(R.id.textoNotaInvitado)
         textoNombreCuenta = findViewById(R.id.textoNombreCuenta)
         textoCorreoCuenta = findViewById(R.id.textoCorreoCuenta)
-        textoRolCuenta = findViewById(R.id.textoRolCuenta)
         textoUltimaSincronizacion = findViewById(R.id.textoUltimaSincronizacion)
         textoErrorSincronizacion = findViewById(R.id.textoErrorSincronizacion)
         seccionCambiarContrasena = findViewById(R.id.seccionCambiarContrasena)
+        contenedorContrasenaActual = findViewById(R.id.contenedorContrasenaActual)
+        contenedorContrasenaNueva = findViewById(R.id.contenedorContrasenaNueva)
+        contenedorContrasenaNuevaRepetida = findViewById(R.id.contenedorContrasenaNuevaRepetida)
         campoContrasenaActual = findViewById(R.id.campoContrasenaActual)
         campoContrasenaNueva = findViewById(R.id.campoContrasenaNueva)
         campoContrasenaNuevaRepetida = findViewById(R.id.campoContrasenaNuevaRepetida)
         seccionBorrarCuenta = findViewById(R.id.seccionBorrarCuenta)
+        contenedorContrasenaBorrar = findViewById(R.id.contenedorContrasenaBorrar)
         campoContrasenaBorrar = findViewById(R.id.campoContrasenaBorrar)
-        seccionGestion = findViewById(R.id.seccionGestion)
         textoPrivacidad = findViewById(R.id.textoPrivacidad)
         botonPrivacidad = findViewById(R.id.botonPrivacidad)
 
         findViewById<MaterialButton>(R.id.botonVolverCuenta).setOnClickListener { finish() }
-        findViewById<MaterialButton>(R.id.botonIniciarSesion).setOnClickListener {
-            acceder(false)
+        grupoModoAcceso.addOnButtonCheckedListener { _, identificador, marcado ->
+            if (marcado) {
+                creandoCuenta = identificador == R.id.botonModoCrearCuenta
+                intentoAcceso = false
+                aplicarModoAcceso()
+            }
         }
-        findViewById<MaterialButton>(R.id.botonCrearCuenta).setOnClickListener {
-            acceder(true)
-        }
+        botonAccesoPrincipal.setOnClickListener { acceder() }
         botonInvitado.setOnClickListener {
             Cuenta.entrarComoInvitado(this)
-            Toast.makeText(
-                this,
-                "Estás como invitado. Tu biblioteca quedará solo en este móvil.",
-                Toast.LENGTH_LONG
-            ).show()
+            if (desdeBienvenida) {
+                entrarALaRadio()
+            } else {
+                Toast.makeText(
+                    this,
+                    "Estás como invitado. Tu biblioteca quedará solo en este móvil.",
+                    Toast.LENGTH_LONG
+                ).show()
+                finish()
+            }
+        }
+        findViewById<MaterialButton>(R.id.botonSalirInvitado).setOnClickListener {
+            Cuenta.salirDeInvitado(this)
+            startActivity(
+                Intent(this, BienvenidaActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                )
+            )
             finish()
         }
         findViewById<MaterialButton>(R.id.botonSincronizar).setOnClickListener {
@@ -99,9 +160,15 @@ class CuentaActivity : AppCompatActivity() {
             seccionCambiarContrasena.visibility =
                 if (seccionCambiarContrasena.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             seccionBorrarCuenta.visibility = View.GONE
+            if (seccionCambiarContrasena.visibility == View.VISIBLE) {
+                campoContrasenaActual.requestFocus()
+            }
         }
         findViewById<MaterialButton>(R.id.botonGuardarContrasena).setOnClickListener {
             cambiarContrasena()
+        }
+        findViewById<MaterialButton>(R.id.botonCambiarCuenta).setOnClickListener {
+            confirmarCambiarCuenta()
         }
         findViewById<MaterialButton>(R.id.botonCerrarSesion).setOnClickListener {
             confirmarCerrarSesion()
@@ -110,24 +177,58 @@ class CuentaActivity : AppCompatActivity() {
             seccionBorrarCuenta.visibility =
                 if (seccionBorrarCuenta.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             seccionCambiarContrasena.visibility = View.GONE
+            if (seccionBorrarCuenta.visibility == View.VISIBLE) {
+                campoContrasenaBorrar.requestFocus()
+            }
         }
         findViewById<MaterialButton>(R.id.botonBorrarCuenta).setOnClickListener {
             confirmarBorrarCuenta()
         }
-        findViewById<MaterialButton>(R.id.botonOlvidasteContrasena).setOnClickListener {
-            pedirCorreoRecuperacion()
-        }
-        findViewById<MaterialButton>(R.id.botonAbrirGestion).setOnClickListener {
-            abrirPanelGestion()
-        }
+        botonOlvidasteContrasena.setOnClickListener { pedirCorreoRecuperacion() }
         botonPrivacidad.setOnClickListener {
             val mostrar = textoPrivacidad.visibility != View.VISIBLE
             textoPrivacidad.visibility = if (mostrar) View.VISIBLE else View.GONE
             botonPrivacidad.text = if (mostrar) "Ocultar privacidad" else "Ver privacidad"
         }
+        prepararValidaciones()
+        prepararTeclado()
+        aplicarModoAcceso()
         Cuenta.observarAjustes(this)
         refrescarPantalla()
         if (Cuenta.haySesion(this)) cargarPerfil()
+    }
+
+    private fun aplicarModoAcceso() {
+        grupoModoAcceso.check(
+            if (creandoCuenta) R.id.botonModoCrearCuenta else R.id.botonModoIniciarSesion
+        )
+        tituloAcceso.text = if (creandoCuenta) "Crea tu cuenta" else "Bienvenido de nuevo"
+        descripcionAcceso.text = if (creandoCuenta) {
+            "Tu biblioteca, tus estadísticas y tus ajustes se sincronizarán en tus dispositivos."
+        } else {
+            "Inicia sesión para sincronizar tu biblioteca, tus estadísticas y tus ajustes."
+        }
+        botonAccesoPrincipal.text = if (creandoCuenta) "Crear cuenta" else "Iniciar sesión"
+        contenedorNombre.visibility = if (creandoCuenta) View.VISIBLE else View.GONE
+        botonOlvidasteContrasena.visibility = if (creandoCuenta) View.GONE else View.VISIBLE
+        contenedorCorreo.helperText = if (creandoCuenta) {
+            "Será el correo con el que entrarás en KEBRAO."
+        } else {
+            "El correo de tu cuenta de KEBRAO."
+        }
+        campoContrasena.setAutofillHints(
+            if (creandoCuenta) "newPassword" else "password"
+        )
+        campoContrasena.imeOptions =
+            if (creandoCuenta) EditorInfo.IME_ACTION_NEXT else EditorInfo.IME_ACTION_DONE
+        actualizarAyudaContrasena()
+        if (intentoAcceso) {
+            validarAcceso(mostrarErrores = true, enfocarPrimero = false)
+        } else {
+            mostrarErrorCampo(contenedorCorreo, null)
+            mostrarErrorCampo(contenedorContrasena, null)
+            mostrarErrorCampo(contenedorNombre, null)
+        }
     }
 
     private fun refrescarPantalla() {
@@ -135,7 +236,10 @@ class CuentaActivity : AppCompatActivity() {
         seccionInvitado.visibility = if (modo == ModoCuenta.INVITADO) View.VISIBLE else View.GONE
         seccionAcceso.visibility = if (modo == ModoCuenta.CON_SESION) View.GONE else View.VISIBLE
         seccionSesion.visibility = if (modo == ModoCuenta.CON_SESION) View.VISIBLE else View.GONE
-        botonInvitado.visibility = if (modo == ModoCuenta.SIN_SESION) View.VISIBLE else View.GONE
+        val mostrarInvitado = modo == ModoCuenta.SIN_SESION
+        botonInvitado.visibility = if (mostrarInvitado) View.VISIBLE else View.GONE
+        textoSeparadorInvitado.visibility = if (mostrarInvitado) View.VISIBLE else View.GONE
+        textoNotaInvitado.visibility = if (mostrarInvitado) View.VISIBLE else View.GONE
         subtitulo.text = when (modo) {
             ModoCuenta.CON_SESION ->
                 "Tu biblioteca, tus estadísticas y tus ajustes se sincronizan con tu cuenta."
@@ -148,13 +252,6 @@ class CuentaActivity : AppCompatActivity() {
             val usuario = Cuenta.usuarioActual(this)
             textoNombreCuenta.text = usuario?.nombre?.ifBlank { usuario.correo } ?: ""
             textoCorreoCuenta.text = usuario?.correo ?: ""
-            val rol = when (usuario?.rol?.trim()?.lowercase()) {
-                "admin", "administrador" -> "ADMINISTRADOR"
-                "usuario", "user" -> "USUARIO"
-                else -> usuario?.rol?.trim()?.uppercase(Locale("es", "ES")) ?: ""
-            }
-            textoRolCuenta.text = rol
-            textoRolCuenta.visibility = if (rol.isBlank()) View.GONE else View.VISIBLE
             val ultima = Cuenta.ultimaSincronizacion(this)
             textoUltimaSincronizacion.text = if (ultima in 1L..253_402_300_799_999L) {
                 "Última sincronización: " +
@@ -168,8 +265,6 @@ class CuentaActivity : AppCompatActivity() {
             textoErrorSincronizacion.visibility =
                 if (error.isBlank()) View.GONE else View.VISIBLE
         }
-        val administrador = modo == ModoCuenta.CON_SESION && Cuenta.esAdministrador(this)
-        seccionGestion.visibility = if (administrador) View.VISIBLE else View.GONE
     }
 
     private fun cargarPerfil() {
@@ -192,25 +287,206 @@ class CuentaActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun acceder(crearCuenta: Boolean) {
+    private fun prepararValidaciones() {
+        registrarValidacion(campoCorreo, contenedorCorreo, { intentoAcceso }) {
+            errorCorreo(campoCorreo.text?.toString()?.trim() ?: "")
+        }
+        registrarValidacion(campoContrasena, contenedorContrasena, { intentoAcceso }) {
+            actualizarAyudaContrasena()
+            errorContrasenaAcceso(campoContrasena.text?.toString() ?: "")
+        }
+        registrarValidacion(campoNombre, contenedorNombre, { intentoAcceso }) {
+            errorNombre(campoNombre.text?.toString()?.trim() ?: "")
+        }
+        registrarValidacion(
+            campoContrasenaActual, contenedorContrasenaActual, { intentoCambioContrasena }
+        ) {
+            if ((campoContrasenaActual.text?.length ?: 0) == 0) {
+                "Escribe tu contraseña actual."
+            } else {
+                null
+            }
+        }
+        registrarValidacion(
+            campoContrasenaNueva, contenedorContrasenaNueva, { intentoCambioContrasena }
+        ) {
+            if (contenedorContrasenaNuevaRepetida.error != null) {
+                mostrarErrorCampo(
+                    contenedorContrasenaNuevaRepetida,
+                    errorContrasenaRepetida()
+                )
+            }
+            errorContrasenaNueva(
+                campoContrasenaActual.text?.toString() ?: "",
+                campoContrasenaNueva.text?.toString() ?: ""
+            )
+        }
+        registrarValidacion(
+            campoContrasenaNuevaRepetida,
+            contenedorContrasenaNuevaRepetida,
+            { intentoCambioContrasena }
+        ) {
+            errorContrasenaRepetida()
+        }
+        registrarValidacion(
+            campoContrasenaBorrar, contenedorContrasenaBorrar, { intentoBorrarCuenta }
+        ) {
+            if ((campoContrasenaBorrar.text?.length ?: 0) == 0) {
+                "Escribe tu contraseña para borrar la cuenta."
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun registrarValidacion(
+        campo: TextInputEditText,
+        contenedor: TextInputLayout,
+        intentoRealizado: () -> Boolean,
+        validador: () -> String?
+    ) {
+        campo.doAfterTextChanged {
+            if (contenedor.error != null || intentoRealizado()) {
+                mostrarErrorCampo(contenedor, validador())
+            } else {
+                validador()
+            }
+        }
+        campo.setOnFocusChangeListener { _, tieneFoco ->
+            if (!tieneFoco && ((campo.text?.length ?: 0) > 0 || intentoRealizado())) {
+                mostrarErrorCampo(contenedor, validador())
+            }
+        }
+    }
+
+    private fun mostrarErrorCampo(contenedor: TextInputLayout, error: String?) {
+        contenedor.error = error
+        contenedor.isErrorEnabled = error != null
+    }
+
+    private fun errorCorreo(correo: String): String? = when {
+        correo.isBlank() -> "Escribe tu correo electrónico."
+        !Patterns.EMAIL_ADDRESS.matcher(correo).matches() ->
+            "Revisa el correo: parece que le falta algo, como la arroba o el dominio."
+        else -> null
+    }
+
+    private fun errorContrasenaAcceso(contrasena: String): String? = when {
+        contrasena.isEmpty() -> "Escribe tu contraseña."
+        creandoCuenta && contrasena.length < 8 ->
+            "La contraseña necesita al menos 8 caracteres."
+        else -> null
+    }
+
+    private fun errorNombre(nombre: String): String? =
+        if (nombre.length > 60) "El nombre es demasiado largo: máximo 60 caracteres." else null
+
+    private fun errorContrasenaNueva(actual: String, nueva: String): String? = when {
+        nueva.isEmpty() -> "Escribe la contraseña nueva."
+        nueva.length < 8 -> "La contraseña nueva necesita al menos 8 caracteres."
+        actual.isNotEmpty() && nueva == actual ->
+            "La contraseña nueva debe ser distinta de la actual."
+        else -> null
+    }
+
+    private fun errorContrasenaRepetida(): String? {
+        val nueva = campoContrasenaNueva.text?.toString() ?: ""
+        val repetida = campoContrasenaNuevaRepetida.text?.toString() ?: ""
+        return when {
+            repetida.isEmpty() -> "Repite la contraseña nueva."
+            nueva != repetida -> "Las contraseñas no coinciden. Revísalas."
+            else -> null
+        }
+    }
+
+    private fun actualizarAyudaContrasena() {
+        if (!creandoCuenta) {
+            contenedorContrasena.helperText = null
+            return
+        }
+        val longitud = campoContrasena.text?.length ?: 0
+        contenedorContrasena.helperText = when {
+            longitud == 0 -> "Mínimo 8 caracteres."
+            longitud < 8 -> {
+                val faltan = 8 - longitud
+                if (faltan == 1) "Te falta 1 carácter." else "Te faltan $faltan caracteres."
+            }
+            else -> "Contraseña válida."
+        }
+    }
+
+    private fun prepararTeclado() {
+        campoContrasena.setOnEditorActionListener { _, accion, _ ->
+            if (!creandoCuenta && accion == EditorInfo.IME_ACTION_DONE) {
+                acceder()
+                true
+            } else {
+                false
+            }
+        }
+        campoNombre.setOnEditorActionListener { _, accion, _ ->
+            if (accion == EditorInfo.IME_ACTION_DONE) {
+                acceder()
+                true
+            } else {
+                false
+            }
+        }
+        campoContrasenaNuevaRepetida.setOnEditorActionListener { _, accion, _ ->
+            if (accion == EditorInfo.IME_ACTION_DONE) {
+                cambiarContrasena()
+                true
+            } else {
+                false
+            }
+        }
+        campoContrasenaBorrar.setOnEditorActionListener { _, accion, _ ->
+            if (accion == EditorInfo.IME_ACTION_DONE) {
+                confirmarBorrarCuenta()
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    private fun ocultarTeclado() {
+        val teclado = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        teclado?.hideSoftInputFromWindow(currentFocus?.windowToken, 0)
+    }
+
+    private fun validarAcceso(mostrarErrores: Boolean, enfocarPrimero: Boolean): Boolean {
         val correo = campoCorreo.text?.toString()?.trim() ?: ""
         val contrasena = campoContrasena.text?.toString() ?: ""
         val nombre = campoNombre.text?.toString()?.trim() ?: ""
-        when {
-            correo.isBlank() || !correo.contains("@") -> {
-                mostrarError("Escribe un correo válido.")
-                campoCorreo.requestFocus()
-                return
-            }
-            contrasena.isEmpty() -> {
-                mostrarError("Escribe tu contraseña.")
-                campoContrasena.requestFocus()
-                return
-            }
+        val errores = listOf(
+            contenedorCorreo to errorCorreo(correo),
+            contenedorContrasena to errorContrasenaAcceso(contrasena),
+            contenedorNombre to if (creandoCuenta) errorNombre(nombre) else null
+        )
+        if (mostrarErrores) {
+            errores.forEach { (contenedor, error) -> mostrarErrorCampo(contenedor, error) }
         }
+        val primerError = errores.firstOrNull { it.second != null }
+        if (primerError != null && enfocarPrimero) {
+            primerError.first.editText?.requestFocus()
+            primerError.second?.let { primerError.first.announceForAccessibility(it) }
+        }
+        return primerError == null
+    }
+
+    private fun acceder() {
+        if (operando) return
+        intentoAcceso = true
+        if (!validarAcceso(mostrarErrores = true, enfocarPrimero = true)) return
+        ocultarTeclado()
+        val correo = campoCorreo.text?.toString()?.trim() ?: ""
+        val contrasena = campoContrasena.text?.toString() ?: ""
+        val nombre = campoNombre.text?.toString()?.trim() ?: ""
+        val crear = creandoCuenta
         operar(
             accion = {
-                if (crearCuenta) {
+                if (crear) {
                     Cuenta.registrar(this, correo, contrasena, nombre)
                 } else {
                     Cuenta.iniciarSesion(this, correo, contrasena)
@@ -218,13 +494,26 @@ class CuentaActivity : AppCompatActivity() {
             },
             exito = {
                 campoContrasena.text?.clear()
-                trasAcceso(crearCuenta)
-            }
+                intentoAcceso = false
+                trasAcceso(crear)
+            },
+            textoCarga = if (crear) "Creando tu cuenta…" else "Iniciando sesión…",
+            mensajeError = { excepcion -> mensajeErrorAcceso(excepcion, crear) }
         )
+    }
+
+    private fun mensajeErrorAcceso(excepcion: ExcepcionCuenta, crear: Boolean): String = when {
+        excepcion.codigo == 429 || excepcion.codigo >= 500 || excepcion.codigo == 0 ->
+            excepcion.message ?: "No se ha podido completar la operación. Inténtalo de nuevo."
+        crear ->
+            "No se ha podido crear la cuenta con esos datos. Si ya tienes una cuenta, " +
+                "inicia sesión; si no, revisa el correo y la contraseña e inténtalo de nuevo."
+        else -> "Correo o contraseña incorrectos. Revísalos e inténtalo de nuevo."
     }
 
     private fun trasAcceso(cuentaNueva: Boolean) {
         refrescarPantalla()
+        pendienteEntrarALaRadio = desdeBienvenida
         val totalLocal = HistorialTemas.leer(this).size
         if (totalLocal == 0) {
             sincronizarAhora(
@@ -246,10 +535,15 @@ class CuentaActivity : AppCompatActivity() {
                 confirmarDescartarLocal(totalLocal)
             }
             .setNeutralButton("Ahora no") { _, _ ->
-                mostrarMensaje(
-                    "Sesión iniciada. Tu biblioteca se pasará a tu cuenta en la próxima sincronización."
-                )
-                refrescarPantalla()
+                if (pendienteEntrarALaRadio) {
+                    pendienteEntrarALaRadio = false
+                    entrarALaRadio()
+                } else {
+                    mostrarMensaje(
+                        "Sesión iniciada. Tu biblioteca se pasará a tu cuenta en la próxima sincronización."
+                    )
+                    refrescarPantalla()
+                }
             }
             .setCancelable(false)
             .show()
@@ -268,7 +562,10 @@ class CuentaActivity : AppCompatActivity() {
                     accion = { Cuenta.descargarSoloCuenta(this) },
                     exito = { exito ->
                         refrescarPantalla()
-                        if (exito) {
+                        if (pendienteEntrarALaRadio) {
+                            pendienteEntrarALaRadio = false
+                            entrarALaRadio()
+                        } else if (exito) {
                             mostrarMensaje("Biblioteca de tu cuenta cargada en este móvil.")
                         } else {
                             mostrarError(
@@ -281,9 +578,14 @@ class CuentaActivity : AppCompatActivity() {
                 )
             }
             .setNegativeButton("Cancelar") { _, _ ->
-                mostrarMensaje(
-                    "No se ha borrado nada. Tu biblioteca se pasará a tu cuenta en la próxima sincronización."
-                )
+                if (pendienteEntrarALaRadio) {
+                    pendienteEntrarALaRadio = false
+                    entrarALaRadio()
+                } else {
+                    mostrarMensaje(
+                        "No se ha borrado nada. Tu biblioteca se pasará a tu cuenta en la próxima sincronización."
+                    )
+                }
             }
             .show()
     }
@@ -294,7 +596,17 @@ class CuentaActivity : AppCompatActivity() {
             accion = { Cuenta.sincronizar(this, true) },
             exito = { exito ->
                 refrescarPantalla()
-                if (exito) {
+                if (pendienteEntrarALaRadio) {
+                    pendienteEntrarALaRadio = false
+                    if (!exito) {
+                        Toast.makeText(
+                            this,
+                            "Sesión iniciada. La sincronización se reintentará más tarde.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    entrarALaRadio()
+                } else if (exito) {
                     mostrarMensaje("Sincronizado con tu cuenta.")
                 } else {
                     mostrarError(
@@ -307,45 +619,93 @@ class CuentaActivity : AppCompatActivity() {
         )
     }
 
+    private fun entrarALaRadio() {
+        startActivity(
+            Intent(this, MainActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            )
+        )
+        finish()
+    }
+
     private fun cambiarContrasena() {
+        if (operando) return
+        intentoCambioContrasena = true
         val actual = campoContrasenaActual.text?.toString() ?: ""
         val nueva = campoContrasenaNueva.text?.toString() ?: ""
-        val repetida = campoContrasenaNuevaRepetida.text?.toString() ?: ""
-        when {
-            actual.isEmpty() -> {
-                mostrarError("Escribe tu contraseña actual.")
-                campoContrasenaActual.requestFocus()
-                return
-            }
-            nueva.isEmpty() -> {
-                mostrarError("Escribe la contraseña nueva.")
-                campoContrasenaNueva.requestFocus()
-                return
-            }
-            nueva != repetida -> {
-                mostrarError("La contraseña nueva no coincide al repetirla.")
-                campoContrasenaNuevaRepetida.requestFocus()
-                return
-            }
+        val errores = listOf(
+            contenedorContrasenaActual to
+                if (actual.isEmpty()) "Escribe tu contraseña actual." else null,
+            contenedorContrasenaNueva to errorContrasenaNueva(actual, nueva),
+            contenedorContrasenaNuevaRepetida to errorContrasenaRepetida()
+        )
+        errores.forEach { (contenedor, error) -> mostrarErrorCampo(contenedor, error) }
+        val primerError = errores.firstOrNull { it.second != null }
+        if (primerError != null) {
+            primerError.first.editText?.requestFocus()
+            primerError.second?.let { primerError.first.announceForAccessibility(it) }
+            return
         }
+        ocultarTeclado()
         operar(
             accion = { Cuenta.cambiarContrasena(this, actual, nueva) },
             exito = {
                 campoContrasenaActual.text?.clear()
                 campoContrasenaNueva.text?.clear()
                 campoContrasenaNuevaRepetida.text?.clear()
+                intentoCambioContrasena = false
                 seccionCambiarContrasena.visibility = View.GONE
                 mostrarMensaje("Contraseña cambiada.")
                 refrescarPantalla()
+            },
+            mensajeError = { excepcion ->
+                if (excepcion.codigo == 400 || excepcion.codigo == 401) {
+                    "No se ha podido cambiar la contraseña. Revisa la actual y que la " +
+                        "nueva tenga al menos 8 caracteres."
+                } else {
+                    excepcion.message ?: "No se ha podido cambiar la contraseña."
+                }
             }
         )
+    }
+
+    private fun confirmarCambiarCuenta() {
+        AlertDialog.Builder(this)
+            .setTitle("¿Cambiar de cuenta?")
+            .setMessage(
+                "Cerraremos la sesión de esta cuenta en este móvil para que inicies " +
+                    "sesión con otra. Tu biblioteca seguirá guardada aquí."
+            )
+            .setPositiveButton("Cambiar de cuenta") { _, _ ->
+                operar(
+                    accion = { Cuenta.cerrarSesion(this) },
+                    exito = {
+                        campoCorreo.text?.clear()
+                        campoContrasena.text?.clear()
+                        campoNombre.text?.clear()
+                        intentoAcceso = false
+                        creandoCuenta = false
+                        aplicarModoAcceso()
+                        seccionCambiarContrasena.visibility = View.GONE
+                        seccionBorrarCuenta.visibility = View.GONE
+                        refrescarPantalla()
+                        mostrarMensaje(
+                            "Sesión cerrada. Inicia sesión con otra cuenta o entra como invitado."
+                        )
+                        campoCorreo.requestFocus()
+                    }
+                )
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun confirmarCerrarSesion() {
         AlertDialog.Builder(this)
             .setTitle("¿Cerrar sesión?")
             .setMessage(
-                "Dejarás de sincronizar en este móvil. Tu biblioteca seguirá guardada aquí."
+                "Dejarás de sincronizar en este móvil. Tu biblioteca seguirá guardada aquí. " +
+                    "Podrás volver a iniciar sesión, crear otra cuenta o entrar como invitado."
             )
             .setPositiveButton("Cerrar sesión") { _, _ ->
                 operar(
@@ -370,12 +730,18 @@ class CuentaActivity : AppCompatActivity() {
     }
 
     private fun confirmarBorrarCuenta() {
+        if (operando) return
+        intentoBorrarCuenta = true
         val contrasena = campoContrasenaBorrar.text?.toString() ?: ""
         if (contrasena.isEmpty()) {
-            mostrarError("Escribe tu contraseña para borrar la cuenta.")
+            mostrarErrorCampo(
+                contenedorContrasenaBorrar,
+                "Escribe tu contraseña para borrar la cuenta."
+            )
             campoContrasenaBorrar.requestFocus()
             return
         }
+        mostrarErrorCampo(contenedorContrasenaBorrar, null)
         AlertDialog.Builder(this)
             .setTitle("¿Borrar tu cuenta?")
             .setMessage(
@@ -383,16 +749,25 @@ class CuentaActivity : AppCompatActivity() {
                     "La biblioteca de este móvil se conservará. Esto no se puede deshacer."
             )
             .setPositiveButton("Borrar cuenta") { _, _ ->
+                ocultarTeclado()
                 operar(
                     accion = { Cuenta.borrarCuenta(this, contrasena) },
                     exito = {
                         campoContrasenaBorrar.text?.clear()
                         campoContrasena.text?.clear()
+                        intentoBorrarCuenta = false
                         seccionBorrarCuenta.visibility = View.GONE
                         refrescarPantalla()
                         mostrarMensaje(
                             "Cuenta borrada. Tu biblioteca sigue guardada en este móvil."
                         )
+                    },
+                    mensajeError = { excepcion ->
+                        if (excepcion.codigo == 400 || excepcion.codigo == 401) {
+                            "La contraseña no es correcta. Tu cuenta no se ha borrado."
+                        } else {
+                            excepcion.message ?: "No se ha podido borrar la cuenta."
+                        }
                     }
                 )
             }
@@ -401,29 +776,60 @@ class CuentaActivity : AppCompatActivity() {
     }
 
     private fun pedirCorreoRecuperacion() {
-        val campo = EditText(this).apply {
+        val contenedor = TextInputLayout(ContextThemeWrapper(this, R.style.Widget_Kebrao_Campo)).apply {
             hint = "Correo electrónico"
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            setBoxCornerRadii(dp(14).toFloat(), dp(14).toFloat(), dp(14).toFloat(), dp(14).toFloat())
+            helperText = "Si ese correo tiene cuenta, la recuperación quedará preparada."
+        }
+        val campo = TextInputEditText(contenedor.context).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setAutofillHints("emailAddress")
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
             setText(campoCorreo.text?.toString()?.trim() ?: "")
-            setSelection(text.length)
-            setTextColor(Color.parseColor("#F4F1E8"))
-            setHintTextColor(Color.parseColor("#9A998F"))
-            setPadding(dp(18), dp(14), dp(18), dp(14))
+            setSelection(text?.length ?: 0)
         }
-        AlertDialog.Builder(this)
+        contenedor.addView(campo)
+        val marco = FrameLayout(this).apply {
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(contenedor)
+        }
+        campo.doAfterTextChanged {
+            if (contenedor.error != null) {
+                mostrarErrorCampo(contenedor, errorCorreo(campo.text?.toString()?.trim() ?: ""))
+            }
+        }
+        val dialogo = AlertDialog.Builder(this)
             .setTitle("¿Olvidaste tu contraseña?")
             .setMessage(
                 "Escribe el correo de tu cuenta. Ojo: el envío de correos de recuperación " +
                     "todavía no está activado, así que de momento no te llegará ningún mensaje."
             )
-            .setView(campo)
-            .setPositiveButton("Solicitar recuperación") { _, _ ->
-                val correo = campo.text?.toString()?.trim() ?: ""
-                if (correo.isBlank() || !correo.contains("@")) {
-                    mostrarError("Escribe un correo válido para pedir la recuperación.")
-                    return@setPositiveButton
+            .setView(marco)
+            .setPositiveButton("Solicitar recuperación", null)
+            .setNegativeButton("Cancelar", null)
+            .create()
+        dialogo.setOnShowListener {
+            campo.requestFocus()
+            campo.setOnEditorActionListener { _, accion, _ ->
+                if (accion == EditorInfo.IME_ACTION_DONE) {
+                    dialogo.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                    true
+                } else {
+                    false
                 }
+            }
+            dialogo.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val correo = campo.text?.toString()?.trim() ?: ""
+                val error = errorCorreo(correo)
+                if (error != null) {
+                    mostrarErrorCampo(contenedor, error)
+                    campo.requestFocus()
+                    return@setOnClickListener
+                }
+                dialogo.dismiss()
                 operar(
                     accion = { Cuenta.solicitarRecuperacion(this, correo) },
                     exito = {
@@ -436,32 +842,26 @@ class CuentaActivity : AppCompatActivity() {
                     }
                 )
             }
-            .setNegativeButton("Cancelar", null)
-            .show()
-    }
-
-    private fun abrirPanelGestion() {
-        try {
-            startActivity(
-                Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("https://javigt97.github.io/kebrao/gestion.html")
-                )
-            )
-        } catch (_: Exception) {
-            mostrarError("No se ha podido abrir el navegador para el panel de gestión.")
         }
+        dialogo.show()
     }
 
     private fun dp(valor: Int): Int =
         (valor * resources.displayMetrics.density).toInt()
 
-    private fun <T> operar(accion: () -> T, exito: (T) -> Unit) {
+    private fun <T> operar(
+        accion: () -> T,
+        exito: (T) -> Unit,
+        textoCarga: String? = null,
+        mensajeError: ((ExcepcionCuenta) -> String)? = null
+    ) {
         if (operando) return
         operando = true
         textoError.visibility = View.GONE
         progreso.visibility = View.VISIBLE
-        cambiarBotonesActivos(false)
+        progreso.announceForAccessibility(textoCarga ?: "Trabajando, un momento.")
+        if (textoCarga != null) botonAccesoPrincipal.text = textoCarga
+        cambiarControlesActivos(false)
         Thread {
             try {
                 val resultado = accion()
@@ -474,7 +874,12 @@ class CuentaActivity : AppCompatActivity() {
                     terminarOperacion()
                     if (!isFinishing && !isDestroyed) {
                         refrescarPantalla()
-                        mostrarError(excepcion.message ?: "No se ha podido completar la operación.")
+                        mostrarError(
+                            mensajeError?.invoke(excepcion)
+                                ?: excepcion.message
+                                ?: "No se ha podido completar la operación.",
+                            desplazarAlPrincipio = true
+                        )
                     }
                 }
             } catch (_: Exception) {
@@ -483,7 +888,8 @@ class CuentaActivity : AppCompatActivity() {
                     if (!isFinishing && !isDestroyed) {
                         refrescarPantalla()
                         mostrarError(
-                            "No se ha podido completar la operación. Comprueba tu conexión e inténtalo de nuevo."
+                            "No se ha podido completar la operación. Comprueba tu conexión e inténtalo de nuevo.",
+                            desplazarAlPrincipio = true
                         )
                     }
                 }
@@ -494,36 +900,64 @@ class CuentaActivity : AppCompatActivity() {
     private fun terminarOperacion() {
         operando = false
         progreso.visibility = View.GONE
-        cambiarBotonesActivos(true)
+        botonAccesoPrincipal.text = if (creandoCuenta) "Crear cuenta" else "Iniciar sesión"
+        cambiarControlesActivos(true)
     }
 
-    private fun cambiarBotonesActivos(activos: Boolean) {
+    private fun cambiarControlesActivos(activos: Boolean) {
         listOf(
-            R.id.botonIniciarSesion,
-            R.id.botonCrearCuenta,
+            R.id.botonVolverCuenta,
+            R.id.botonModoIniciarSesion,
+            R.id.botonModoCrearCuenta,
+            R.id.botonAccesoPrincipal,
             R.id.botonInvitado,
+            R.id.botonSalirInvitado,
             R.id.botonSincronizar,
             R.id.botonMostrarCambiarContrasena,
             R.id.botonGuardarContrasena,
+            R.id.botonCambiarCuenta,
             R.id.botonCerrarSesion,
             R.id.botonMostrarBorrarCuenta,
             R.id.botonBorrarCuenta,
             R.id.botonOlvidasteContrasena,
-            R.id.botonAbrirGestion
+            R.id.botonPrivacidad
         ).forEach { identificador ->
             findViewById<MaterialButton>(identificador).isEnabled = activos
         }
+        listOf(
+            campoCorreo,
+            campoContrasena,
+            campoNombre,
+            campoContrasenaActual,
+            campoContrasenaNueva,
+            campoContrasenaNuevaRepetida,
+            campoContrasenaBorrar
+        ).forEach { campo -> campo.isEnabled = activos }
+        listOf(
+            contenedorCorreo,
+            contenedorContrasena,
+            contenedorNombre,
+            contenedorContrasenaActual,
+            contenedorContrasenaNueva,
+            contenedorContrasenaNuevaRepetida,
+            contenedorContrasenaBorrar
+        ).forEach { contenedor -> contenedor.isEnabled = activos }
     }
 
-    private fun mostrarError(mensaje: String) {
+    private fun mostrarError(mensaje: String, desplazarAlPrincipio: Boolean = false) {
         textoMensaje.visibility = View.GONE
         textoError.text = mensaje
         textoError.visibility = View.VISIBLE
+        textoError.announceForAccessibility(mensaje)
+        if (desplazarAlPrincipio) {
+            desplazamiento.post { desplazamiento.smoothScrollTo(0, 0) }
+        }
     }
 
     private fun mostrarMensaje(mensaje: String) {
         textoError.visibility = View.GONE
         textoMensaje.text = mensaje
         textoMensaje.visibility = View.VISIBLE
+        textoMensaje.announceForAccessibility(mensaje)
     }
 }

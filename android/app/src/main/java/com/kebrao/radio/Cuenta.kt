@@ -92,6 +92,12 @@ object Cuenta {
         }
     }
 
+    fun salirDeInvitado(contexto: Context) {
+        if (tokenActual(contexto) == null) {
+            preferencias(contexto).edit().putBoolean(CLAVE_INVITADO, false).apply()
+        }
+    }
+
     fun ultimaSincronizacion(contexto: Context): Long =
         preferencias(contexto).getLong(CLAVE_ULTIMA_SINCRONIZACION, 0L)
 
@@ -188,9 +194,6 @@ object Cuenta {
         peticion(contexto, "DELETE", "/cuenta", cuerpo, true)
         limpiarSesion(contexto)
     }
-
-    fun esAdministrador(contexto: Context): Boolean =
-        usuarioActual(contexto)?.rol?.trim()?.lowercase() in listOf("admin", "administrador")
 
     fun solicitarRecuperacion(contexto: Context, correo: String) {
         val cuerpo = JSONObject().put("correo", correo.trim())

@@ -161,7 +161,7 @@ assert.equal(manifiestoGestion.theme_color, "#070707");
 assert.equal(manifiestoGestion.background_color, "#070707");
 assert.equal(manifiestoGestion.icons[0].src, "assets/icon.svg");
 assert.ok(!new RegExp(["funk" + "tasty", "duck" + "dns"].join("|"), "i")
-  .test(pagina + guion + paginaGestion + guionGestion + estilosGestion),
+  .test(pagina + guion + paginaGestion + guionGestion + estilosGestion + estilosCuenta),
   "sin referencias prohibidas en la web");
 
 const resumenCorrupto = logica.resumenEstadisticas({
@@ -197,15 +197,111 @@ const respuestaPrueba = logica.fusionarEstados(enviadoPrueba, cambiosPrueba);
 assert.equal(respuestaPrueba.canciones[0].favorito, true);
 assert.equal(respuestaPrueba.ajustes.ganancia_db.valor, "12");
 
-assert.match(pagina, /assets\/cuenta-web\.css\?v=[^"]+/);
-assert.match(pagina, /assets\/cuenta-web\.js\?v=[^"]+/);
-assert.match(pagina, /id="cuentaCrear" type="submit"/);
-assert.ok(!guion.includes('$("cuentaIniciar").addEventListener("click"'));
-assert.ok(!guion.includes('$("cuentaCrear").addEventListener("click"'));
-assert.ok(guion.includes("evento.submitter"));
+assert.match(pagina, /assets\/cuenta-web\.css\?v=20261230-200/);
+assert.match(pagina, /assets\/cuenta-web\.js\?v=20261230-200/);
 assert.ok(guion.includes("accediendo"));
 assert.ok(pagina.includes("Number.isInteger(oyentes)"));
 assert.ok(pagina.includes("enteroSaneado"));
 assert.ok(guion.includes('correoRecuperacionActivado = "desconocido"'));
+assert.ok(!guion.includes("innerHTML"), "cuenta-web.js pinta datos con textContent");
+
+assert.equal(logica.debeMostrarBienvenida({}), true);
+assert.equal(logica.debeMostrarBienvenida({ sesion: true }), false);
+assert.equal(logica.debeMostrarBienvenida({ invitado: true }), false);
+assert.equal(logica.debeMostrarBienvenida({ recuperacion: true }), false);
+assert.equal(logica.debeMostrarBienvenida({ destino: true }), false);
+assert.equal(logica.debeMostrarBienvenida(null), true);
+assert.equal(logica.correoValido("javier@ejemplo.es"), true);
+assert.equal(logica.correoValido("javier@ejemplo"), false);
+assert.equal(logica.correoValido("javier ejemplo.es"), false);
+assert.match(logica.errorCorreo(""), /Escribe tu correo/);
+assert.match(logica.errorCorreo("mal"), /Revisa el correo/);
+assert.equal(logica.errorCorreo("javier@ejemplo.es"), "");
+assert.match(logica.errorContrasena("", false), /Escribe tu contraseña/);
+assert.match(logica.errorContrasena("corta", true), /mínimo de 10/);
+assert.equal(logica.errorContrasena("corta", false), "");
+assert.equal(logica.errorContrasena("una-clave-larga", true), "");
+assert.match(logica.errorNombre("x".repeat(61)), /60 caracteres/);
+assert.equal(logica.fortalezaContrasena("").nivel, 0);
+assert.equal(logica.fortalezaContrasena("abcdefghij").nivel, 1);
+assert.equal(logica.fortalezaContrasena("Breakbeat-2027-con-ritmo").nivel, 4);
+assert.match(logica.fortalezaContrasena("Breakbeat-2027-con-ritmo").texto, /fuerte/);
+const errorRegistro = logica.mensajeErrorAcceso(true, 409, "Ese correo ya tiene una cuenta. Inicia sesión.");
+assert.match(errorRegistro, /No hemos podido crear la cuenta/);
+assert.ok(!/ya tiene|existe/i.test(errorRegistro), "el registro no revela si el correo existe");
+assert.equal(logica.mensajeErrorAcceso(false, 401, "lo que sea"),
+  "Correo o contraseña incorrectos. Revisa los datos e inténtalo de nuevo.");
+assert.match(logica.mensajeErrorAcceso(false, 429, ""), /Demasiados intentos/);
+assert.match(logica.mensajeErrorAcceso(true, 503, "Las cuentas aún no están activadas."),
+  /aún no están activadas/);
+assert.ok(!guion.includes("ya tiene una cuenta"), "sin mensajes que revelen correos registrados");
+
+for (const id of ["bienvenida", "bienvenidaTitulo", "bienvenidaIniciar", "bienvenidaCrear",
+  "bienvenidaInvitado", "bienvenidaMensaje", "aplicacion", "accesoDialogo", "accesoCerrar",
+  "accesoTitulo", "accesoTexto", "cuentaIniciar", "cuentaCrear", "cuentaFormulario",
+  "cuentaNombreCampo", "cuentaNombre", "cuentaCorreo", "cuentaContrasena", "cuentaEnviar",
+  "cuentaEnviarTexto", "cuentaFortaleza", "cuentaFortalezaMedidor", "cuentaInvitadoBoton",
+  "accesoMensaje", "cuentaSinSesionIniciar", "cuentaSinSesionCrear", "cuentaSinSesionInvitado",
+  "cuentaInvitadoAcceder", "cuentaInvitadoCrear", "cuentaCambiarCuenta", "cuentaSalir",
+  "cuentaCorreoError", "cuentaContrasenaError", "cuentaNombreError", "recuperacionCorreoError",
+  "cuentaContrasenaActualError", "cuentaContrasenaNuevaError", "cuentaContrasenaBorrarError",
+  "recuperacionContrasenaNuevaError", "recuperacionContrasenaRepetidaError"]) {
+  assert.ok(pagina.includes('id="' + id + '"'), "falta #" + id + " en la bienvenida o el acceso");
+}
+for (const id of ["bienvenidaIniciar", "bienvenidaCrear", "bienvenidaInvitado", "accesoDialogo",
+  "accesoCerrar", "cuentaIniciar", "cuentaCrear", "cuentaFormulario", "cuentaEnviar",
+  "cuentaInvitadoBoton", "cuentaSinSesionIniciar", "cuentaSinSesionCrear",
+  "cuentaSinSesionInvitado", "cuentaInvitadoAcceder", "cuentaInvitadoCrear",
+  "cuentaCambiarCuenta", "cuentaSalir"]) {
+  assert.ok(guion.includes('$("' + id + '")'), "falta el enlace de #" + id);
+}
+assert.match(pagina, /El breakbeat no para\. <span>Tú tampoco\.<\/span>/);
+assert.ok(pagina.includes("KEBRAO 2.0.0"));
+assert.match(pagina, /id="bienvenidaIniciar"[^>]*>Iniciar sesión</);
+assert.match(pagina, /id="bienvenidaCrear"[^>]*>Crear cuenta</);
+assert.match(pagina, /id="bienvenidaInvitado"[^>]*>[\s\S]*?Entrar como invitado</);
+assert.match(pagina, /id="cuentaIniciar" type="button" role="tab" aria-selected="true"/);
+assert.match(pagina, /id="cuentaCrear" type="button" role="tab" aria-selected="false"/);
+assert.match(pagina, /id="cuentaEnviar" type="submit"/);
+assert.match(pagina, /id="cuentaFormulario" novalidate/);
+assert.match(pagina, /id="recuperacionFormulario" novalidate/);
+assert.match(pagina, /id="cuentaCambiarFormulario" novalidate/);
+assert.match(pagina, /id="cuentaBorrarFormulario" novalidate/);
+assert.match(pagina, /id="recuperacionConfirmarFormulario" novalidate/);
+assert.ok((pagina.match(/data-ver-clave=/g) || []).length >= 6,
+  "mostrar y ocultar contraseña en todos los campos de clave");
+assert.match(pagina, /aria-label="Mostrar la contraseña"/);
+assert.match(pagina, /role="meter" aria-label="Fortaleza de la contraseña"/);
+assert.match(pagina, /autocomplete="email" inputmode="email" autocapitalize="none"/);
+assert.ok(pagina.includes('sessionStorage.getItem("kebrao_token_sesion")'));
+assert.ok(pagina.includes('localStorage.getItem("kebrao_cuenta_invitado")'));
+assert.ok(pagina.includes('classList.add("mostrar-bienvenida")'));
+assert.ok(pagina.includes('document.querySelector("dialog[open]")'),
+  "el espacio no arranca la radio con la bienvenida o el acceso abiertos");
+assert.ok(guion.includes('$("aplicacion").inert = true'));
+assert.ok(guion.includes("function mostrarBienvenida"));
+assert.ok(guion.includes("function ocultarBienvenida"));
+assert.ok(guion.includes("function entrarComoInvitado"));
+assert.ok(guion.includes('localStorage.setItem(CLAVE_INVITADO, "1")'));
+assert.ok(guion.includes('abrirAcceso("iniciar", "cambiar", evento.currentTarget)'));
+assert.ok(guion.includes('abrirAcceso("iniciar", "invitado", evento.currentTarget)'));
+assert.ok(guion.includes('acceder(modoAcceso === "crear")'));
+assert.ok(!guion.includes("evento.submitter"));
+assert.ok(guion.includes("validarFormularioAcceso"));
+assert.ok(guion.includes("enlazarValidacionEnVivo"));
+assert.ok(guion.includes("bloquearAcceso(true)"));
+assert.ok(guion.includes('classList.add("cargando")'));
+assert.ok(guion.includes("ArrowRight") && guion.includes("ArrowLeft"));
+assert.ok(guion.includes('setAttribute("aria-invalid", "true")'));
+assert.ok(estilosCuenta.includes("#070707") && estilosCuenta.includes("#F4F1E8") &&
+  estilosCuenta.includes("#C8FF2E"), "sistema de diseño KEBRAO en cuenta-web.css");
+assert.ok(estilosCuenta.includes(".bienvenida") && estilosCuenta.includes(".acceso-dialogo"));
+assert.ok(estilosCuenta.includes(".mostrar-bienvenida .bienvenida"));
+assert.ok(!estilosCuenta.includes("text-overflow:ellipsis"),
+  "sin truncados con puntos suspensivos");
+assert.ok(estilosCuenta.includes("@media(max-width:380px)"));
+assert.ok(estilosCuenta.includes(":focus-visible"));
+assert.ok(estilosCuenta.includes("prefers-reduced-motion"));
+assert.ok(estilosCuenta.includes("overflow-wrap:anywhere"));
 
 console.log("Cuenta web y gestión: pruebas locales en verde");

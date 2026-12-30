@@ -311,12 +311,87 @@
       return "Comprobando si el envío por correo está activado…";
     }
 
+    function correoValido(correo) {
+      const limpio = String(correo || "").trim();
+      return limpio.length >= 5 && limpio.length <= 254 &&
+        /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(limpio);
+    }
+
+    function errorCorreo(correo) {
+      const limpio = String(correo || "").trim();
+      if (!limpio) return "Escribe tu correo electrónico.";
+      if (!correoValido(limpio)) {
+        return "Revisa el correo: parece que le falta algo, como la arroba o el dominio.";
+      }
+      return "";
+    }
+
+    function errorContrasena(contrasena, crear) {
+      const valor = String(contrasena || "");
+      if (!valor) return "Escribe tu contraseña.";
+      if (valor.length > 200) return "Esa contraseña es demasiado larga. Usa como máximo 200 caracteres.";
+      if (crear && valor.length < 10) {
+        return "Te faltan " + (10 - valor.length) + (10 - valor.length === 1 ? " carácter" : " caracteres") +
+          " para llegar al mínimo de 10.";
+      }
+      return "";
+    }
+
+    function errorNombre(nombre) {
+      return String(nombre || "").trim().length > 60
+        ? "El nombre puede tener como máximo 60 caracteres." : "";
+    }
+
+    function fortalezaContrasena(contrasena) {
+      const valor = String(contrasena || "");
+      if (!valor) return { nivel: 0, texto: "Mínimo 10 caracteres." };
+      let puntos = 0;
+      if (valor.length >= 10) puntos++;
+      if (valor.length >= 16) puntos++;
+      if (/[a-záéíóúñ]/i.test(valor) && /\d/.test(valor)) puntos++;
+      if (/[^a-záéíóúñ0-9]/i.test(valor) || (/[a-záéíóúñ]/.test(valor) && /[A-ZÁÉÍÓÚÑ]/.test(valor))) puntos++;
+      const nivel = Math.max(1, Math.min(4, puntos));
+      const textos = [
+        "Mínimo 10 caracteres.",
+        valor.length < 10 ? "Todavía es corta: llega al menos a 10 caracteres."
+          : "Cumple el mínimo. Añade números o símbolos para reforzarla.",
+        "Vale, pero puede ser mejor: hazla más larga o mezcla letras, números y símbolos.",
+        "Buena contraseña.",
+        "Contraseña fuerte. Guárdala en un sitio seguro."
+      ];
+      return { nivel, texto: textos[nivel] };
+    }
+
+    function mensajeErrorAcceso(crear, codigo, mensajeServidor) {
+      if (codigo === 409) {
+        return "No hemos podido crear la cuenta con esos datos. Revisa la información e inténtalo de nuevo.";
+      }
+      if (codigo === 401) {
+        return "Correo o contraseña incorrectos. Revisa los datos e inténtalo de nuevo.";
+      }
+      if (codigo === 429) {
+        return "Demasiados intentos seguidos. Espera unos minutos e inténtalo de nuevo.";
+      }
+      const limpio = String(mensajeServidor || "").trim();
+      if (limpio) return limpio;
+      return crear
+        ? "No hemos podido crear la cuenta. Inténtalo de nuevo en unos minutos."
+        : "No hemos podido iniciar sesión. Inténtalo de nuevo en unos minutos.";
+    }
+
+    function debeMostrarBienvenida(estadoAcceso) {
+      const datos = estadoAcceso && typeof estadoAcceso === "object" ? estadoAcceso : {};
+      return !datos.sesion && !datos.invitado && !datos.recuperacion && !datos.destino;
+    }
+
     return {
       normalizarClave, claveCancion, limpiarCancion, limpiarEstado,
       fusionarEstados, resumenEstadisticas, portadaSegura, estadoVacio,
       esAdministrador, tokenRecuperacionDesdeUrl,
       textoEstadoEnvioRecuperacion, cambiosDuranteSincronizacion,
-      hayCambiosSincronizacion, fechaTexto
+      hayCambiosSincronizacion, fechaTexto, correoValido, errorCorreo,
+      errorContrasena, errorNombre, fortalezaContrasena, mensajeErrorAcceso,
+      debeMostrarBienvenida
     };
   })();
 
@@ -346,6 +421,16 @@
   let tokenRecuperacion = "";
   let correoRecuperacionActivado = null;
   let accediendo = false;
+  let modoAcceso = "iniciar";
+  let origenAcceso = "bienvenida";
+  let accesoIntentado = false;
+  let ultimoEnfoqueAcceso = null;
+  let bienvenidaVisible = logica.debeMostrarBienvenida({
+    sesion: haySesion(),
+    invitado: esInvitado(),
+    recuperacion: Boolean(logica.tokenRecuperacionDesdeUrl(location.href)),
+    destino: ["#privacidad", "#cuenta", "#biblioteca", "#estadisticas"].includes(location.hash)
+  });
 
   function leerJson(almacen, clave, defecto) {
     try {
@@ -396,24 +481,93 @@
     }
   }
 
-  function mensaje(texto, tipo = "") {
-    const elemento = $("cuentaMensaje");
+  function mensaje(texto, tipo = "", destino = "") {
+    const elegido = destino || ($("accesoDialogo").open ? "acceso"
+      : bienvenidaVisible ? "bienvenida" : "cuenta");
+    const identificadores = {
+      cuenta: "cuentaMensaje",
+      acceso: "accesoMensaje",
+      bienvenida: "bienvenidaMensaje"
+    };
+    const elemento = $(identificadores[elegido] || "cuentaMensaje");
     elemento.textContent = texto || "";
     elemento.className = "cuenta-mensaje" + (tipo ? " " + tipo : "");
+  }
+
+  function marcarErrorCampo(identificadorEntrada, identificadorError, textoError) {
+    const entrada = $(identificadorEntrada);
+    const error = $(identificadorError);
+    if (error) error.textContent = textoError || "";
+    if (textoError) entrada.setAttribute("aria-invalid", "true");
+    else entrada.removeAttribute("aria-invalid");
+    return textoError ? entrada : null;
+  }
+
+  function mostrarBienvenida(enfocar = true) {
+    bienvenidaVisible = true;
+    document.documentElement.classList.add("mostrar-bienvenida");
+    $("bienvenida").hidden = false;
+    $("bienvenida").removeAttribute("aria-hidden");
+    $("aplicacion").inert = true;
+    $("aplicacion").setAttribute("aria-hidden", "true");
+    if (enfocar) $("bienvenidaTitulo").focus({ preventScroll: true });
+  }
+
+  function ocultarBienvenida() {
+    bienvenidaVisible = false;
+    document.documentElement.classList.remove("mostrar-bienvenida");
+    $("bienvenida").hidden = true;
+    $("bienvenida").setAttribute("aria-hidden", "true");
+    $("aplicacion").inert = false;
+    $("aplicacion").removeAttribute("aria-hidden");
+  }
+
+  function entrarAplicacion() {
+    ultimoEnfoqueAcceso = null;
+    cerrarAcceso(false);
+    ocultarBienvenida();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    $("play").focus({ preventScroll: true });
+  }
+
+  function irPrivacidad(evento) {
+    evento.preventDefault();
+    ultimoEnfoqueAcceso = null;
+    cerrarAcceso(false);
+    ocultarBienvenida();
+    try { history.pushState(null, "", "#privacidad"); } catch { location.hash = "privacidad"; }
+    const titulo = document.querySelector("#privacidad .cuenta-titulo");
+    titulo.tabIndex = -1;
+    $("privacidad").scrollIntoView({ behavior: "smooth", block: "start" });
+    titulo.focus({ preventScroll: true });
   }
 
   function manejarSesionCaducada(fallo) {
     if (!fallo || fallo.codigo !== 401) return false;
     limpiarSesion();
     pintarTodo();
-    mensaje("Tu sesión ha caducado. Inicia sesión de nuevo; tu biblioteca sigue en este navegador.", "error");
+    ultimoEnfoqueAcceso = null;
+    cerrarAcceso(false);
+    mostrarBienvenida();
+    mensaje("Tu sesión ha caducado. Inicia sesión de nuevo o entra como invitado; " +
+      "tu biblioteca sigue en este navegador.", "error", "bienvenida");
     return true;
   }
 
-  function ocupados(valor) {
+  function ocupados(valor, elementoCargando = null) {
     document.querySelectorAll("[data-cuenta-ocupable]").forEach(boton => {
       boton.disabled = valor;
+      if (!valor) boton.classList.remove("cargando");
     });
+    if (valor && elementoCargando) elementoCargando.classList.add("cargando");
+    $("accesoDialogo").setAttribute("aria-busy", String(Boolean(valor && accediendo)));
+  }
+
+  function bloquearAcceso(valor) {
+    document.querySelectorAll(
+      "#accesoDialogo input, #accesoDialogo .acceso-pestana, #accesoCerrar, #recuperacionAbrir"
+    ).forEach(elemento => { elemento.disabled = valor; });
+    $("cuentaFormulario").setAttribute("aria-busy", String(valor));
   }
 
   async function peticion(ruta, opciones = {}) {
@@ -524,11 +678,11 @@
     return estado.canciones.length > 0 || estado.borradas.length > 0;
   }
 
-  async function sincronizar(modo = "fusionar", avisar = true) {
+  async function sincronizar(modo = "fusionar", avisar = true, elementoCargando = null) {
     if (!haySesion() || sincronizando) return false;
     if (sincronizacionEnEspera && modo === "fusionar") return false;
     sincronizando = true;
-    ocupados(true);
+    ocupados(true, elementoCargando);
     if (avisar) mensaje("Sincronizando tu biblioteca…");
     let necesitaResincronizar = false;
     try {
@@ -579,6 +733,110 @@
     temporizadorSincronizacion = setTimeout(() => sincronizar("fusionar", false), 900);
   }
 
+  function pintarFortaleza() {
+    const fortaleza = logica.fortalezaContrasena($("cuentaContrasena").value);
+    const medidor = $("cuentaFortalezaMedidor");
+    medidor.dataset.nivel = String(fortaleza.nivel);
+    medidor.setAttribute("aria-valuenow", String(fortaleza.nivel));
+    medidor.setAttribute("aria-valuetext", fortaleza.texto);
+    $("cuentaFortalezaRelleno").style.width = (fortaleza.nivel * 25) + "%";
+    $("cuentaFortalezaTexto").textContent = fortaleza.texto;
+  }
+
+  function pintarModoAcceso() {
+    const crear = modoAcceso === "crear";
+    const cambiarCuenta = origenAcceso === "cambiar" && haySesion();
+    $("cuentaIniciar").setAttribute("aria-selected", String(!crear));
+    $("cuentaCrear").setAttribute("aria-selected", String(crear));
+    $("cuentaIniciar").tabIndex = crear ? -1 : 0;
+    $("cuentaCrear").tabIndex = crear ? 0 : -1;
+    $("cuentaNombreCampo").hidden = !crear;
+    $("cuentaNombre").disabled = !crear || accediendo;
+    $("cuentaContrasena").autocomplete = crear ? "new-password" : "current-password";
+    $("cuentaContrasenaAyuda").textContent = crear
+      ? "Elige una contraseña de al menos 10 caracteres."
+      : "Tu contraseña de KEBRAO.";
+    $("cuentaFortaleza").hidden = !crear;
+    $("recuperacionAbrir").classList.toggle("hidden", crear);
+    if (crear) {
+      $("recuperacionPanel").classList.add("hidden");
+      $("recuperacionAbrir").setAttribute("aria-expanded", "false");
+    }
+    $("accesoTitulo").textContent = cambiarCuenta
+      ? (crear ? "Crea otra cuenta" : "Cambiar de cuenta")
+      : crear ? "Crea tu cuenta" : "Bienvenido de nuevo";
+    $("accesoTexto").textContent = cambiarCuenta
+      ? "Entra con otra cuenta. Si cancelas, seguirás con la cuenta actual."
+      : crear
+        ? "Guarda tu Historial, tus Me gusta y tus estadísticas en web y app."
+        : "Inicia sesión para llevar tu biblioteca contigo.";
+    if (!accediendo) {
+      $("cuentaEnviarTexto").textContent = crear ? "Crear cuenta" : "Iniciar sesión";
+    }
+    const botonInvitado = $("cuentaInvitadoBoton");
+    botonInvitado.lastChild.textContent = haySesion() ? "Seguir con mi cuenta" : "Entrar como invitado";
+    pintarFortaleza();
+  }
+
+  function cambiarModoAcceso(modo, enfocarPestana = false) {
+    modoAcceso = modo === "crear" ? "crear" : "iniciar";
+    accesoIntentado = false;
+    marcarErrorCampo("cuentaCorreo", "cuentaCorreoError", "");
+    marcarErrorCampo("cuentaContrasena", "cuentaContrasenaError", "");
+    marcarErrorCampo("cuentaNombre", "cuentaNombreError", "");
+    mensaje("", "", "acceso");
+    pintarModoAcceso();
+    if (enfocarPestana) $(modoAcceso === "crear" ? "cuentaCrear" : "cuentaIniciar").focus();
+  }
+
+  function abrirAcceso(modo, origen, elementoOrigen = null) {
+    origenAcceso = origen || (bienvenidaVisible ? "bienvenida" : "cuenta");
+    ultimoEnfoqueAcceso = elementoOrigen || document.activeElement;
+    cambiarModoAcceso(modo);
+    const dialogo = $("accesoDialogo");
+    if (!dialogo.open) {
+      if (typeof dialogo.showModal === "function") dialogo.showModal();
+      else dialogo.setAttribute("open", "");
+    }
+    const destino = $("cuentaCorreo").value.trim() ? $("cuentaContrasena") : $("cuentaCorreo");
+    destino.focus({ preventScroll: true });
+  }
+
+  function cerrarAcceso(restaurarEnfoque = true) {
+    const dialogo = $("accesoDialogo");
+    if (dialogo.open) {
+      if (typeof dialogo.close === "function") dialogo.close();
+      else dialogo.removeAttribute("open");
+    }
+    if (restaurarEnfoque && ultimoEnfoqueAcceso && document.contains(ultimoEnfoqueAcceso) &&
+        typeof ultimoEnfoqueAcceso.focus === "function") {
+      ultimoEnfoqueAcceso.focus({ preventScroll: true });
+    }
+    ultimoEnfoqueAcceso = null;
+  }
+
+  function validarCampoAcceso(campo) {
+    if (campo === "correo") {
+      return marcarErrorCampo("cuentaCorreo", "cuentaCorreoError",
+        logica.errorCorreo($("cuentaCorreo").value));
+    }
+    if (campo === "nombre") {
+      return marcarErrorCampo("cuentaNombre", "cuentaNombreError",
+        modoAcceso === "crear" ? logica.errorNombre($("cuentaNombre").value) : "");
+    }
+    return marcarErrorCampo("cuentaContrasena", "cuentaContrasenaError",
+      logica.errorContrasena($("cuentaContrasena").value, modoAcceso === "crear"));
+  }
+
+  function validarFormularioAcceso() {
+    const invalidos = [
+      validarCampoAcceso("nombre"),
+      validarCampoAcceso("correo"),
+      validarCampoAcceso("contrasena")
+    ].filter(Boolean);
+    return invalidos[0] || null;
+  }
+
   async function trasAcceso(cuentaNueva) {
     pintarTodo();
     const propietario = propietarioLocal();
@@ -589,11 +847,11 @@
       $("cuentaEleccionTexto").textContent = cuentaNueva
         ? "Tu cuenta está creada. En este navegador ya hay una biblioteca local. ¿La pasamos a tu cuenta o empiezas solo con la cuenta?"
         : "Sesión iniciada. En este navegador hay una biblioteca local que no consta como de esta cuenta. ¿La pasamos a tu cuenta o cargas solo la cuenta?";
-      mensaje(cuentaNueva ? "Cuenta creada." : "Sesión iniciada.", "bien");
-      return;
+      return "eleccion";
     }
     $("cuentaEleccion").classList.add("hidden");
-    await sincronizar("fusionar");
+    const sincronizado = await sincronizar("fusionar", false);
+    return sincronizado ? "bien" : "sinSincronizar";
   }
 
   async function acceder(crear) {
@@ -607,85 +865,184 @@
   }
 
   async function accederInterno(crear) {
+    modoAcceso = crear ? "crear" : "iniciar";
+    pintarModoAcceso();
+    accesoIntentado = true;
+    const invalido = validarFormularioAcceso();
+    if (invalido) {
+      mensaje("Revisa los campos marcados y vuelve a intentarlo.", "error", "acceso");
+      invalido.focus();
+      return;
+    }
     const correo = $("cuentaCorreo").value.trim();
     const contrasena = $("cuentaContrasena").value;
-    const nombre = $("cuentaNombre").value.trim();
-    if (!correo || !contrasena) {
-      mensaje("Escribe tu correo y tu contraseña.", "error");
-      return;
-    }
-    if (crear && contrasena.length < 10) {
-      mensaje("La contraseña debe tener al menos 10 caracteres.", "error");
-      return;
-    }
-    ocupados(true);
-    mensaje(crear ? "Creando tu cuenta…" : "Iniciando sesión…");
+    const nombre = crear ? $("cuentaNombre").value.trim() : "";
+    bloquearAcceso(true);
+    ocupados(true, $("cuentaEnviar"));
+    $("cuentaEnviarTexto").textContent = crear ? "Creando tu cuenta…" : "Iniciando sesión…";
+    mensaje(crear ? "Creando tu cuenta…" : "Iniciando sesión…", "", "acceso");
     try {
       const datos = await peticion(crear ? "/registro" : "/acceso", {
         metodo: "POST",
-        cuerpo: { correo, contrasena, nombre: crear ? nombre : "", dispositivo: "Web" }
+        cuerpo: { correo, contrasena, nombre, dispositivo: "Web" }
       });
       guardarSesion(datos);
       $("cuentaContrasena").value = "";
-      await trasAcceso(crear);
+      accesoIntentado = false;
+      const resultado = await trasAcceso(crear);
+      if (!haySesion()) return;
+      ultimoEnfoqueAcceso = null;
+      cerrarAcceso(false);
+      ocultarBienvenida();
+      pintarTodo();
+      const textoBien = crear ? "Cuenta creada. Ya estás dentro." : "Sesión iniciada. Ya estás dentro.";
+      if (resultado === "eleccion") {
+        mensaje(textoBien + " Decide qué hacemos con la biblioteca de este navegador.", "bien", "cuenta");
+        $("cuenta").scrollIntoView({ behavior: "smooth", block: "start" });
+        $("cuentaPasarLocal").focus({ preventScroll: true });
+      } else if (resultado === "sinSincronizar") {
+        mensaje(textoBien + " La sincronización no ha podido completarse todavía; " +
+          "puedes reintentarla desde Cuenta.", "error", "cuenta");
+        if (origenAcceso === "bienvenida") {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          $("play").focus({ preventScroll: true });
+        } else {
+          $("cuenta").scrollIntoView({ behavior: "smooth", block: "start" });
+          $("cuentaSincronizar").focus({ preventScroll: true });
+        }
+      } else if (origenAcceso === "bienvenida") {
+        mensaje(textoBien, "bien", "cuenta");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        $("play").focus({ preventScroll: true });
+      } else {
+        mensaje(textoBien, "bien", "cuenta");
+        $("cuenta").scrollIntoView({ behavior: "smooth", block: "start" });
+        $("cuentaSincronizar").focus({ preventScroll: true });
+      }
     } catch (fallo) {
-      mensaje(fallo.message, "error");
-    } finally {
+      bloquearAcceso(false);
       ocupados(false);
+      pintarModoAcceso();
+      const textoError = logica.mensajeErrorAcceso(crear, fallo.codigo, fallo.message);
+      mensaje(textoError, "error", "acceso");
+      if (fallo.codigo === 401 || fallo.codigo === 409) {
+        $("cuentaCorreo").setAttribute("aria-invalid", "true");
+        marcarErrorCampo("cuentaContrasena", "cuentaContrasenaError", textoError);
+        $("cuentaContrasena").focus();
+        $("cuentaContrasena").select();
+      } else {
+        $("cuentaEnviar").focus();
+      }
+    } finally {
+      accediendo = false;
+      bloquearAcceso(false);
+      ocupados(false);
+      pintarModoAcceso();
       pintarCuenta();
     }
   }
 
-  function entrarComoInvitado() {
+
+  function entrarComoInvitado(origen = "acceso") {
+    if (haySesion()) {
+      cerrarAcceso();
+      return;
+    }
     try {
       localStorage.setItem(CLAVE_INVITADO, "1");
     } catch {}
     pintarTodo();
-    mensaje("Estás como invitado. Tu biblioteca quedará solo en este navegador.", "bien");
-    $("biblioteca").scrollIntoView({ behavior: "smooth", block: "start" });
+    mensaje("Estás como invitado. Tu biblioteca quedará solo en este navegador.", "bien", "cuenta");
+    if (origen === "bienvenida" || origen === "acceso") {
+      entrarAplicacion();
+    } else {
+      $("cuentaInvitadoAcceder").focus({ preventScroll: true });
+    }
   }
 
+
   async function cerrarSesion() {
-    ocupados(true);
+    ocupados(true, $("cuentaSalir"));
     try {
       if (tokenActual()) await peticion("/salir", { metodo: "POST", autenticada: true, cuerpo: {} });
     } catch {}
     limpiarSesion();
+    $("cuentaContrasena").value = "";
+    $("cuentaContrasenaActual").value = "";
+    $("cuentaContrasenaNueva").value = "";
+    $("cuentaContrasenaBorrar").value = "";
     ocupados(false);
     pintarTodo();
-    mensaje("Sesión cerrada. Tu biblioteca sigue guardada en este navegador.", "bien");
+    mostrarBienvenida();
+    mensaje("Sesión cerrada. Tu biblioteca sigue guardada en este navegador.", "bien", "bienvenida");
+  }
+
+
+  function validarCambioContrasena() {
+    const actual = $("cuentaContrasenaActual").value;
+    const nueva = $("cuentaContrasenaNueva").value;
+    const invalidos = [
+      marcarErrorCampo("cuentaContrasenaActual", "cuentaContrasenaActualError",
+        actual ? "" : "Escribe tu contraseña actual."),
+      marcarErrorCampo("cuentaContrasenaNueva", "cuentaContrasenaNuevaError",
+        !nueva ? "Escribe la contraseña nueva."
+          : logica.errorContrasena(nueva, true)
+            || (nueva === actual ? "La contraseña nueva debe ser distinta de la actual." : ""))
+    ].filter(Boolean);
+    return invalidos[0] || null;
   }
 
   async function cambiarContrasena() {
-    const actual = $("cuentaContrasenaActual").value;
-    const nueva = $("cuentaContrasenaNueva").value;
-    if (!actual || nueva.length < 10) {
-      mensaje("Escribe tu contraseña actual y una nueva de al menos 10 caracteres.", "error");
+    const invalido = validarCambioContrasena();
+    if (invalido) {
+      mensaje("Revisa los campos marcados y vuelve a intentarlo.", "error", "cuenta");
+      invalido.focus();
       return;
     }
-    ocupados(true);
+    const actual = $("cuentaContrasenaActual").value;
+    const nueva = $("cuentaContrasenaNueva").value;
+    ocupados(true, $("cuentaCambiarContrasena"));
+    mensaje("Cambiando tu contraseña…", "", "cuenta");
     try {
       await peticion("/cambiar-contrasena", {
         metodo: "POST", autenticada: true, cuerpo: { actual, nueva }
       });
       $("cuentaContrasenaActual").value = "";
       $("cuentaContrasenaNueva").value = "";
-      mensaje("Contraseña cambiada. Las demás sesiones se han cerrado.", "bien");
+      mensaje("Contraseña cambiada. Las demás sesiones se han cerrado.", "bien", "cuenta");
     } catch (fallo) {
-      if (!manejarSesionCaducada(fallo)) mensaje(fallo.message, "error");
+      if (!manejarSesionCaducada(fallo)) {
+        mensaje(fallo.codigo === 401
+          ? "La contraseña actual no es correcta. Revisa los datos e inténtalo de nuevo."
+          : fallo.message, "error", "cuenta");
+        if (fallo.codigo === 401) {
+          marcarErrorCampo("cuentaContrasenaActual", "cuentaContrasenaActualError",
+            "La contraseña actual no es correcta.");
+        }
+      }
     } finally {
       ocupados(false);
+      if (haySesion()) $("cuentaCambiarContrasena").focus({ preventScroll: true });
     }
   }
 
+
+  function validarBorrarCuenta() {
+    return marcarErrorCampo("cuentaContrasenaBorrar", "cuentaContrasenaBorrarError",
+      $("cuentaContrasenaBorrar").value ? "" : "Escribe tu contraseña para confirmar el borrado.");
+  }
+
   async function borrarCuenta() {
-    const contrasena = $("cuentaContrasenaBorrar").value;
-    if (!contrasena) {
-      mensaje("Escribe tu contraseña para borrar la cuenta.", "error");
+    const invalido = validarBorrarCuenta();
+    if (invalido) {
+      mensaje("Revisa el campo marcado y vuelve a intentarlo.", "error", "cuenta");
+      invalido.focus();
       return;
     }
+    const contrasena = $("cuentaContrasenaBorrar").value;
     if (!confirm("Se borrará tu cuenta y los datos sincronizados en el servidor. La biblioteca de este navegador se conservará. Esto no se puede deshacer.")) return;
-    ocupados(true);
+    ocupados(true, $("cuentaBorrar"));
+    mensaje("Borrando tu cuenta…", "", "cuenta");
     try {
       await peticion("/cuenta", {
         metodo: "DELETE", autenticada: true, cuerpo: { contrasena }
@@ -697,11 +1054,21 @@
         localStorage.removeItem(CLAVE_PROPIETARIO);
       } catch {}
       pintarTodo();
-      mensaje("Cuenta borrada. Tu biblioteca sigue guardada en este navegador.", "bien");
+      mensaje("Cuenta borrada. Sigues como invitado y tu biblioteca continúa en este navegador.", "bien", "cuenta");
+      $("cuentaInvitadoAcceder").focus({ preventScroll: true });
     } catch (fallo) {
-      if (!manejarSesionCaducada(fallo)) mensaje(fallo.message, "error");
+      if (!manejarSesionCaducada(fallo)) {
+        mensaje(fallo.codigo === 401
+          ? "La contraseña no es correcta. Revisa los datos e inténtalo de nuevo."
+          : fallo.message, "error", "cuenta");
+        if (fallo.codigo === 401) {
+          marcarErrorCampo("cuentaContrasenaBorrar", "cuentaContrasenaBorrarError",
+            "La contraseña no es correcta.");
+        }
+      }
     } finally {
       ocupados(false);
+      if (haySesion()) $("cuentaBorrar").focus({ preventScroll: true });
     }
   }
 
@@ -721,49 +1088,73 @@
     pintarEstadoEnvioRecuperacion();
   }
 
+  function validarPedirRecuperacion() {
+    return marcarErrorCampo("recuperacionCorreo", "recuperacionCorreoError",
+      logica.errorCorreo($("recuperacionCorreo").value));
+  }
+
   async function pedirRecuperacion() {
-    const correo = $("recuperacionCorreo").value.trim();
-    if (!correo || !correo.includes("@")) {
-      mensaje("Escribe el correo de tu cuenta.", "error");
+    const invalido = validarPedirRecuperacion();
+    if (invalido) {
+      mensaje("Revisa el correo y vuelve a intentarlo.", "error", "acceso");
+      invalido.focus();
       return;
     }
-    ocupados(true);
-    mensaje("Pidiendo el enlace de recuperación…");
+    const correo = $("recuperacionCorreo").value.trim();
+    ocupados(true, $("recuperacionPedir"));
+    $("recuperacionCorreo").disabled = true;
+    mensaje("Pidiendo el enlace de recuperación…", "", "acceso");
     try {
       const datos = await peticion("/recuperacion", { metodo: "POST", cuerpo: { correo } });
       correoRecuperacionActivado = datos.envioActivado === true;
       pintarEstadoEnvioRecuperacion();
       if (correoRecuperacionActivado) {
         mensaje("Si ese correo tiene una cuenta, el enlace de recuperación llegará a esa dirección. " +
-          "Caduca en 30 minutos.", "bien");
+          "Caduca en 30 minutos.", "bien", "acceso");
       } else {
         mensaje("Petición registrada, pero el envío por correo aún no está activado, así que todavía " +
-          "no podemos mandarte el enlace. No se ha enviado ningún correo.", "error");
+          "no podemos mandarte el enlace. No se ha enviado ningún correo.", "error", "acceso");
       }
     } catch (fallo) {
-      mensaje(fallo.message, "error");
+      mensaje(fallo.codigo === 429
+        ? "Demasiados intentos seguidos. Espera unos minutos e inténtalo de nuevo."
+        : "No hemos podido pedir el enlace ahora mismo. Inténtalo de nuevo en unos minutos.",
+        "error", "acceso");
     } finally {
+      $("recuperacionCorreo").disabled = false;
       ocupados(false);
+      if ($("accesoDialogo").open) $("recuperacionPedir").focus({ preventScroll: true });
     }
   }
 
-  async function confirmarRecuperacion() {
+
+  function validarConfirmarRecuperacion() {
     const nueva = $("recuperacionContrasenaNueva").value;
     const repetida = $("recuperacionContrasenaRepetida").value;
+    const invalidos = [
+      marcarErrorCampo("recuperacionContrasenaNueva", "recuperacionContrasenaNuevaError",
+        !nueva ? "Escribe la contraseña nueva." : logica.errorContrasena(nueva, true)),
+      marcarErrorCampo("recuperacionContrasenaRepetida", "recuperacionContrasenaRepetidaError",
+        !repetida ? "Repite la contraseña nueva."
+          : nueva !== repetida ? "Las dos contraseñas no coinciden. Revísalas y vuelve a intentarlo." : "")
+    ].filter(Boolean);
+    return invalidos[0] || null;
+  }
+
+  async function confirmarRecuperacion() {
     if (!tokenRecuperacion) {
-      mensaje("Este enlace de recuperación ya no está disponible. Pide uno nuevo.", "error");
+      mensaje("Este enlace de recuperación ya no está disponible. Pide uno nuevo.", "error", "cuenta");
       return;
     }
-    if (nueva.length < 10) {
-      mensaje("La contraseña nueva debe tener al menos 10 caracteres.", "error");
+    const invalido = validarConfirmarRecuperacion();
+    if (invalido) {
+      mensaje("Revisa los campos marcados y vuelve a intentarlo.", "error", "cuenta");
+      invalido.focus();
       return;
     }
-    if (nueva !== repetida) {
-      mensaje("Las dos contraseñas no coinciden.", "error");
-      return;
-    }
-    ocupados(true);
-    mensaje("Guardando tu contraseña nueva…");
+    const nueva = $("recuperacionContrasenaNueva").value;
+    ocupados(true, $("recuperacionConfirmar"));
+    mensaje("Guardando tu contraseña nueva…", "", "cuenta");
     try {
       await peticion("/recuperacion/confirmar", {
         metodo: "POST", cuerpo: { token: tokenRecuperacion, contrasenaNueva: nueva }
@@ -775,14 +1166,21 @@
       try { localStorage.removeItem(CLAVE_INVITADO); } catch {}
       limpiarSesion();
       pintarTodo();
-      mensaje("Contraseña cambiada. Inicia sesión con la nueva; las sesiones anteriores se han cerrado.", "bien");
-      $("cuentaCorreo").focus();
+      mostrarBienvenida(false);
+      abrirAcceso("iniciar", "bienvenida");
+      mensaje("Contraseña cambiada. Inicia sesión con la nueva; las sesiones anteriores se han cerrado.",
+        "bien", "acceso");
     } catch (fallo) {
-      mensaje(fallo.message, "error");
+      mensaje(fallo.codigo === 429
+        ? "Demasiados intentos seguidos. Espera unos minutos e inténtalo de nuevo."
+        : "No hemos podido guardar la contraseña con este enlace. Puede haber caducado; pide uno nuevo.",
+        "error", "cuenta");
     } finally {
       ocupados(false);
+      if (tokenRecuperacion) $("recuperacionConfirmar").focus({ preventScroll: true });
     }
   }
+
 
   function detectarTokenRecuperacion() {
     tokenRecuperacion = logica.tokenRecuperacionDesdeUrl(location.href);
@@ -792,10 +1190,12 @@
       url.searchParams.delete("recuperacion");
       history.replaceState(null, "", url.pathname + url.search + url.hash);
     } catch {}
+    ocultarBienvenida();
     $("recuperacionConfirmarPanel").classList.remove("hidden");
     $("cuenta").scrollIntoView({ behavior: "smooth", block: "start" });
-    $("recuperacionContrasenaNueva").focus();
+    $("recuperacionContrasenaNueva").focus({ preventScroll: true });
   }
+
 
   function textoElemento(etiqueta, clase, texto) {
     const elemento = document.createElement(etiqueta);
@@ -821,6 +1221,9 @@
     $("cuentaAcceso").textContent = sesion
       ? (perfil.nombre || perfil.correo || "Cuenta")
       : invitado ? "Invitado" : "Cuenta";
+    $("cuentaAcceso").setAttribute("aria-label", sesion
+      ? "Ir a tu cuenta, " + (perfil.nombre || perfil.correo || "cuenta KEBRAO")
+      : invitado ? "Ir a tu cuenta, modo invitado" : "Ir a tu cuenta");
     $("cuentaSinSesion").classList.toggle("hidden", sesion || invitado);
     $("cuentaInvitado").classList.toggle("hidden", !invitado);
     $("cuentaConSesion").classList.toggle("hidden", !sesion);
@@ -1024,47 +1427,118 @@
     setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
   }
 
+  function enlazarValidacionEnVivo(identificador, validar) {
+    const entrada = $(identificador);
+    entrada.addEventListener("blur", () => {
+      entrada.dataset.tocado = "1";
+      validar();
+    });
+    entrada.addEventListener("input", () => {
+      if (entrada.dataset.tocado === "1" || accesoIntentado ||
+          entrada.getAttribute("aria-invalid") === "true") validar();
+    });
+  }
+
   function enlazarEventos() {
     $("cuentaAcceso").addEventListener("click", () => {
       $("cuenta").scrollIntoView({ behavior: "smooth", block: "start" });
     });
-    $("cuentaInvitadoBoton").addEventListener("click", entrarComoInvitado);
-    $("cuentaInvitadoAcceder").addEventListener("click", () => {
-      try { localStorage.removeItem(CLAVE_INVITADO); } catch {}
-      pintarTodo();
-      $("cuentaCorreo").focus();
+    $("bienvenidaIniciar").addEventListener("click", evento => abrirAcceso("iniciar", "bienvenida", evento.currentTarget));
+    $("bienvenidaCrear").addEventListener("click", evento => abrirAcceso("crear", "bienvenida", evento.currentTarget));
+    $("bienvenidaInvitado").addEventListener("click", () => entrarComoInvitado("bienvenida"));
+    $("cuentaSinSesionIniciar").addEventListener("click", evento => abrirAcceso("iniciar", "cuenta", evento.currentTarget));
+    $("cuentaSinSesionCrear").addEventListener("click", evento => abrirAcceso("crear", "cuenta", evento.currentTarget));
+    $("cuentaSinSesionInvitado").addEventListener("click", () => entrarComoInvitado("cuenta"));
+    $("cuentaInvitadoBoton").addEventListener("click", () => entrarComoInvitado("acceso"));
+    $("cuentaInvitadoAcceder").addEventListener("click", evento => abrirAcceso("iniciar", "invitado", evento.currentTarget));
+    $("cuentaInvitadoCrear").addEventListener("click", evento => abrirAcceso("crear", "invitado", evento.currentTarget));
+    $("cuentaCambiarCuenta").addEventListener("click", evento => abrirAcceso("iniciar", "cambiar", evento.currentTarget));
+    $("accesoCerrar").addEventListener("click", () => cerrarAcceso());
+    $("accesoDialogo").addEventListener("click", evento => {
+      if (evento.target === $("accesoDialogo") && !accediendo) cerrarAcceso();
     });
+    $("accesoDialogo").addEventListener("cancel", evento => {
+      if (accediendo) {
+        evento.preventDefault();
+        return;
+      }
+      setTimeout(() => cerrarAcceso(), 0);
+    });
+    document.querySelectorAll("[data-ir-privacidad]").forEach(enlace => {
+      enlace.addEventListener("click", irPrivacidad);
+    });
+    $("cuentaIniciar").addEventListener("click", () => cambiarModoAcceso("iniciar"));
+    $("cuentaCrear").addEventListener("click", () => cambiarModoAcceso("crear"));
+    document.querySelector(".acceso-pestanas").addEventListener("keydown", evento => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(evento.key)) return;
+      evento.preventDefault();
+      const crear = evento.key === "End" ||
+        ((evento.key === "ArrowRight" || evento.key === "ArrowLeft") && modoAcceso === "iniciar");
+      cambiarModoAcceso(crear ? "crear" : "iniciar", true);
+    });
+    document.querySelectorAll("[data-ver-clave]").forEach(boton => {
+      boton.addEventListener("click", () => {
+        const entrada = $(boton.dataset.verClave);
+        const mostrar = entrada.type === "password";
+        entrada.type = mostrar ? "text" : "password";
+        boton.setAttribute("aria-pressed", String(mostrar));
+        const etiqueta = boton.getAttribute("aria-label")
+          .replace(mostrar ? /^Mostrar/ : /^Ocultar/, mostrar ? "Ocultar" : "Mostrar");
+        boton.setAttribute("aria-label", etiqueta);
+        boton.title = etiqueta;
+      });
+    });
+    enlazarValidacionEnVivo("cuentaCorreo", () => validarCampoAcceso("correo"));
+    enlazarValidacionEnVivo("cuentaNombre", () => validarCampoAcceso("nombre"));
+    enlazarValidacionEnVivo("cuentaContrasena", () => {
+      pintarFortaleza();
+      validarCampoAcceso("contrasena");
+    });
+    $("cuentaContrasena").addEventListener("input", pintarFortaleza);
+    enlazarValidacionEnVivo("recuperacionCorreo", validarPedirRecuperacion);
+    enlazarValidacionEnVivo("cuentaContrasenaActual", validarCambioContrasena);
+    enlazarValidacionEnVivo("cuentaContrasenaNueva", validarCambioContrasena);
+    enlazarValidacionEnVivo("cuentaContrasenaBorrar", validarBorrarCuenta);
+    enlazarValidacionEnVivo("recuperacionContrasenaNueva", validarConfirmarRecuperacion);
+    enlazarValidacionEnVivo("recuperacionContrasenaRepetida", validarConfirmarRecuperacion);
     $("cuentaFormulario").addEventListener("submit", evento => {
       evento.preventDefault();
-      acceder(evento.submitter?.id === "cuentaCrear");
+      acceder(modoAcceso === "crear");
     });
     $("cuentaPasarLocal").addEventListener("click", async () => {
       $("cuentaEleccion").classList.add("hidden");
       sincronizacionEnEspera = false;
-      await sincronizar("fusionar");
+      await sincronizar("fusionar", true, $("cuentaPasarLocal"));
     });
     $("cuentaSoloCuenta").addEventListener("click", async () => {
       if (!confirm("Se descartará la biblioteca local de este navegador y se cargará solo la de tu cuenta. ¿Continuar?")) return;
       $("cuentaEleccion").classList.add("hidden");
       sincronizacionEnEspera = false;
-      await sincronizar("soloCuenta");
+      await sincronizar("soloCuenta", true, $("cuentaSoloCuenta"));
     });
     $("cuentaAhoraNo").addEventListener("click", () => {
       $("cuentaEleccion").classList.add("hidden");
       pintarCuenta();
-      mensaje("Sincronización en espera. Pulsa Sincronizar ahora cuando quieras decidir.");
+      mensaje("Sincronización en espera. Pulsa Sincronizar ahora cuando quieras decidir.", "", "cuenta");
     });
     $("cuentaSincronizar").addEventListener("click", async () => {
       if (sincronizacionEnEspera) {
         $("cuentaEleccion").classList.remove("hidden");
         $("cuentaEleccion").scrollIntoView({ behavior: "smooth", block: "center" });
+        $("cuentaPasarLocal").focus({ preventScroll: true });
         return;
       }
-      await sincronizar("fusionar");
+      await sincronizar("fusionar", true, $("cuentaSincronizar"));
     });
     $("cuentaSalir").addEventListener("click", cerrarSesion);
-    $("cuentaCambiarContrasena").addEventListener("click", cambiarContrasena);
-    $("cuentaBorrar").addEventListener("click", borrarCuenta);
+    $("cuentaCambiarFormulario").addEventListener("submit", evento => {
+      evento.preventDefault();
+      cambiarContrasena();
+    });
+    $("cuentaBorrarFormulario").addEventListener("submit", evento => {
+      evento.preventDefault();
+      borrarCuenta();
+    });
     $("recuperacionAbrir").addEventListener("click", () => {
       const panel = $("recuperacionPanel");
       const abrir = panel.classList.contains("hidden");
@@ -1072,19 +1546,31 @@
       $("recuperacionAbrir").setAttribute("aria-expanded", String(abrir));
       if (abrir) {
         if (!$("recuperacionCorreo").value) $("recuperacionCorreo").value = $("cuentaCorreo").value;
+        marcarErrorCampo("recuperacionCorreo", "recuperacionCorreoError", "");
         pintarEstadoEnvioRecuperacion();
         consultarCorreoRecuperacion();
         $("recuperacionCorreo").focus();
       }
     });
-    $("recuperacionPedir").addEventListener("click", pedirRecuperacion);
-    $("recuperacionConfirmar").addEventListener("click", confirmarRecuperacion);
+    $("recuperacionFormulario").addEventListener("submit", evento => {
+      evento.preventDefault();
+      pedirRecuperacion();
+    });
+    $("recuperacionConfirmarFormulario").addEventListener("submit", evento => {
+      evento.preventDefault();
+      confirmarRecuperacion();
+    });
     $("recuperacionCancelar").addEventListener("click", () => {
       tokenRecuperacion = "";
       $("recuperacionContrasenaNueva").value = "";
       $("recuperacionContrasenaRepetida").value = "";
       $("recuperacionConfirmarPanel").classList.add("hidden");
-      mensaje("Recuperación cancelada. Tu contraseña sigue igual.");
+      if (!haySesion() && !esInvitado()) {
+        mostrarBienvenida();
+        mensaje("Recuperación cancelada. Tu contraseña sigue igual.", "", "bienvenida");
+      } else {
+        mensaje("Recuperación cancelada. Tu contraseña sigue igual.", "", "cuenta");
+      }
     });
     $("bibliotecaHistorial").addEventListener("click", () => {
       vistaMeGusta = false;
@@ -1113,7 +1599,10 @@
 
   async function iniciar() {
     enlazarEventos();
+    pintarModoAcceso();
     pintarTodo();
+    if (bienvenidaVisible) mostrarBienvenida();
+    else ocultarBienvenida();
     detectarTokenRecuperacion();
     if (!haySesion()) return;
     try {

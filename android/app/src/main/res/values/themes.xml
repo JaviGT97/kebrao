@@ -17,6 +17,26 @@
         <item name="android:textColorSecondary">@color/muted</item>
     </style>
 
+    <style name="Theme.Radio.Bienvenida" parent="Theme.Radio">
+        <item name="android:windowBackground">@drawable/fondo_bienvenida</item>
+    </style>
+
+    <style name="Widget.Kebrao.Campo" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxBackgroundColor">#1A1A1A</item>
+        <item name="boxBackgroundMode">outline</item>
+        <item name="boxCornerRadiusBottomEnd">14dp</item>
+        <item name="boxCornerRadiusBottomStart">14dp</item>
+        <item name="boxCornerRadiusTopEnd">14dp</item>
+        <item name="boxCornerRadiusTopStart">14dp</item>
+        <item name="boxStrokeColor">@color/campo_borde</item>
+        <item name="boxStrokeWidth">1dp</item>
+        <item name="boxStrokeWidthFocused">2dp</item>
+        <item name="endIconTint">@color/muted</item>
+        <item name="errorEnabled">true</item>
+        <item name="errorTextColor">#FF5C8A</item>
+        <item name="hintTextColor">@color/campo_etiqueta</item>
+    </style>
+
     <style name="ShapeAppearance.Kebrao.Chip" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">999dp</item>

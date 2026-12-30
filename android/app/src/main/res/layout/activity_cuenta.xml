@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/desplazamientoCuenta"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -19,7 +20,8 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/botonVolverCuenta"
             android:layout_width="wrap_content"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:minWidth="0dp"
             android:text="‹ Volver"
             android:textColor="@color/accent"
@@ -55,6 +57,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:lineSpacingMultiplier="1.15"
+            android:accessibilityLiveRegion="polite"
+            android:ellipsize="none"
             android:textColor="#FF5C8A"
             android:textSize="14sp"
             android:textStyle="bold"
@@ -66,6 +70,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:lineSpacingMultiplier="1.15"
+            android:accessibilityLiveRegion="polite"
+            android:ellipsize="none"
             android:textColor="@color/accent"
             android:textSize="14sp"
             android:textStyle="bold"
@@ -76,6 +82,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:contentDescription="Cargando"
             android:indeterminateTint="@color/accent"
             android:visibility="gone" />
 
@@ -113,6 +120,23 @@
                     android:text="Estás usando KEBRAO sin cuenta. Tu biblioteca y tus estadísticas se guardan solo en este móvil. Inicia sesión o crea una cuenta para sincronizarlas."
                     android:textColor="@color/muted"
                     android:textSize="14sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/botonSalirInvitado"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:ellipsize="none"
+                    android:maxLines="2"
+                    android:minHeight="52dp"
+                    android:text="Salir del modo invitado"
+                    android:textColor="@color/text"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@android:color/transparent"
+                    app:cornerRadius="16dp"
+                    app:strokeColor="@color/stroke"
+                    app:strokeWidth="1dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -134,29 +158,88 @@
                 android:padding="18dp">
 
                 <TextView
+                    android:id="@+id/tituloAcceso"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Inicia sesión o crea tu cuenta"
+                    android:ellipsize="none"
+                    android:text="Bienvenido de nuevo"
                     android:textColor="@color/text"
-                    android:textSize="18sp"
+                    android:textSize="20sp"
                     android:textStyle="bold" />
 
+                <TextView
+                    android:id="@+id/descripcionAcceso"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:ellipsize="none"
+                    android:lineSpacingMultiplier="1.2"
+                    android:text="Inicia sesión para sincronizar tu biblioteca, tus estadísticas y tus ajustes."
+                    android:textColor="@color/muted"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/grupoModoAcceso"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:orientation="horizontal"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/botonModoIniciarSesion"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:checkable="true"
+                        android:ellipsize="none"
+                        android:maxLines="2"
+                        android:minHeight="50dp"
+                        android:text="Iniciar sesión"
+                        android:textColor="@color/boton_modo_texto"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@color/boton_modo_fondo"
+                        app:cornerRadius="14dp"
+                        app:strokeColor="@color/stroke"
+                        app:strokeWidth="1dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/botonModoCrearCuenta"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:checkable="true"
+                        android:ellipsize="none"
+                        android:maxLines="2"
+                        android:minHeight="50dp"
+                        android:text="Crear cuenta"
+                        android:textColor="@color/boton_modo_texto"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@color/boton_modo_fondo"
+                        app:cornerRadius="14dp"
+                        app:strokeColor="@color/stroke"
+                        app:strokeWidth="1dp" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
                 <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Kebrao.Campo"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:id="@+id/contenedorCorreo"
                     android:hint="Correo electrónico"
-                    app:boxBackgroundColor="#1A1A1A"
-                    app:boxBackgroundMode="outline"
-                    app:boxCornerRadiusBottomEnd="14dp"
-                    app:boxCornerRadiusBottomStart="14dp"
-                    app:boxCornerRadiusTopEnd="14dp"
-                    app:boxCornerRadiusTopStart="14dp"
-                    app:boxStrokeColor="@color/stroke"
-                    app:hintTextColor="@color/muted">
+                    app:helperText="El correo de tu cuenta de KEBRAO.">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/campoCorreo"
+                        android:importantForAutofill="yes"
+                        android:imeOptions="actionNext"
+                        android:nextFocusDown="@+id/campoContrasena"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:autofillHints="emailAddress"
@@ -167,23 +250,20 @@
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Kebrao.Campo"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
+                    android:id="@+id/contenedorContrasena"
                     android:hint="Contraseña"
-                    app:boxBackgroundColor="#1A1A1A"
-                    app:boxBackgroundMode="outline"
-                    app:boxCornerRadiusBottomEnd="14dp"
-                    app:boxCornerRadiusBottomStart="14dp"
-                    app:boxCornerRadiusTopEnd="14dp"
-                    app:boxCornerRadiusTopStart="14dp"
-                    app:boxStrokeColor="@color/stroke"
-                    app:endIconMode="password_toggle"
-                    app:endIconTint="@color/muted"
-                    app:hintTextColor="@color/muted">
+                    app:endIconContentDescription="Mostrar u ocultar la contraseña"
+                    app:endIconMode="password_toggle">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/campoContrasena"
+                        android:importantForAutofill="yes"
+                        android:imeOptions="actionDone"
+                        android:nextFocusDown="@+id/campoNombre"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:autofillHints="currentPassword"
@@ -194,35 +274,37 @@
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Kebrao.Campo"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:hint="Nombre (opcional, solo al crear la cuenta)"
-                    app:boxBackgroundColor="#1A1A1A"
-                    app:boxBackgroundMode="outline"
-                    app:boxCornerRadiusBottomEnd="14dp"
-                    app:boxCornerRadiusBottomStart="14dp"
-                    app:boxCornerRadiusTopEnd="14dp"
-                    app:boxCornerRadiusTopStart="14dp"
-                    app:boxStrokeColor="@color/stroke"
-                    app:hintTextColor="@color/muted">
+                    android:id="@+id/contenedorNombre"
+                    android:hint="Nombre (opcional)"
+                    android:visibility="gone"
+                    app:helperText="Así aparecerás en tu cuenta. Puedes dejarlo vacío.">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/campoNombre"
+                        android:importantForAutofill="yes"
+                        android:imeOptions="actionDone"
+                        android:nextFocusDown="@+id/botonAccesoPrincipal"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:autofillHints="name"
-                        android:inputType="textPersonName"
+                        android:inputType="textPersonName|textCapWords"
                         android:maxLines="1"
                         android:textColor="@color/text"
                         android:textSize="16sp" />
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/botonIniciarSesion"
+                    android:id="@+id/botonAccesoPrincipal"
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="18dp"
+                    android:ellipsize="none"
+                    android:maxLines="2"
+                    android:minHeight="56dp"
                     android:text="Iniciar sesión"
                     android:textColor="@color/bg"
                     android:textSize="15sp"
@@ -231,23 +313,12 @@
                     app:cornerRadius="16dp" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/botonCrearCuenta"
-                    android:layout_width="match_parent"
-                    android:layout_height="54dp"
-                    android:layout_marginTop="10dp"
-                    android:text="Crear cuenta"
-                    android:textColor="@color/accent"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="16dp"
-                    app:strokeColor="@color/accent"
-                    app:strokeWidth="1dp" />
-
-                <com.google.android.material.button.MaterialButton
                     android:id="@+id/botonOlvidasteContrasena"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="none"
+                    android:maxLines="2"
+                    android:minHeight="48dp"
                     android:layout_marginTop="6dp"
                     android:text="¿Olvidaste tu contraseña?"
                     android:textColor="@color/accent"
@@ -257,6 +328,7 @@
                     app:cornerRadius="16dp" />
 
                 <TextView
+                    android:id="@+id/textoSeparadorInvitado"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
@@ -268,7 +340,10 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/botonInvitado"
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="none"
+                    android:maxLines="2"
+                    android:minHeight="54dp"
                     android:layout_marginTop="10dp"
                     android:text="Entrar como invitado"
                     android:textColor="@color/text"
@@ -280,9 +355,11 @@
                     app:strokeWidth="1dp" />
 
                 <TextView
+                    android:id="@+id/textoNotaInvitado"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
+                    android:ellipsize="none"
                     android:gravity="center"
                     android:lineSpacingMultiplier="1.15"
                     android:text="Sin cuenta puedes escuchar la radio igual; tu biblioteca quedará solo en este móvil."
@@ -330,17 +407,6 @@
                     android:textSize="14sp" />
 
                 <TextView
-                    android:id="@+id/textoRolCuenta"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:fontFamily="monospace"
-                    android:textColor="@color/accent"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
-                <TextView
                     android:id="@+id/textoUltimaSincronizacion"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -362,7 +428,10 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/botonSincronizar"
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="none"
+                    android:maxLines="2"
+                    android:minHeight="54dp"
                     android:layout_marginTop="18dp"
                     android:text="Sincronizar ahora"
                     android:textColor="@color/bg"
@@ -396,23 +465,20 @@
                     android:visibility="gone">
 
                     <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Kebrao.Campo"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:hint="Contraseña actual"
-                        app:boxBackgroundColor="#1A1A1A"
-                        app:boxBackgroundMode="outline"
-                        app:boxCornerRadiusBottomEnd="14dp"
-                        app:boxCornerRadiusBottomStart="14dp"
-                        app:boxCornerRadiusTopEnd="14dp"
-                        app:boxCornerRadiusTopStart="14dp"
-                        app:boxStrokeColor="@color/stroke"
-                        app:endIconMode="password_toggle"
-                        app:endIconTint="@color/muted"
-                        app:hintTextColor="@color/muted">
+                        android:id="@+id/contenedorContrasenaActual"
+                    android:hint="Contraseña actual"
+                        app:endIconContentDescription="Mostrar u ocultar la contraseña"
+                    app:endIconMode="password_toggle">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/campoContrasenaActual"
+                        android:importantForAutofill="yes"
+                            android:imeOptions="actionNext"
+                            android:nextFocusDown="@+id/campoContrasenaNueva"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:autofillHints="currentPassword"
@@ -423,23 +489,21 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Kebrao.Campo"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:hint="Contraseña nueva"
-                        app:boxBackgroundColor="#1A1A1A"
-                        app:boxBackgroundMode="outline"
-                        app:boxCornerRadiusBottomEnd="14dp"
-                        app:boxCornerRadiusBottomStart="14dp"
-                        app:boxCornerRadiusTopEnd="14dp"
-                        app:boxCornerRadiusTopStart="14dp"
-                        app:boxStrokeColor="@color/stroke"
-                        app:endIconMode="password_toggle"
-                        app:endIconTint="@color/muted"
-                        app:hintTextColor="@color/muted">
+                        android:id="@+id/contenedorContrasenaNueva"
+                    android:hint="Contraseña nueva"
+                    app:helperText="Mínimo 8 caracteres."
+                        app:endIconContentDescription="Mostrar u ocultar la contraseña"
+                    app:endIconMode="password_toggle">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/campoContrasenaNueva"
+                        android:importantForAutofill="yes"
+                            android:imeOptions="actionNext"
+                            android:nextFocusDown="@+id/campoContrasenaNuevaRepetida"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:autofillHints="newPassword"
@@ -450,23 +514,20 @@
                     </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Kebrao.Campo"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:hint="Repite la contraseña nueva"
-                        app:boxBackgroundColor="#1A1A1A"
-                        app:boxBackgroundMode="outline"
-                        app:boxCornerRadiusBottomEnd="14dp"
-                        app:boxCornerRadiusBottomStart="14dp"
-                        app:boxCornerRadiusTopEnd="14dp"
-                        app:boxCornerRadiusTopStart="14dp"
-                        app:boxStrokeColor="@color/stroke"
-                        app:endIconMode="password_toggle"
-                        app:endIconTint="@color/muted"
-                        app:hintTextColor="@color/muted">
+                        android:id="@+id/contenedorContrasenaNuevaRepetida"
+                    android:hint="Repite la contraseña nueva"
+                        app:endIconContentDescription="Mostrar u ocultar la contraseña"
+                    app:endIconMode="password_toggle">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/campoContrasenaNuevaRepetida"
+                        android:importantForAutofill="yes"
+                            android:imeOptions="actionDone"
+                            android:nextFocusDown="@+id/botonGuardarContrasena"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:autofillHints="newPassword"
@@ -491,6 +552,23 @@
                         app:backgroundTint="@color/accent"
                         app:cornerRadius="16dp" />
                 </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/botonCambiarCuenta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="52dp"
+                    android:maxLines="2"
+                    android:ellipsize="none"
+                    android:layout_marginTop="10dp"
+                    android:text="Cambiar de cuenta"
+                    android:textColor="@color/text"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@android:color/transparent"
+                    app:cornerRadius="16dp"
+                    app:strokeColor="@color/stroke"
+                    app:strokeWidth="1dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/botonCerrarSesion"
@@ -543,23 +621,19 @@
                         android:textSize="14sp" />
 
                     <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Kebrao.Campo"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:hint="Tu contraseña"
-                        app:boxBackgroundColor="#1A1A1A"
-                        app:boxBackgroundMode="outline"
-                        app:boxCornerRadiusBottomEnd="14dp"
-                        app:boxCornerRadiusBottomStart="14dp"
-                        app:boxCornerRadiusTopEnd="14dp"
-                        app:boxCornerRadiusTopStart="14dp"
-                        app:boxStrokeColor="@color/stroke"
-                        app:endIconMode="password_toggle"
-                        app:endIconTint="@color/muted"
-                        app:hintTextColor="@color/muted">
+                        android:id="@+id/contenedorContrasenaBorrar"
+                    android:hint="Tu contraseña"
+                        app:endIconContentDescription="Mostrar u ocultar la contraseña"
+                    app:endIconMode="password_toggle">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/campoContrasenaBorrar"
+                        android:importantForAutofill="yes"
+                            android:imeOptions="actionDone"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:autofillHints="currentPassword"
@@ -584,58 +658,6 @@
                         app:backgroundTint="#FF5C8A"
                         app:cornerRadius="16dp" />
                 </LinearLayout>
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/seccionGestion"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:visibility="gone"
-            app:cardBackgroundColor="@color/surface"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="0dp"
-            app:strokeColor="@color/accent"
-            app:strokeWidth="1dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="18dp">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Gestión KEBRAO"
-                    android:textColor="@color/text"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:lineSpacingMultiplier="1.2"
-                    android:text="La gestión de usuarios vive en el panel web separado. Ábrelo en el navegador e inicia sesión allí con tu cuenta de administrador."
-                    android:textColor="@color/muted"
-                    android:textSize="14sp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/botonAbrirGestion"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="54dp"
-                    android:maxLines="2"
-                    android:ellipsize="none"
-                    android:layout_marginTop="14dp"
-                    android:text="Abrir panel de gestión"
-                    android:textColor="@color/bg"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="@color/accent"
-                    app:cornerRadius="16dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

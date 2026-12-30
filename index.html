@@ -4,20 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kebrao · Breakbeat 24/7</title>
-<meta name="description" content="Kebrao, radio de breakbeat 24/7. Escucha en directo.">
+<meta name="description" content="KEBRAO, breakbeat en directo 24/7. El breakbeat no para. Tú tampoco.">
 <meta name="theme-color" content="#070707">
 <meta property="og:type" content="website">
 <meta property="og:title" content="KEBRAO · Breakbeat 24/7">
-<meta property="og:description" content="Breakbeat en directo, 24/7. Dale al play.">
+<meta property="og:description" content="El breakbeat no para. Tú tampoco. Radio en directo, 24/7.">
 <meta name="twitter:card" content="summary">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="assets/cuenta-web.css?v=20261230-132">
+<link rel="stylesheet" href="assets/cuenta-web.css?v=20261230-200">
+<script>
+(() => {
+  "use strict";
+  try {
+    const perfilTexto = sessionStorage.getItem("kebrao_perfil_sesion");
+    const perfil = perfilTexto ? JSON.parse(perfilTexto) : null;
+    const sesion = Boolean(sessionStorage.getItem("kebrao_token_sesion") &&
+      perfil && typeof perfil === "object");
+    const invitado = localStorage.getItem("kebrao_cuenta_invitado") === "1";
+    const recuperacion = new URLSearchParams(location.search).has("recuperacion");
+    const destino = ["#privacidad", "#cuenta", "#biblioteca", "#estadisticas"].includes(location.hash);
+    if (!sesion && !invitado && !recuperacion && !destino) {
+      document.documentElement.classList.add("mostrar-bienvenida");
+    }
+  } catch {
+    document.documentElement.classList.add("mostrar-bienvenida");
+  }
+})();
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' fill='%23070707'/%3E%3Cpath fill='%23F4F1E8' d='M33,24h9v34h-9zM42,41L64,58L75,58L53,41z'/%3E%3Cpath fill='%23C8FF2E' d='M42,41L64,24L75,24L53,41z'/%3E%3Cpath fill='%23F4F1E8' d='M33,66h13v4h-13zM57,66h10v4h-10z'/%3E%3Cpath fill='%23C8FF2E' d='M48,69h7v4h-7zM69,63h6v4h-6z'/%3E%3C/svg%3E">
 <style>
   :root{
     --bg:#070707; --surface:#121212; --stroke:#262626; --stroke2:#3a3a3a;
-    --accent:#C8FF2E; --text:#F4F1E8; --muted:#8C8B84;
+    --accent:#C8FF2E; --text:#F4F1E8; --muted:#A9A79E;
     --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
     --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   }
@@ -34,11 +53,11 @@
   .brand i{width:10px;height:10px;background:var(--accent);display:block}
   .grid{display:grid;gap:14px;margin-top:10px}
   @media(min-width:880px){.grid{grid-template-columns:1.15fr 1fr;align-items:start}}
-  .card{background:var(--surface);border:1px solid var(--stroke);border-radius:8px;padding:20px}
+  .card{background:var(--surface);border:1px solid var(--stroke);border-radius:20px;padding:20px;box-shadow:0 18px 44px rgba(0,0,0,.34)}
   .hero{background:var(--bg);padding:22px}
   .estado-directo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-width:0}
   .oyentes{font:700 11px var(--mono);letter-spacing:.12em;color:var(--muted);min-width:0;overflow-wrap:anywhere}
-  .pill{display:inline-flex;flex:none;align-items:center;gap:8px;background:#1a1a1a;border-radius:4px;padding:6px 12px 6px 10px;font:700 11px var(--mono);letter-spacing:.15em}
+  .pill{display:inline-flex;flex:none;align-items:center;gap:8px;background:#1a1a1a;border-radius:999px;padding:6px 12px 6px 10px;font:700 11px var(--mono);letter-spacing:.15em}
   .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
   .pill[data-s=live] .dot{background:var(--accent);box-shadow:0 0 0 0 rgba(200,255,46,.6);animation:pulse 1.6s infinite}
   .pill[data-s=wait] .dot{background:#FBBF24}
@@ -50,7 +69,7 @@
   .np{font-weight:800;font-size:19px;margin-top:2px}
   canvas{display:block;width:100%;height:110px;margin-top:16px}
   .play{
-    width:100%;height:66px;margin-top:18px;border:0;border-radius:10px;background:var(--accent);color:var(--bg);
+    width:100%;min-height:66px;margin-top:18px;border:0;border-radius:999px;padding:14px 20px;background:var(--accent);color:var(--bg);
     font:800 15px var(--sans);letter-spacing:.2em;display:flex;align-items:center;justify-content:center;gap:12px;cursor:pointer;
     transition:transform .08s,filter .15s;
   }
@@ -61,7 +80,7 @@
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
   .chip{
     font:700 14px var(--sans);color:var(--text);background:transparent;border:1px solid var(--stroke2);
-    border-radius:6px;padding:10px 16px;cursor:pointer;transition:background .12s,color .12s,border-color .12s;
+    border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer;transition:background .12s,color .12s,border-color .12s;
   }
   .chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
   .chip.act{border-color:var(--accent);color:var(--accent);padding:8px 14px;font-size:13px}
@@ -91,16 +110,57 @@
   .hidden{display:none!important}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  @media(max-width:460px){
+    body{padding-left:14px;padding-right:14px}
+    header{flex-wrap:wrap;padding:6px 0}
+    .brand{order:1}
+    header>div:last-child{order:2;margin-left:auto}
+    .card{padding:18px}
+    .hero{padding:18px}
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
+<section class="bienvenida" id="bienvenida" aria-labelledby="bienvenidaTitulo">
+  <div class="bienvenida-fondo" aria-hidden="true">
+    <span class="bienvenida-disco"></span>
+    <span class="bienvenida-marca-fondo">24/7</span>
+    <span class="bienvenida-barras"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+  </div>
+  <div class="bienvenida-contenido">
+    <div class="bienvenida-presentacion">
+      <p class="bienvenida-etiqueta"><span class="bienvenida-punto" aria-hidden="true"></span>En directo · Breakbeat 24/7</p>
+      <div class="bienvenida-marca" aria-hidden="true"><svg viewBox="0 0 108 108" focusable="false"><rect width="108" height="108" rx="18" fill="#F4F1E8"/><path fill="#070707" d="M33 24h10v34H33zM43 41l22 17h12L55 41z"/><path fill="#070707" d="M43 41l22-17h12L55 41z"/><path fill="#070707" d="M33 66h14v5H33zM58 66h11v5H58z"/><path fill="#C8FF2E" d="M49 69h8v5h-8zM71 63h7v5h-7z"/></svg><span>KEBRAO</span></div>
+      <h2 class="bienvenida-titulo" id="bienvenidaTitulo" tabindex="-1">El breakbeat no para. <span>Tú tampoco.</span></h2>
+      <p class="bienvenida-eslogan">Radio en directo para darle al play y olvidarte: temas que se quedan, historial y Me gusta siempre contigo.</p>
+      <ul class="bienvenida-ventajas">
+        <li>En directo, día y noche</li>
+        <li>Historial y Me gusta</li>
+        <li>Tu biblioteca en web y app</li>
+      </ul>
+    </div>
+    <div class="bienvenida-tarjeta">
+      <h3>Entra a tu ritmo</h3>
+      <p>Con tu cuenta sincronizas tu biblioteca y tus estadísticas. Sin cuenta, la radio suena exactamente igual.</p>
+      <div class="bienvenida-acciones">
+        <button class="bienvenida-boton principal" id="bienvenidaIniciar" type="button" data-cuenta-ocupable>Iniciar sesión</button>
+        <button class="bienvenida-boton hueso" id="bienvenidaCrear" type="button" data-cuenta-ocupable>Crear cuenta</button>
+        <div class="cuenta-separador" aria-hidden="true">O</div>
+        <button class="bienvenida-boton invitado" id="bienvenidaInvitado" type="button" data-cuenta-ocupable><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5v14l11-7z"/></svg>Entrar como invitado</button>
+      </div>
+      <p class="bienvenida-nota">Como invitado no necesitas registro: entras y a escuchar.</p>
+      <p class="cuenta-mensaje" id="bienvenidaMensaje" role="status" aria-live="polite"></p>
+      <p class="bienvenida-privacidad"><a class="cuenta-enlace" href="#privacidad" data-ir-privacidad>Qué guardamos y para qué: privacidad</a></p>
+    </div>
+  </div>
+</section>
+<div class="wrap" id="aplicacion">
   <h1 class="sr">KEBRAO, radio de breakbeat 24/7</h1>
   <header>
     <div class="brand"><i></i>KEBRAO RADIO</div>
     <div style="display:flex;gap:8px;align-items:center">
-      <button id="cuentaAcceso" class="cuenta-acceso" type="button">Cuenta</button>
-      <button id="share" class="iconbtn" title="Compartir" aria-label="Compartir">
+      <button id="cuentaAcceso" class="cuenta-acceso" type="button" aria-label="Ir a tu cuenta">Cuenta</button>
+      <button type="button" id="share" class="iconbtn" title="Compartir" aria-label="Compartir">
         <svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
       </button>
     </div>
@@ -113,7 +173,7 @@
       <div class="np-l">SUENA AHORA</div>
       <div class="np">Breakbeat 24/7</div>
       <canvas id="viz" aria-hidden="true"></canvas>
-      <button id="play" class="play" aria-label="Escuchar">
+      <button type="button" id="play" class="play" aria-label="Escuchar">
         <svg id="ico" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span id="playTxt">ESCUCHAR</span>
       </button>
     </section>
@@ -122,10 +182,10 @@
       <section class="card">
         <div class="label">SONIDO</div>
         <div class="chips" id="modes" role="group" aria-label="Modo de sonido">
-          <button class="chip" data-m="natural" aria-pressed="true">Natural</button>
-          <button class="chip" data-m="clarity" aria-pressed="false">Nitidez</button>
-          <button class="chip" data-m="bass" aria-pressed="false">Graves</button>
-          <button class="chip" data-m="voice" aria-pressed="false">Voz</button>
+          <button type="button" class="chip" data-m="natural" aria-pressed="true">Natural</button>
+          <button type="button" class="chip" data-m="clarity" aria-pressed="false">Nitidez</button>
+          <button type="button" class="chip" data-m="bass" aria-pressed="false">Graves</button>
+          <button type="button" class="chip" data-m="voice" aria-pressed="false">Voz</button>
         </div>
       </section>
 
@@ -134,10 +194,10 @@
         <div class="row"><span>Amplificación</span><span class="big" id="gainV">+9 dB</span></div>
         <input id="gain" type="range" min="0" max="15" step="1" value="9" aria-label="Amplificación en dB">
         <div class="chips" style="margin-top:6px" id="presets">
-          <button class="chip act" data-g="0">Normal</button>
-          <button class="chip act" data-g="6">Fuerte</button>
-          <button class="chip act" data-g="10">Altavoz</button>
-          <button class="chip act" data-g="15">Máximo</button>
+          <button type="button" class="chip act" data-g="0">Normal</button>
+          <button type="button" class="chip act" data-g="6">Fuerte</button>
+          <button type="button" class="chip act" data-g="10">Altavoz</button>
+          <button type="button" class="chip act" data-g="15">Máximo</button>
         </div>
         <hr>
         <div class="row" style="margin-top:0"><span>Volumen</span><span class="val" id="volV">80%</span></div>
@@ -148,11 +208,11 @@
       <section class="card">
         <div class="row" style="margin-top:0"><div class="label">TEMPORIZADOR</div><span class="val" id="sleepV"></span></div>
         <div class="chips" id="sleeps" role="group" aria-label="Temporizador de apagado">
-          <button class="chip" data-s="0" aria-pressed="true">Off</button>
-          <button class="chip" data-s="15" aria-pressed="false">15 min</button>
-          <button class="chip" data-s="30" aria-pressed="false">30 min</button>
-          <button class="chip" data-s="60" aria-pressed="false">60 min</button>
-          <button class="chip" data-s="90" aria-pressed="false">90 min</button>
+          <button type="button" class="chip" data-s="0" aria-pressed="true">Off</button>
+          <button type="button" class="chip" data-s="15" aria-pressed="false">15 min</button>
+          <button type="button" class="chip" data-s="30" aria-pressed="false">30 min</button>
+          <button type="button" class="chip" data-s="60" aria-pressed="false">60 min</button>
+          <button type="button" class="chip" data-s="90" aria-pressed="false">90 min</button>
         </div>
       </section>
     </div>
@@ -164,40 +224,10 @@
       <div id="cuentaSinSesion">
         <h2 class="cuenta-titulo">Inicia sesión o crea tu cuenta</h2>
         <p class="cuenta-texto">Sincroniza tu Historial, Me gusta, estadísticas y ajustes con la app. La radio suena igual sin cuenta.</p>
-        <form class="cuenta-formulario" id="cuentaFormulario">
-          <label class="cuenta-campo">Correo electrónico
-            <input id="cuentaCorreo" type="email" autocomplete="email" required>
-          </label>
-          <label class="cuenta-campo">Contraseña
-            <input id="cuentaContrasena" type="password" autocomplete="current-password" minlength="10" required>
-          </label>
-          <label class="cuenta-campo">Nombre (opcional, solo al crear la cuenta)
-            <input id="cuentaNombre" type="text" autocomplete="name" maxlength="60">
-          </label>
-          <div class="cuenta-botones">
-            <button class="cuenta-boton principal" id="cuentaIniciar" type="submit" data-cuenta-ocupable>Iniciar sesión</button>
-            <button class="cuenta-boton" id="cuentaCrear" type="submit" data-cuenta-ocupable>Crear cuenta</button>
-          </div>
-        </form>
-        <div class="cuenta-botones">
-          <button class="cuenta-boton enlace" id="recuperacionAbrir" type="button" aria-expanded="false" aria-controls="recuperacionPanel">¿Olvidaste tu contraseña?</button>
-        </div>
-        <div id="recuperacionPanel" class="cuenta-eleccion hidden">
-          <h3>Recuperar contraseña</h3>
-          <p class="cuenta-texto" id="recuperacionEstadoEnvio">Comprobando si el envío por correo está activado…</p>
-          <div class="cuenta-formulario">
-            <label class="cuenta-campo">Correo de tu cuenta
-              <input id="recuperacionCorreo" type="email" autocomplete="email">
-            </label>
-          </div>
-          <div class="cuenta-botones">
-            <button class="cuenta-boton principal" id="recuperacionPedir" type="button" data-cuenta-ocupable>Pedir enlace de recuperación</button>
-          </div>
-          <p class="cuenta-texto">Por seguridad, la respuesta será la misma exista o no una cuenta con ese correo.</p>
-        </div>
-        <div class="cuenta-separador">O</div>
-        <div class="cuenta-botones">
-          <button class="cuenta-boton principal" id="cuentaInvitadoBoton" type="button">Entrar como invitado</button>
+        <div class="cuenta-botones cuenta-acciones-acceso">
+          <button class="cuenta-boton principal" id="cuentaSinSesionIniciar" type="button" data-cuenta-ocupable>Iniciar sesión</button>
+          <button class="cuenta-boton" id="cuentaSinSesionCrear" type="button" data-cuenta-ocupable>Crear cuenta</button>
+          <button class="cuenta-boton invitado" id="cuentaSinSesionInvitado" type="button" data-cuenta-ocupable>Entrar como invitado</button>
         </div>
         <p class="cuenta-texto">Como invitado, tu biblioteca quedará solo en este navegador.</p>
         <p class="cuenta-texto"><a class="cuenta-enlace" href="#privacidad">Qué guardamos y para qué: privacidad</a></p>
@@ -205,8 +235,9 @@
       <div id="cuentaInvitado" class="hidden">
         <h2 class="cuenta-titulo">Modo invitado</h2>
         <p class="cuenta-texto">Estás usando KEBRAO sin cuenta. Tu biblioteca y tus estadísticas se guardan solo en este navegador. Inicia sesión o crea una cuenta para sincronizarlas con la app.</p>
-        <div class="cuenta-botones">
-          <button class="cuenta-boton principal" id="cuentaInvitadoAcceder" type="button">Iniciar sesión o crear cuenta</button>
+        <div class="cuenta-botones cuenta-acciones-acceso">
+          <button class="cuenta-boton principal" id="cuentaInvitadoAcceder" type="button" data-cuenta-ocupable>Iniciar sesión</button>
+          <button class="cuenta-boton" id="cuentaInvitadoCrear" type="button" data-cuenta-ocupable>Crear cuenta</button>
         </div>
       </div>
       <div id="cuentaConSesion" class="hidden">
@@ -226,49 +257,77 @@
         </div>
         <div class="cuenta-botones">
           <button class="cuenta-boton principal" id="cuentaSincronizar" type="button" data-cuenta-ocupable>Sincronizar ahora</button>
+          <button class="cuenta-boton" id="cuentaCambiarCuenta" type="button" data-cuenta-ocupable>Cambiar de cuenta</button>
           <button class="cuenta-boton" id="cuentaSalir" type="button" data-cuenta-ocupable>Cerrar sesión</button>
           <a class="cuenta-boton hidden" id="enlaceGestion" href="gestion.html">Abrir gestión</a>
         </div>
         <hr>
         <h3>Cambiar contraseña</h3>
-        <div class="cuenta-formulario">
-          <label class="cuenta-campo">Contraseña actual
-            <input id="cuentaContrasenaActual" type="password" autocomplete="current-password">
-          </label>
-          <label class="cuenta-campo">Contraseña nueva
-            <input id="cuentaContrasenaNueva" type="password" autocomplete="new-password" minlength="10">
-          </label>
-        </div>
-        <div class="cuenta-botones">
-          <button class="cuenta-boton" id="cuentaCambiarContrasena" type="button" data-cuenta-ocupable>Cambiar contraseña</button>
-        </div>
+        <form class="cuenta-formulario" id="cuentaCambiarFormulario" novalidate>
+          <div class="cuenta-campo">
+            <label for="cuentaContrasenaActual">Contraseña actual</label>
+            <div class="cuenta-clave">
+              <input id="cuentaContrasenaActual" type="password" autocomplete="current-password" aria-describedby="cuentaContrasenaActualError">
+              <button class="cuenta-ver-clave" type="button" data-ver-clave="cuentaContrasenaActual" aria-pressed="false" aria-label="Mostrar la contraseña actual" title="Mostrar la contraseña actual"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/><path class="ojo-tacha" d="M3.3 2.3 21.7 20.7l-1.4 1.4L1.9 3.7z"/></svg></button>
+            </div>
+            <p class="cuenta-error-campo" id="cuentaContrasenaActualError"></p>
+          </div>
+          <div class="cuenta-campo">
+            <label for="cuentaContrasenaNueva">Contraseña nueva</label>
+            <div class="cuenta-clave">
+              <input id="cuentaContrasenaNueva" type="password" autocomplete="new-password" minlength="10" aria-describedby="cuentaContrasenaNuevaAyuda cuentaContrasenaNuevaError">
+              <button class="cuenta-ver-clave" type="button" data-ver-clave="cuentaContrasenaNueva" aria-pressed="false" aria-label="Mostrar la contraseña nueva" title="Mostrar la contraseña nueva"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/><path class="ojo-tacha" d="M3.3 2.3 21.7 20.7l-1.4 1.4L1.9 3.7z"/></svg></button>
+            </div>
+            <p class="cuenta-ayuda" id="cuentaContrasenaNuevaAyuda">Mínimo 10 caracteres.</p>
+            <p class="cuenta-error-campo" id="cuentaContrasenaNuevaError"></p>
+          </div>
+          <div class="cuenta-botones">
+            <button class="cuenta-boton" id="cuentaCambiarContrasena" type="submit" data-cuenta-ocupable>Cambiar contraseña</button>
+          </div>
+        </form>
         <hr>
         <h3>Borrar cuenta</h3>
         <p class="cuenta-texto">Borra tu cuenta y los datos sincronizados en el servidor. La biblioteca de este navegador se conservará.</p>
-        <div class="cuenta-formulario">
-          <label class="cuenta-campo">Confirma tu contraseña
-            <input id="cuentaContrasenaBorrar" type="password" autocomplete="current-password">
-          </label>
-        </div>
-        <div class="cuenta-botones">
-          <button class="cuenta-boton peligro" id="cuentaBorrar" type="button" data-cuenta-ocupable>Borrar cuenta</button>
-        </div>
+        <form class="cuenta-formulario" id="cuentaBorrarFormulario" novalidate>
+          <div class="cuenta-campo">
+            <label for="cuentaContrasenaBorrar">Confirma tu contraseña</label>
+            <div class="cuenta-clave">
+              <input id="cuentaContrasenaBorrar" type="password" autocomplete="current-password" aria-describedby="cuentaContrasenaBorrarError">
+              <button class="cuenta-ver-clave" type="button" data-ver-clave="cuentaContrasenaBorrar" aria-pressed="false" aria-label="Mostrar la contraseña de confirmación" title="Mostrar la contraseña de confirmación"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/><path class="ojo-tacha" d="M3.3 2.3 21.7 20.7l-1.4 1.4L1.9 3.7z"/></svg></button>
+            </div>
+            <p class="cuenta-error-campo" id="cuentaContrasenaBorrarError"></p>
+          </div>
+          <div class="cuenta-botones">
+            <button class="cuenta-boton peligro" id="cuentaBorrar" type="submit" data-cuenta-ocupable>Borrar cuenta</button>
+          </div>
+        </form>
       </div>
       <div id="recuperacionConfirmarPanel" class="cuenta-eleccion hidden">
         <h3>Elige una contraseña nueva</h3>
         <p class="cuenta-texto">Has llegado desde un enlace de recuperación. Caduca en 30 minutos desde que se pidió y solo sirve una vez. Al guardarla se cerrarán todas tus sesiones anteriores.</p>
-        <div class="cuenta-formulario">
-          <label class="cuenta-campo">Contraseña nueva
-            <input id="recuperacionContrasenaNueva" type="password" autocomplete="new-password" minlength="10">
-          </label>
-          <label class="cuenta-campo">Repite la contraseña nueva
-            <input id="recuperacionContrasenaRepetida" type="password" autocomplete="new-password" minlength="10">
-          </label>
-        </div>
-        <div class="cuenta-botones">
-          <button class="cuenta-boton principal" id="recuperacionConfirmar" type="button" data-cuenta-ocupable>Guardar contraseña nueva</button>
-          <button class="cuenta-boton" id="recuperacionCancelar" type="button">Cancelar</button>
-        </div>
+        <form class="cuenta-formulario" id="recuperacionConfirmarFormulario" novalidate>
+          <div class="cuenta-campo">
+            <label for="recuperacionContrasenaNueva">Contraseña nueva</label>
+            <div class="cuenta-clave">
+              <input id="recuperacionContrasenaNueva" type="password" autocomplete="new-password" minlength="10" aria-describedby="recuperacionContrasenaNuevaAyuda recuperacionContrasenaNuevaError">
+              <button class="cuenta-ver-clave" type="button" data-ver-clave="recuperacionContrasenaNueva" aria-pressed="false" aria-label="Mostrar la contraseña nueva" title="Mostrar la contraseña nueva"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/><path class="ojo-tacha" d="M3.3 2.3 21.7 20.7l-1.4 1.4L1.9 3.7z"/></svg></button>
+            </div>
+            <p class="cuenta-ayuda" id="recuperacionContrasenaNuevaAyuda">Mínimo 10 caracteres.</p>
+            <p class="cuenta-error-campo" id="recuperacionContrasenaNuevaError"></p>
+          </div>
+          <div class="cuenta-campo">
+            <label for="recuperacionContrasenaRepetida">Repite la contraseña nueva</label>
+            <div class="cuenta-clave">
+              <input id="recuperacionContrasenaRepetida" type="password" autocomplete="new-password" minlength="10" aria-describedby="recuperacionContrasenaRepetidaError">
+              <button class="cuenta-ver-clave" type="button" data-ver-clave="recuperacionContrasenaRepetida" aria-pressed="false" aria-label="Mostrar la contraseña repetida" title="Mostrar la contraseña repetida"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/><path class="ojo-tacha" d="M3.3 2.3 21.7 20.7l-1.4 1.4L1.9 3.7z"/></svg></button>
+            </div>
+            <p class="cuenta-error-campo" id="recuperacionContrasenaRepetidaError"></p>
+          </div>
+          <div class="cuenta-botones">
+            <button class="cuenta-boton principal" id="recuperacionConfirmar" type="submit" data-cuenta-ocupable>Guardar contraseña nueva</button>
+            <button class="cuenta-boton" id="recuperacionCancelar" type="button">Cancelar</button>
+          </div>
+        </form>
       </div>
       <p class="cuenta-mensaje" id="cuentaMensaje" role="status" aria-live="polite"></p>
     </article>
@@ -322,8 +381,67 @@
     </article>
   </section>
 
-  <footer>KEBRAO · BREAKBEAT 24/7 · SI SATURA, BAJA UNOS dB · <a class="cuenta-enlace" href="#privacidad">PRIVACIDAD</a></footer>
+  <footer>KEBRAO 2.0.0 · BREAKBEAT 24/7 · SI SATURA, BAJA UNOS dB · <a class="cuenta-enlace" href="#privacidad">PRIVACIDAD</a></footer>
 </div>
+<dialog class="acceso-dialogo" id="accesoDialogo" aria-labelledby="accesoTitulo">
+  <div class="acceso-tarjeta">
+    <button class="acceso-cerrar" id="accesoCerrar" type="button" aria-label="Cerrar acceso"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+    <div class="acceso-marca" aria-hidden="true"><svg viewBox="0 0 108 108" focusable="false"><rect width="108" height="108" rx="18" fill="#F4F1E8"/><path fill="#070707" d="M33 24h10v34H33zM43 41l22 17h12L55 41z"/><path fill="#070707" d="M43 41l22-17h12L55 41z"/><path fill="#070707" d="M33 66h14v5H33zM58 66h11v5H58z"/><path fill="#C8FF2E" d="M49 69h8v5h-8zM71 63h7v5h-7z"/></svg><span>KEBRAO</span></div>
+    <h2 class="acceso-titulo" id="accesoTitulo">Bienvenido de nuevo</h2>
+    <p class="acceso-texto" id="accesoTexto">Inicia sesión para llevar tu biblioteca contigo.</p>
+    <div class="acceso-pestanas" role="tablist" aria-label="Tipo de acceso">
+      <button class="acceso-pestana" id="cuentaIniciar" type="button" role="tab" aria-selected="true" aria-controls="cuentaFormulario">Iniciar sesión</button>
+      <button class="acceso-pestana" id="cuentaCrear" type="button" role="tab" aria-selected="false" aria-controls="cuentaFormulario" tabindex="-1">Crear cuenta</button>
+    </div>
+    <form class="cuenta-formulario acceso-formulario" id="cuentaFormulario" novalidate>
+      <div class="cuenta-campo" id="cuentaNombreCampo" hidden>
+        <label for="cuentaNombre">Nombre <span class="cuenta-opcional">(opcional)</span></label>
+        <input id="cuentaNombre" type="text" autocomplete="name" maxlength="60" placeholder="Cómo quieres que te llamemos" aria-describedby="cuentaNombreAyuda cuentaNombreError">
+        <p class="cuenta-ayuda" id="cuentaNombreAyuda">Solo se usa como nombre visible en tu cuenta.</p>
+        <p class="cuenta-error-campo" id="cuentaNombreError"></p>
+      </div>
+      <div class="cuenta-campo">
+        <label for="cuentaCorreo">Correo electrónico</label>
+        <input id="cuentaCorreo" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required placeholder="tu@correo.es" aria-describedby="cuentaCorreoError">
+        <p class="cuenta-error-campo" id="cuentaCorreoError"></p>
+      </div>
+      <div class="cuenta-campo">
+        <label for="cuentaContrasena">Contraseña</label>
+        <div class="cuenta-clave">
+          <input id="cuentaContrasena" type="password" autocomplete="current-password" minlength="10" required aria-describedby="cuentaContrasenaAyuda cuentaContrasenaError">
+          <button class="cuenta-ver-clave" type="button" data-ver-clave="cuentaContrasena" aria-pressed="false" aria-label="Mostrar la contraseña" title="Mostrar la contraseña"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/><path class="ojo-tacha" d="M3.3 2.3 21.7 20.7l-1.4 1.4L1.9 3.7z"/></svg></button>
+        </div>
+        <p class="cuenta-ayuda" id="cuentaContrasenaAyuda">Tu contraseña de KEBRAO.</p>
+        <div class="cuenta-fortaleza" id="cuentaFortaleza" hidden>
+          <div class="cuenta-fortaleza-barra" role="meter" aria-label="Fortaleza de la contraseña" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0" id="cuentaFortalezaMedidor"><span id="cuentaFortalezaRelleno"></span></div>
+          <p class="cuenta-ayuda" id="cuentaFortalezaTexto">Mínimo 10 caracteres.</p>
+        </div>
+        <p class="cuenta-error-campo" id="cuentaContrasenaError"></p>
+      </div>
+      <button class="cuenta-boton principal acceso-enviar" id="cuentaEnviar" type="submit" data-cuenta-ocupable><span class="cuenta-girador" aria-hidden="true"></span><span id="cuentaEnviarTexto">Iniciar sesión</span></button>
+    </form>
+    <div class="acceso-recuperacion">
+      <button class="cuenta-boton enlace" id="recuperacionAbrir" type="button" aria-expanded="false" aria-controls="recuperacionPanel">¿Olvidaste tu contraseña?</button>
+    </div>
+    <div id="recuperacionPanel" class="cuenta-eleccion hidden">
+      <h3>Recuperar contraseña</h3>
+      <p class="cuenta-texto" id="recuperacionEstadoEnvio">Comprobando si el envío por correo está activado…</p>
+      <form class="cuenta-formulario" id="recuperacionFormulario" novalidate>
+        <div class="cuenta-campo">
+          <label for="recuperacionCorreo">Correo de tu cuenta</label>
+          <input id="recuperacionCorreo" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="tu@correo.es" aria-describedby="recuperacionCorreoError">
+          <p class="cuenta-error-campo" id="recuperacionCorreoError"></p>
+        </div>
+        <button class="cuenta-boton principal acceso-enviar" id="recuperacionPedir" type="submit" data-cuenta-ocupable><span class="cuenta-girador" aria-hidden="true"></span><span>Pedir enlace de recuperación</span></button>
+      </form>
+      <p class="cuenta-texto">Por seguridad, la respuesta será la misma exista o no una cuenta con ese correo.</p>
+    </div>
+    <div class="cuenta-separador" aria-hidden="true">O</div>
+    <button class="cuenta-boton invitado acceso-invitado" id="cuentaInvitadoBoton" type="button" data-cuenta-ocupable><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5v14l11-7z"/></svg>Entrar como invitado</button>
+    <p class="cuenta-mensaje" id="accesoMensaje" role="status" aria-live="polite"></p>
+    <p class="acceso-privacidad"><a class="cuenta-enlace" href="#privacidad" data-ir-privacidad>Privacidad: qué guardamos y para qué</a></p>
+  </div>
+</dialog>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -589,11 +707,13 @@
   requestAnimationFrame(frame);
   setGain(state.gain); setVol(state.vol); setMode(state.mode);
   addEventListener("keydown", e => {
-    if (e.code !== "Space" || e.repeat || /INPUT|BUTTON|A|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    if (e.code !== "Space" || e.repeat || /INPUT|BUTTON|A|TEXTAREA|SELECT/.test(document.activeElement.tagName) ||
+        document.documentElement.classList.contains("mostrar-bienvenida") ||
+        document.querySelector("dialog[open]")) return;
     e.preventDefault(); $("play").click();
   });
 })();
 </script>
-<script src="assets/cuenta-web.js?v=20261230-132"></script>
+<script src="assets/cuenta-web.js?v=20261230-200"></script>
 </body>
 </html>
