@@ -222,9 +222,9 @@ const estilosGestion = readFileSync(new URL("../assets/gestion-web.css", import.
 const estilosCuenta = readFileSync(new URL("../assets/cuenta-web.css", import.meta.url), "utf8");
 assert.ok(!estilosCuenta.includes(".admin-"), "cuenta-web.css sin estilos del panel retirado");
 assert.match(paginaGestion, /name="robots" content="noindex, nofollow"/);
-assert.ok(paginaGestion.includes('rel="manifest" href="gestion.webmanifest?v=20261231-gestion3"'));
-assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261231-gestion3/);
-assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261231-gestion3/);
+assert.ok(paginaGestion.includes('rel="manifest" href="gestion.webmanifest?v=20261231-gestion4"'));
+assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261231-gestion4/);
+assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261231-gestion4/);
 assert.ok(paginaGestion.includes("Añadir a pantalla de inicio"));
 for (const id of ["gestionAcceso", "gestionFormulario", "gestionCorreo", "gestionContrasena",
   "gestionEntrar", "gestionPanel", "gestionTotal", "gestionOyentes",
@@ -275,6 +275,13 @@ for (const ruta of ['"/acceso"', '"/perfil"', '"/admin/resumen"', '"/admin/usuar
 }
 assert.ok(guionGestion.includes('dispositivo: "Gestión web"'),
   "el acceso de gestión se identifica como Gestión web");
+for (const alcance of ['alcance: "una"', 'alcance: "cuenta"',
+  'alcance: "todas_menos_actual"']) {
+  assert.ok(guionGestion.includes(alcance),
+    "gestión usa el alcance de sesiones " + alcance);
+}
+assert.ok(!guionGestion.includes('alcance: "todas"'),
+  "gestión no usa el alcance de sesiones rechazado por la API");
 assert.ok(guionGestion.includes("setTimeout(reiniciarUsuarios, 350)"),
   "buscador de usuarios con debounce");
 assert.ok(!estilosGestion.includes("text-overflow:ellipsis"),

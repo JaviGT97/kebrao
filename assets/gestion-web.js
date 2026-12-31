@@ -2044,8 +2044,10 @@
     });
     if (!respuesta) return;
     await revocarSesionesVivas(
-      { alcance: "todas", incluirActual },
-      "Todas las demás sesiones han sido cerradas.");
+      { alcance: "todas_menos_actual", incluirActual },
+      incluirActual
+        ? "Todas las sesiones han sido cerradas."
+        : "Todas las demás sesiones han sido cerradas.");
   }
 
   async function exportarUsuariosActividad() {

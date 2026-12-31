@@ -974,6 +974,43 @@ comprobar(r.estado === 200 && r.datos.usuario.rol === "administrador" &&
   r.datos.usuario.bloqueado === false,
   "la propia cuenta admin queda intacta tras los intentos protegidos");
 
+r = await llamar("/api/acceso", "POST",
+  { correo: "bloqueo@ejemplo.es", contrasena: "contrasena-bloqueo-larga", dispositivo: "General A" });
+const tokenGeneralA = r.datos.sesion.token;
+r = await llamar("/api/acceso", "POST",
+  { correo: "bloqueo@ejemplo.es", contrasena: "contrasena-bloqueo-larga", dispositivo: "General B" });
+const tokenGeneralB = r.datos.sesion.token;
+secretosActividad.push(tokenGeneralA, tokenGeneralB);
+r = await llamar("/api/admin/usuarios/" + idBloqueo, "GET", undefined, tokenAdmin);
+const sesionGeneralA = r.datos.sesiones.find(sesion => sesion.dispositivo === "General A");
+r = await llamar("/api/admin/sesiones/revocar", "POST",
+  { alcance: "una", sesion: sesionGeneralA.identificador, incluirActual: false }, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.revocadas === 1 && r.datos.alcance === "una",
+  "control revoca una sesión con alcance una");
+r = await llamar("/api/perfil", "GET", undefined, tokenGeneralA);
+comprobar(r.estado === 401, "la sesión revocada con alcance una ya no sirve");
+r = await llamar("/api/admin/sesiones/revocar", "POST",
+  { alcance: "cuenta", usuario: idBloqueo, incluirActual: false }, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.revocadas >= 1 && r.datos.alcance === "cuenta",
+  "control revoca las sesiones de una cuenta con alcance cuenta");
+r = await llamar("/api/perfil", "GET", undefined, tokenGeneralB);
+comprobar(r.estado === 401, "las sesiones revocadas por cuenta ya no sirven");
+r = await llamar("/api/acceso", "POST",
+  { correo: "bloqueo@ejemplo.es", contrasena: "contrasena-bloqueo-larga", dispositivo: "General C" });
+const tokenGeneralC = r.datos.sesion.token;
+secretosActividad.push(tokenGeneralC);
+r = await llamar("/api/admin/sesiones/revocar", "POST",
+  { alcance: "todas_menos_actual", incluirActual: false }, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.revocadas >= 1 &&
+  r.datos.alcance === "todas_menos_actual" && r.datos.sesionActualRevocada === false,
+  "control cierra todas las sesiones menos la actual");
+r = await llamar("/api/perfil", "GET", undefined, tokenGeneralC);
+comprobar(r.estado === 401, "las demás sesiones quedan cerradas");
+r = await llamar("/api/perfil", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200, "la sesión actual se conserva al cerrar todas las demás");
+comprobar(await totalActividad("admin_revocar_sesiones", "bloqueo@ejemplo.es") >= 4,
+  "revocaciones de control registradas en actividad");
+
 const primeraPaginaActividad = await llamar(
   "/api/admin/actividad?tipo=admin_crear_usuario&pagina=1&porPagina=1", "GET", undefined, tokenAdmin);
 const segundaPaginaActividad = await llamar(
