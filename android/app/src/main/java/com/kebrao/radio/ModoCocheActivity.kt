@@ -139,6 +139,7 @@ class ModoCocheActivity : AppCompatActivity() {
             identificando -> "IDENTIFICANDO…"
             System.currentTimeMillis() < avisoLimiteHasta -> "LÍMITE TEMPORAL, ESPERA UNOS MINUTOS"
             sonando -> "EN DIRECTO"
+            quiereSonar && !Conexion.hayConexion(this) -> "SIN CONEXIÓN"
             quiereSonar && controlador?.playerError != null -> "RECONECTANDO"
             quiereSonar -> "CONECTANDO"
             else -> "EN ESPERA"

@@ -9,7 +9,7 @@ class PlanificadorReintentos {
     fun programar(): Long? {
         if (programado) return null
         programado = true
-        val espera = minOf(3_000L * (intentos + 1), 15_000L)
+        val espera = ReglasConexion.esperaReintentoMs(intentos)
         intentos++
         return espera
     }
@@ -193,4 +193,96 @@ object ReglasCopiaSeguridad {
 
     fun contarMejoras(local: Map<String, Long>, importado: Map<String, Long>): Int =
         importado.count { (clave, valor) -> valor > (local[clave] ?: 0L) }
+}
+
+object ReglasConexion {
+    const val ESPERA_SIN_RED_MS = 60_000L
+
+    fun esperaReintentoMs(intentosPrevios: Int): Long {
+        var espera = 3_000L
+        repeat(intentosPrevios.coerceIn(0, 10)) {
+            espera = minOf(espera * 2, 30_000L)
+        }
+        return espera
+    }
+
+    fun debeReanudarRadio(
+        quiereSonar: Boolean,
+        pausadoPorFoco: Boolean,
+        hayConexion: Boolean
+    ): Boolean = quiereSonar && !pausadoPorFoco && hayConexion
+}
+
+object ReglasFoto {
+    const val LADO_DESTINO = 256
+    const val CALIDAD_INICIAL = 85
+    const val CALIDAD_MINIMA = 50
+    const val MAXIMO_BYTES = 60_000
+    const val MAXIMO_DATOS_URL = 160_000
+
+    fun siguienteCalidad(calidadActual: Int, bytes: Int): Int? {
+        if (bytes <= MAXIMO_BYTES) return null
+        val siguiente = calidadActual - 10
+        return if (siguiente >= CALIDAD_MINIMA) siguiente else null
+    }
+
+    fun datosUrlValidos(datos: String?): Boolean {
+        if (datos.isNullOrBlank() || datos.length > MAXIMO_DATOS_URL) return false
+        val prefijos = listOf(
+            "data:image/jpeg;base64,", "data:image/jpg;base64,",
+            "data:image/png;base64,", "data:image/webp;base64,"
+        )
+        return prefijos.any { datos.startsWith(it) } &&
+            datos.substringAfter(",").isNotBlank()
+    }
+
+    fun escalaParaCubrir(
+        ladoVista: Float,
+        anchoImagen: Int,
+        altoImagen: Int,
+        ampliacion: Float
+    ): Float {
+        if (ladoVista <= 0f || anchoImagen <= 0 || altoImagen <= 0) return 1f
+        val base = maxOf(ladoVista / anchoImagen, ladoVista / altoImagen)
+        return base * ampliacion.coerceIn(1f, 3f)
+    }
+
+    fun limitarDesplazamiento(
+        desplazamiento: Float,
+        ladoVista: Float,
+        ladoImagenEscalada: Float
+    ): Float {
+        val margen = (ladoImagenEscalada - ladoVista) / 2f
+        if (margen <= 0f) return 0f
+        return desplazamiento.coerceIn(-margen, margen)
+    }
+
+    fun origenRecorte(
+        ladoVista: Float,
+        ladoImagenEscalada: Float,
+        desplazamiento: Float,
+        escala: Float
+    ): Int {
+        if (escala <= 0f) return 0
+        val origen = (ladoImagenEscalada - ladoVista) / 2f - desplazamiento
+        return (origen / escala).toInt().coerceAtLeast(0)
+    }
+
+    fun ladoRecorte(ladoVista: Float, escala: Float): Int =
+        if (escala <= 0f) 0 else (ladoVista / escala).toInt().coerceAtLeast(1)
+}
+
+object ReglasCola {
+    const val MAXIMO_OPERACIONES = 200
+    const val CADUCIDAD_DETECCION_MS = 6L * 24 * 60 * 60 * 1000
+
+    val TIPOS_UNICOS = setOf("nombre", "ranking_visible", "foto_subir", "foto_quitar")
+
+    fun deteccionCaducada(momentoMs: Long, ahoraMs: Long): Boolean =
+        momentoMs <= 0L || ahoraMs - momentoMs > CADUCIDAD_DETECCION_MS
+
+    fun esErrorDeRed(codigo: Int): Boolean = codigo == 0
+
+    fun debeDescartarTrasError(codigo: Int): Boolean =
+        codigo in 400..499 && codigo != 401 && codigo != 403 && codigo != 429
 }

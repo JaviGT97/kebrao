@@ -28,11 +28,16 @@ const MINUTOS_FUTURO_DETECCION = 15;
 const MAXIMO_DETECCIONES_PATRON = 50000;
 const MAXIMO_RANKING_POR_CATEGORIA = 10;
 const MAXIMO_PETICIONES_RANKING_MINUTO = 120;
+const MAXIMO_BYTES_FOTO = 90 * 1024;
+const MAXIMO_CARACTERES_FOTO = 140000;
+const MINIMO_LADO_FOTO = 64;
+const MAXIMO_LADO_FOTO = 512;
+const MAXIMO_CAMBIOS_FOTO_HORA = 30;
 const peticionesRanking = new Map();
 const TIPOS_ACTIVIDAD = [
   "registro", "acceso_correcto", "acceso_fallido", "acceso_bloqueado",
   "cierre_sesion", "cierre_todas_sesiones", "cambio_contrasena", "cambio_nombre",
-  "cambio_ranking",
+  "cambio_ranking", "cambio_foto",
   "sincronizacion", "recuperacion_solicitada", "recuperacion_completada",
   "cuenta_borrada", "admin_crear_usuario", "admin_bloquear", "admin_desbloquear",
   "admin_cambiar_rol", "admin_borrar_usuario", "admin_revocar_sesiones",
@@ -107,7 +112,7 @@ function cabeceras(peticion) {
   if (ORIGENES_PERMITIDOS.has(origen)) {
     cab["Access-Control-Allow-Origin"] = origen;
     cab["Vary"] = "Origin";
-    cab["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS";
+    cab["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
     cab["Access-Control-Allow-Headers"] = "Content-Type, Authorization";
   }
   return cab;
@@ -138,7 +143,7 @@ async function leerJson(peticion) {
   }
 }
 
-function perfilPublico(usuario) {
+function perfilPublico(usuario, incluirFoto = false) {
   return {
     identificador: usuario.identificador,
     correo: usuario.correo,
@@ -152,7 +157,11 @@ function perfilPublico(usuario) {
     debeCambiarContrasena: usuario.debe_cambiar_contrasena === 1 ||
       usuario.debe_cambiar_contrasena === true,
     apareceEnRanking: !(usuario.aparece_en_ranking === 0 ||
-      usuario.aparece_en_ranking === false)
+      usuario.aparece_en_ranking === false),
+    foto: incluirFoto && typeof usuario.foto_perfil === "string" && usuario.foto_perfil
+      ? usuario.foto_perfil : null,
+    tieneFoto: Boolean(usuario.foto_perfil),
+    fotoActualizadaEn: usuario.foto_actualizado_en || null
   };
 }
 
@@ -350,7 +359,7 @@ async function registrar(contexto, base, datos) {
     dispositivo: datos.dispositivo, detalle: { rol: "usuario" }
   });
   const sesion = await crearSesion(base, usuario, datos.dispositivo, contexto.request);
-  return respuesta(contexto.request, 201, { usuario: perfilPublico(usuario), sesion });
+  return respuesta(contexto.request, 201, { usuario: perfilPublico(usuario, true), sesion });
 }
 
 async function acceder(contexto, base, datos) {
@@ -399,7 +408,7 @@ async function acceder(contexto, base, datos) {
     objetivo: usuario.identificador, objetivoCorreo: correo,
     dispositivo: datos.dispositivo, detalle: {}
   });
-  return respuesta(contexto.request, 200, { usuario: perfilPublico(usuario), sesion });
+  return respuesta(contexto.request, 200, { usuario: perfilPublico(usuario, true), sesion });
 }
 
 async function asegurarMigracion(base) {
@@ -480,6 +489,8 @@ async function asegurarMigracion(base) {
     "ALTER TABLE usuarios ADD COLUMN motivo_bloqueo TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE usuarios ADD COLUMN debe_cambiar_contrasena INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE usuarios ADD COLUMN aparece_en_ranking INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE usuarios ADD COLUMN foto_perfil TEXT",
+    "ALTER TABLE usuarios ADD COLUMN foto_actualizado_en TEXT",
     "ALTER TABLE sesiones ADD COLUMN ip TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE sesiones ADD COLUMN ultimo_uso_en TEXT"
   ];
@@ -2233,21 +2244,21 @@ async function rankingPublico(contexto, base) {
   const orden = " ORDER BY valor DESC, u.nombre_visible ASC, u.identificador ASC LIMIT ?";
   const consultas = {
     identificaciones: {
-      sql: "SELECT u.nombre_visible AS nombre, COUNT(*) AS valor FROM detecciones d " +
+      sql: "SELECT u.nombre_visible AS nombre, u.foto_perfil AS foto, COUNT(*) AS valor FROM detecciones d " +
         "JOIN usuarios u ON u.identificador = d.usuario WHERE " + visible +
         (esSemana ? " AND d.detectado_en >= ?" : "") + " GROUP BY d.usuario" + orden,
       valores: esSemana ? [limiteIso, MAXIMO_RANKING_POR_CATEGORIA]
         : [MAXIMO_RANKING_POR_CATEGORIA]
     },
     cancionesDistintas: {
-      sql: "SELECT u.nombre_visible AS nombre, COUNT(DISTINCT d.clave) AS valor " +
+      sql: "SELECT u.nombre_visible AS nombre, u.foto_perfil AS foto, COUNT(DISTINCT d.clave) AS valor " +
         "FROM detecciones d JOIN usuarios u ON u.identificador = d.usuario WHERE " + visible +
         (esSemana ? " AND d.detectado_en >= ?" : "") + " GROUP BY d.usuario" + orden,
       valores: esSemana ? [limiteIso, MAXIMO_RANKING_POR_CATEGORIA]
         : [MAXIMO_RANKING_POR_CATEGORIA]
     },
     horasEscuchadas: {
-      sql: "SELECT u.nombre_visible AS nombre, SUM(e.segundos_escucha) AS valor " +
+      sql: "SELECT u.nombre_visible AS nombre, u.foto_perfil AS foto, SUM(e.segundos_escucha) AS valor " +
         "FROM estadisticas e JOIN usuarios u ON u.identificador = e.usuario WHERE " + visible +
         " AND e.dia <= ?" + (esSemana ? " AND e.dia >= ?" : "") +
         " GROUP BY e.usuario HAVING valor > 0" + orden,
@@ -2255,7 +2266,7 @@ async function rankingPublico(contexto, base) {
         : [hoyMadrid, MAXIMO_RANKING_POR_CATEGORIA]
     },
     meGusta: {
-      sql: "SELECT u.nombre_visible AS nombre, COUNT(*) AS valor FROM canciones c " +
+      sql: "SELECT u.nombre_visible AS nombre, u.foto_perfil AS foto, COUNT(*) AS valor FROM canciones c " +
         "JOIN usuarios u ON u.identificador = c.usuario WHERE " + visible +
         " AND c.me_gusta = 1" + (esSemana ? " AND c.actualizado_en >= ?" : "") +
         " GROUP BY c.usuario" + orden,
@@ -2271,6 +2282,7 @@ async function rankingPublico(contexto, base) {
       .map((fila, indice) => ({
         posicion: indice + 1,
         nombre: String(fila.nombre || "").trim() || "Oyente KEBRAO",
+        foto: typeof fila.foto === "string" && fila.foto ? fila.foto : null,
         valor: Number(fila.valor) || 0
       }));
   }
@@ -2296,7 +2308,164 @@ async function cambiarVisibilidadRanking(contexto, base, usuario) {
     objetivo: usuario.identificador, objetivoCorreo: usuario.correo,
     dispositivo: usuario.sesion_dispositivo, detalle: { visible: datos.visible }
   });
-  return respuesta(contexto.request, 200, { usuario: perfilPublico(usuario) });
+  return respuesta(contexto.request, 200, { usuario: perfilPublico(usuario, true) });
+}
+
+function bytesDesdeBase64(texto) {
+  if (!texto || texto.length % 4 !== 0 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(texto)) return null;
+  try {
+    const binario = atob(texto);
+    const bytes = new Uint8Array(binario.length);
+    for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+function dimensionesJpeg(bytes) {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 ||
+      bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) return null;
+  let posicion = 2;
+  while (posicion + 4 <= bytes.length) {
+    if (bytes[posicion] !== 0xff) return null;
+    let marcador = bytes[posicion + 1];
+    while (marcador === 0xff && posicion + 2 < bytes.length) {
+      posicion++;
+      marcador = bytes[posicion + 1];
+    }
+    if (marcador === 0xd9 || marcador === 0xda) break;
+    if (marcador >= 0xd0 && marcador <= 0xd7 || marcador === 0x01) {
+      posicion += 2;
+      continue;
+    }
+    const longitud = (bytes[posicion + 2] << 8) + bytes[posicion + 3];
+    if (longitud < 2 || posicion + 2 + longitud > bytes.length) return null;
+    if ([0xc0, 0xc1, 0xc2].includes(marcador)) {
+      if (longitud < 7) return null;
+      const alto = (bytes[posicion + 5] << 8) + bytes[posicion + 6];
+      const ancho = (bytes[posicion + 7] << 8) + bytes[posicion + 8];
+      return { ancho, alto };
+    }
+    posicion += 2 + longitud;
+  }
+  return null;
+}
+
+function textoAscii(bytes, inicio, longitud) {
+  let texto = "";
+  for (let i = 0; i < longitud; i++) texto += String.fromCharCode(bytes[inicio + i]);
+  return texto;
+}
+
+function dimensionesWebp(bytes) {
+  if (bytes.length < 21 || textoAscii(bytes, 0, 4) !== "RIFF" ||
+      textoAscii(bytes, 8, 4) !== "WEBP") return null;
+  const tamanoRiff = bytes[4] + (bytes[5] << 8) + (bytes[6] << 16) + (bytes[7] << 24);
+  if (tamanoRiff + 8 > bytes.length) return null;
+  const tipo = textoAscii(bytes, 12, 4);
+  if (tipo === "VP8X") {
+    if (bytes.length < 30 || (bytes[20] & 0x02)) return null;
+    const ancho = 1 + bytes[24] + (bytes[25] << 8) + (bytes[26] << 16);
+    const alto = 1 + bytes[27] + (bytes[28] << 8) + (bytes[29] << 16);
+    return { ancho, alto };
+  }
+  if (tipo === "VP8L") {
+    if (bytes.length < 25 || bytes[20] !== 0x2f) return null;
+    const bits = bytes[21] + (bytes[22] << 8) + (bytes[23] << 16) + (bytes[24] << 24);
+    return { ancho: 1 + (bits & 0x3fff), alto: 1 + ((bits >> 14) & 0x3fff) };
+  }
+  if (tipo === "VP8 ") {
+    if (bytes.length < 30 || bytes[23] !== 0x9d || bytes[24] !== 0x01 ||
+        bytes[25] !== 0x2a) return null;
+    const ancho = (bytes[26] + (bytes[27] << 8)) & 0x3fff;
+    const alto = (bytes[28] + (bytes[29] << 8)) & 0x3fff;
+    return { ancho, alto };
+  }
+  return null;
+}
+
+function validarFotoPerfil(valor) {
+  if (typeof valor !== "string" || !valor || valor.length > MAXIMO_CARACTERES_FOTO) {
+    return { error: "La foto es demasiado grande. Recórtala en cuadrado y vuelve a intentarlo." };
+  }
+  const coincidencia = valor.match(/^data:image\/(jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
+  if (!coincidencia) {
+    return { error: "La foto debe enviarse como imagen JPEG o WebP en formato data URL." };
+  }
+  const bytes = bytesDesdeBase64(coincidencia[2]);
+  if (!bytes || !bytes.length) return { error: "La foto no es una imagen válida." };
+  if (bytes.length > MAXIMO_BYTES_FOTO) {
+    return { error: "La foto supera los 90 KB tras comprimirla. Prueba con otra imagen." };
+  }
+  const tipo = coincidencia[1];
+  const dimensiones = tipo === "jpeg" ? dimensionesJpeg(bytes) : dimensionesWebp(bytes);
+  if (!dimensiones || !dimensiones.ancho || !dimensiones.alto) {
+    return { error: "El contenido no coincide con una imagen JPEG o WebP válida." };
+  }
+  if (dimensiones.ancho !== dimensiones.alto ||
+      dimensiones.ancho < MINIMO_LADO_FOTO || dimensiones.ancho > MAXIMO_LADO_FOTO) {
+    return {
+      error: "La foto debe ser cuadrada, de entre " + MINIMO_LADO_FOTO + " y " +
+        MAXIMO_LADO_FOTO + " píxeles por lado."
+    };
+  }
+  return {
+    foto: "data:image/" + tipo + ";base64," + coincidencia[2],
+    tipo, bytes: bytes.length, ancho: dimensiones.ancho, alto: dimensiones.alto
+  };
+}
+
+async function leerJsonFoto(peticion) {
+  const longitud = Number(peticion.headers.get("Content-Length") || 0);
+  if (longitud > MAXIMO_CARACTERES_FOTO + 1024) return null;
+  try {
+    const texto = await peticion.text();
+    if (texto.length > MAXIMO_CARACTERES_FOTO + 1024) return null;
+    const datos = JSON.parse(texto);
+    return datos && typeof datos === "object" && !Array.isArray(datos) ? datos : {};
+  } catch {
+    return null;
+  }
+}
+
+async function cambiarFotoPerfil(contexto, base, usuario) {
+  const desde = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const filaCambios = await base.prepare(
+    "SELECT COUNT(*) AS total FROM actividad WHERE actor = ? AND tipo = 'cambio_foto' " +
+    "AND creado_en > ?"
+  ).bind(usuario.identificador, desde).first();
+  if (Number(filaCambios.total) >= MAXIMO_CAMBIOS_FOTO_HORA) {
+    return error(contexto.request, 429,
+      "Has cambiado la foto muchas veces seguidas. Espera un rato e inténtalo de nuevo.");
+  }
+  let foto = null;
+  let detalle = { accion: "retirada" };
+  if (contexto.request.method === "PUT") {
+    const datos = await leerJsonFoto(contexto.request);
+    if (!datos) return error(contexto.request, 413, "La foto es demasiado grande.");
+    const validada = validarFotoPerfil(datos.foto);
+    if (validada.error) return error(contexto.request, 400, validada.error);
+    foto = validada.foto;
+    detalle = {
+      accion: "subida", tipo: validada.tipo, bytes: validada.bytes,
+      ancho: validada.ancho, alto: validada.alto
+    };
+  }
+  const ahora = foto ? new Date().toISOString() : null;
+  await base.prepare(
+    "UPDATE usuarios SET foto_perfil = ?, foto_actualizado_en = ? WHERE identificador = ?"
+  ).bind(foto, ahora, usuario.identificador).run();
+  usuario.foto_perfil = foto;
+  usuario.foto_actualizado_en = ahora;
+  await registrarActividad(base, contexto.request, {
+    tipo: "cambio_foto", resultado: "correcto",
+    actor: usuario.identificador, actorCorreo: usuario.correo,
+    objetivo: usuario.identificador, objetivoCorreo: usuario.correo,
+    dispositivo: usuario.sesion_dispositivo, detalle
+  });
+  return respuesta(contexto.request, 200, { usuario: perfilPublico(usuario, true) });
 }
 
 export async function onRequest(contexto) {
@@ -2384,8 +2553,14 @@ export async function onRequest(contexto) {
     }
     return cambiarVisibilidadRanking(contexto, base, usuario);
   }
+  if (ruta === "/api/perfil/foto") {
+    if (peticion.method !== "PUT" && peticion.method !== "DELETE") {
+      return error(peticion, 405, "Método no permitido para la foto de perfil.");
+    }
+    return cambiarFotoPerfil(contexto, base, usuario);
+  }
   if (ruta === "/api/perfil" && peticion.method === "GET") {
-    return respuesta(peticion, 200, { usuario: perfilPublico(usuario) });
+    return respuesta(peticion, 200, { usuario: perfilPublico(usuario, true) });
   }
   if (ruta === "/api/perfil" && peticion.method === "PATCH") {
     const datos = await leerJson(peticion);
@@ -2404,7 +2579,7 @@ export async function onRequest(contexto) {
         detalle: { nombreAnterior, nombreNuevo: nombre }
       });
     }
-    return respuesta(peticion, 200, { usuario: perfilPublico(usuario) });
+    return respuesta(peticion, 200, { usuario: perfilPublico(usuario, true) });
   }
   if (ruta === "/api/salir" && peticion.method === "POST") {
     await base.prepare("DELETE FROM sesiones WHERE identificador = ?").bind(usuario.sesion).run();
@@ -2522,5 +2697,6 @@ export const _pruebas = {
   normalizarClave, fusionarDetalleEstadisticas, validarSincronizacion,
   configuracionCorreoRecuperacion, MINUTOS_RECUPERACION, TIPOS_ACTIVIDAD,
   registrarActividad, generarContrasenaTemporal,
-  validarDeteccion, calcularPatron, partesMadrid
+  validarDeteccion, calcularPatron, partesMadrid, validarFotoPerfil,
+  MAXIMO_BYTES_FOTO, MINIMO_LADO_FOTO, MAXIMO_LADO_FOTO
 };

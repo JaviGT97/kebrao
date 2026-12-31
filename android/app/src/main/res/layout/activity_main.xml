@@ -60,6 +60,22 @@
                         </LinearLayout>
                     </RelativeLayout>
 
+                    <TextView
+                        android:id="@+id/avisoConexionInicio"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:background="@drawable/card_bg"
+                        android:lineSpacingMultiplier="1.2"
+                        android:paddingStart="14dp"
+                        android:paddingTop="10dp"
+                        android:paddingEnd="14dp"
+                        android:paddingBottom="10dp"
+                        android:textColor="#FBBF24"
+                        android:textSize="13sp"
+                        android:visibility="gone" />
+
                     <com.google.android.material.card.MaterialCardView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

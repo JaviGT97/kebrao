@@ -11,7 +11,8 @@ data class EntradaRanking(
     val posicion: Int,
     val nombre: String,
     val valor: Double,
-    val valorTexto: String
+    val valorTexto: String,
+    val foto: String? = null
 )
 
 data class CategoriaRanking(
@@ -74,7 +75,10 @@ object Ranking {
         val clavesValor: List<String>
     )
 
-    fun obtener(periodo: String): List<CategoriaRanking> {
+    fun obtener(
+        periodo: String,
+        contexto: android.content.Context? = null
+    ): List<CategoriaRanking> {
         val conexion = URL("$DIRECCION?periodo=$periodo")
             .openConnection() as HttpURLConnection
         conexion.requestMethod = "GET"
@@ -84,12 +88,24 @@ object Ranking {
         conexion.setRequestProperty("User-Agent", "KEBRAO-Android")
         try {
             val codigo = conexion.responseCode
+            Conexion.registrarExitoRed()
             if (codigo !in 200..299) {
                 throw ExcepcionCuenta("El ranking no está disponible ahora mismo.", codigo)
             }
             val texto = conexion.inputStream.bufferedReader(Charsets.UTF_8)
                 .use { it.readText() }
             return analizar(JSONObject(texto))
+        } catch (excepcion: ExcepcionCuenta) {
+            throw excepcion
+        } catch (_: Exception) {
+            Conexion.registrarFalloRed()
+            throw ExcepcionCuenta(
+                if (contexto != null && !Conexion.hayConexion(contexto)) {
+                    "Sin conexión. El ranking se cargará cuando vuelva la conexión."
+                } else {
+                    "El ranking no está disponible ahora mismo."
+                }
+            )
         } finally {
             conexion.disconnect()
         }
@@ -165,10 +181,16 @@ object Ranking {
             val posicion = listOf("posicion", "puesto", "orden")
                 .firstNotNullOfOrNull { campo -> valorNumero(objeto, campo) }
                 ?.toInt()?.takeIf { it > 0 } ?: (indice + 1)
+            val foto = listOf("foto", "fotoperfil", "avatar", "imagen")
+                .firstNotNullOfOrNull { campo ->
+                    valorTexto(objeto, campo)?.trim()
+                        ?.takeIf { ReglasFoto.datosUrlValidos(it) }
+                }
             entradas.add(
                 EntradaRanking(
                     posicion, nombre.take(60), valor,
-                    formatearValor(definicion.clave, campoValor ?: "", valor)
+                    formatearValor(definicion.clave, campoValor ?: "", valor),
+                    foto
                 )
             )
         }

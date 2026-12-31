@@ -408,8 +408,8 @@ const respuestaPrueba = logica.fusionarEstados(enviadoPrueba, cambiosPrueba);
 assert.equal(respuestaPrueba.canciones[0].favorito, true);
 assert.equal(respuestaPrueba.ajustes.ganancia_db.valor, "12");
 
-assert.match(pagina, /assets\/cuenta-web\.css\?v=20261231-fase1/);
-assert.match(pagina, /assets\/cuenta-web\.js\?v=20261231-fase1/);
+assert.match(pagina, /assets\/cuenta-web\.css\?v=20261231-fase2/);
+assert.match(pagina, /assets\/cuenta-web\.js\?v=20261231-fase2/);
 assert.ok(guion.includes("accediendo"));
 assert.ok(pagina.includes("Number.isInteger(oyentes)"));
 assert.ok(pagina.includes("enteroSaneado"));
@@ -921,5 +921,72 @@ for (const [datos, patron] of [
 }
 assert.ok(guion.includes("kebrao-copia-"), "nombre del archivo de copia");
 assert.ok(guion.includes("CLAVE_SUPRIMIR_AVISO"), "importar no dispara el aviso");
+
+const fotoEjemplo = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+assert.equal(logica.fotoSegura(fotoEjemplo), fotoEjemplo);
+assert.equal(logica.fotoSegura("data:image/png;base64,iVBORw0KGgo="), "");
+assert.equal(logica.fotoSegura("https://ejemplo.test/foto.jpg"), "");
+assert.equal(logica.fotoSegura("data:image/jpeg;base64," + "a".repeat(140001)), "");
+assert.equal(logica.fotoSegura(null), "");
+const rankingConFoto = logica.limpiarRanking({
+  periodo: "7dias",
+  categorias: { meGusta: [
+    { nombre: "Con Foto", valor: 5, foto: fotoEjemplo },
+    { nombre: "Foto Mala", valor: 4, foto: "javascript:alert(1)" },
+    { nombre: "Sin Foto", valor: 3 }
+  ] }
+});
+assert.equal(rankingConFoto.categorias.meGusta[0].foto, fotoEjemplo);
+assert.equal(rankingConFoto.categorias.meGusta[1].foto, null);
+assert.equal(rankingConFoto.categorias.meGusta[2].foto, null);
+assert.equal(logica.esperaReconexionMs(0), 2000);
+assert.equal(logica.esperaReconexionMs(1), 4000);
+assert.equal(logica.esperaReconexionMs(3), 16000);
+assert.equal(logica.esperaReconexionMs(20), 120000);
+assert.equal(logica.esperaReconexionMs(20, true), 240000);
+const colaNueva = logica.crearColaPendiente(null, "Persona@Ejemplo.es", 1000);
+assert.deepEqual(colaNueva, { propietario: "persona@ejemplo.es", desde: 1000, intentos: 0 });
+const colaSeguida = logica.crearColaPendiente(
+  { propietario: "persona@ejemplo.es", desde: 500, intentos: 2 },
+  "persona@ejemplo.es", 2000);
+assert.equal(colaSeguida.desde, 500, "la cola conserva cuándo empezaron los cambios");
+assert.equal(colaSeguida.intentos, 2);
+assert.equal(logica.crearColaPendiente(colaSeguida, "otra@ejemplo.es", 3000).desde, 3000,
+  "la cola de otra cuenta no se hereda");
+assert.ok(logica.colaVigente(colaSeguida, "PERSONA@ejemplo.es"));
+assert.ok(!logica.colaVigente(colaSeguida, "otra@ejemplo.es"));
+assert.ok(!logica.colaVigente(null, "persona@ejemplo.es"));
+assert.match(logica.textoConexion("sinConexion", true, true), /se sincronizarán solos/);
+assert.match(logica.textoConexion("sinConexion", false, false), /siguen en este navegador/);
+assert.match(logica.textoConexion("reconectando", true, true), /Sincronizando tus cambios/);
+assert.match(logica.textoConexion("sincronizado", true, false), /sincronizados/);
+assert.equal(logica.textoConexion("enLinea", true, false), "");
+for (const id of ["avisoConexion", "perfilAvatar", "perfilFotoElegir", "perfilFotoQuitar",
+  "perfilFotoArchivo", "invitadoAvatar", "invitadoFotoElegir", "invitadoFotoQuitar",
+  "invitadoFotoArchivo", "fotoDialogo", "fotoLienzo", "fotoZoom", "fotoConfirmar",
+  "fotoCancelar"]) {
+  assert.ok(pagina.includes('id="' + id + '"'), "falta #" + id + " en la página");
+  assert.ok(guion.includes('$("' + id + '")'), "falta el enlace de #" + id);
+}
+assert.ok(guion.includes('"/perfil/foto"') && guion.includes('metodo: "PUT"') &&
+  guion.includes('metodo: "DELETE"'), "la web sube y quita la foto por la API");
+assert.ok(guion.includes("CLAVE_COLA_SINCRONIZACION") &&
+  guion.includes("CLAVE_COLA_FOTO") && guion.includes("CLAVE_FOTO_INVITADO") &&
+  guion.includes("CLAVE_RANKING_GUARDADO"), "cola persistente y foto de invitado locales");
+assert.ok(guion.includes('addEventListener("offline"') &&
+  guion.includes('addEventListener("online"') &&
+  guion.includes("visibilitychange") &&
+  guion.includes("esperaReconexionMs"), "reconexión automática con espera creciente");
+assert.ok(guion.includes("canvas") || guion.includes("fotoLienzo"));
+assert.ok(guion.includes("image/jpeg") && guion.includes("60 * 1024"),
+  "la foto se comprime en el navegador antes de subir");
+assert.ok(pagina.includes('addEventListener("online"') &&
+  pagina.includes("SIN CONEXIÓN"), "la radio reintenta sola al volver la conexión");
+assert.match(pagina, /Foto de perfil:/);
+assert.match(pagina, /no tu foto original/);
+assert.match(pagina, /cola local de sincronización/);
+assert.ok(estilosCuenta.includes(".aviso-conexion") &&
+  estilosCuenta.includes(".ranking-avatar") &&
+  estilosCuenta.includes(".foto-dialogo"), "estilos de conexión, avatar y recorte");
 
 console.log("Cuenta web y gestión: pruebas locales en verde");

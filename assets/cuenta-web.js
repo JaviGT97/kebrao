@@ -964,6 +964,58 @@
       return letra ? letra[0].toLocaleUpperCase("es-ES") : "K";
     }
 
+    function fotoSegura(valor) {
+      const foto = typeof valor === "string" ? valor : "";
+      if (!foto || foto.length > 140000) return "";
+      return /^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(foto) ? foto : "";
+    }
+
+    function esperaReconexionMs(intentos, ahorroDatos = false) {
+      const cantidad = Math.max(0, Math.min(10, Math.floor(numeroSeguro(intentos))));
+      const espera = Math.min(120000, 2000 * Math.pow(2, cantidad));
+      return ahorroDatos ? Math.min(240000, espera * 2) : espera;
+    }
+
+    function crearColaPendiente(previa, propietario, ahora) {
+      const correo = String(propietario || "").trim().toLowerCase();
+      const momento = Math.floor(numeroSeguro(ahora, Date.now()));
+      if (previa && typeof previa === "object" &&
+          String(previa.propietario || "").trim().toLowerCase() === correo && correo) {
+        return {
+          propietario: correo,
+          desde: Math.floor(numeroSeguro(previa.desde, momento)) || momento,
+          intentos: Math.max(0, Math.floor(numeroSeguro(previa.intentos)))
+        };
+      }
+      return { propietario: correo, desde: momento, intentos: 0 };
+    }
+
+    function colaVigente(cola, propietario) {
+      const correo = String(propietario || "").trim().toLowerCase();
+      return Boolean(cola && typeof cola === "object" && correo &&
+        String(cola.propietario || "").trim().toLowerCase() === correo);
+    }
+
+    function textoConexion(estadoConexion, haySesionActiva, hayPendientes) {
+      if (estadoConexion === "sinConexion") {
+        return haySesionActiva
+          ? "Sin conexión. Tu biblioteca y tus estadísticas siguen aquí; " +
+            "los cambios se guardan en este navegador y se sincronizarán solos " +
+            "cuando vuelva la conexión."
+          : "Sin conexión. Tu biblioteca y tus estadísticas siguen en este " +
+            "navegador; la radio volverá sola cuando haya red.";
+      }
+      if (estadoConexion === "reconectando") {
+        return hayPendientes
+          ? "Conexión recuperada. Sincronizando tus cambios guardados…"
+          : "Conexión recuperada. Volviendo a conectar…";
+      }
+      if (estadoConexion === "sincronizado") {
+        return "Ya estás conectado. Tus cambios están sincronizados.";
+      }
+      return "";
+    }
+
     function rachaEscucha(estadoCrudo, hoy) {
       const dias = new Set(limpiarEstado(estadoCrudo).estadisticas
         .filter(dia => dia.segundosEscucha > 0).map(dia => dia.dia));
@@ -1053,6 +1105,7 @@
           ? categoriasCrudas[clave] : [])
           .map(entrada => entrada && typeof entrada === "object" ? {
             nombre: String(entrada.nombre || "").trim() || "Oyente KEBRAO",
+            foto: fotoSegura(entrada.foto) || null,
             valor: numeroSeguro(entrada.valor)
           } : null)
           .filter(entrada => entrada && entrada.valor > 0)
@@ -1103,7 +1156,8 @@
       validarCopiaSeguridad, fusionarCopiaSeguridad, volumenDeCopia,
       fechaTexto, correoValido, errorCorreo,
       errorContrasena, errorNombre, fortalezaContrasena, mensajeErrorAcceso,
-      debeMostrarBienvenida, inicialPerfil, rachaEscucha, buscarCanciones,
+      debeMostrarBienvenida, inicialPerfil, fotoSegura, esperaReconexionMs,
+      crearColaPendiente, colaVigente, textoConexion, rachaEscucha, buscarCanciones,
       cancionesInicio, cancionDestacada, esCuentaBloqueada,
       parametrosRanking, limpiarRanking, formatoValorRanking,
       requiereCambioContrasena, estadoCuenta,
@@ -1126,6 +1180,10 @@
   const CLAVE_PERFIL = "kebrao_perfil_sesion";
   const CLAVE_AVISOS_FAVORITO = "kebrao_avisos_favorito";
   const CLAVE_SUPRIMIR_AVISO = "kebrao_suprimir_aviso_hasta";
+  const CLAVE_COLA_SINCRONIZACION = "kebrao_cuenta_cola_sincronizacion";
+  const CLAVE_COLA_FOTO = "kebrao_cuenta_cola_foto";
+  const CLAVE_FOTO_INVITADO = "kebrao_foto_invitado";
+  const CLAVE_RANKING_GUARDADO = "kebrao_ranking_guardado";
   const MODOS = ["natural", "clarity", "bass", "voice"];
   const $ = id => document.getElementById(id);
 
@@ -1157,6 +1215,12 @@
   let sincronizacionEnEspera = false;
   let sincronizando = false;
   let temporizadorSincronizacion = 0;
+  let estadoConexion = typeof navigator !== "undefined" && navigator.onLine === false
+    ? "sinConexion" : "enLinea";
+  let intentosReconexion = 0;
+  let temporizadorReconexion = 0;
+  let temporizadorConexion = 0;
+  let procesandoColaFoto = false;
   let aplicandoAjustesRemotos = false;
   let tokenRecuperacion = "";
   let correoRecuperacionActivado = null;
@@ -1480,8 +1544,13 @@
         cache: "no-store"
       });
     } catch {
-      throw new Error("No se ha podido conectar con tu cuenta. La radio sigue funcionando.");
+      marcarSinConexion();
+      const falloRed = new Error(
+        "No se ha podido conectar con tu cuenta. La radio sigue funcionando.");
+      falloRed.sinConexion = true;
+      throw falloRed;
     }
+    registrarRespuestaRed();
     let datos = {};
     try {
       datos = await respuesta.json();
@@ -1495,10 +1564,137 @@
     return datos;
   }
 
+  function correoSesion() {
+    return String(perfil?.correo || "").trim().toLowerCase();
+  }
+
+  function leerColaSincronizacion() {
+    const cola = leerJson(localStorage, CLAVE_COLA_SINCRONIZACION, null);
+    return logica.colaVigente(cola, correoSesion()) ? cola : null;
+  }
+
+  function leerColaFoto() {
+    const cola = leerJson(localStorage, CLAVE_COLA_FOTO, null);
+    return logica.colaVigente(cola, correoSesion()) ? cola : null;
+  }
+
+  function hayCambiosPendientes() {
+    return Boolean(leerColaSincronizacion() || leerColaFoto());
+  }
+
+  function encolarSincronizacion() {
+    if (!haySesion()) return;
+    const cola = logica.crearColaPendiente(
+      leerJson(localStorage, CLAVE_COLA_SINCRONIZACION, null), correoSesion(), Date.now());
+    guardarJson(localStorage, CLAVE_COLA_SINCRONIZACION, cola);
+    pintarConexion();
+  }
+
+  function limpiarColaSincronizacion() {
+    try {
+      localStorage.removeItem(CLAVE_COLA_SINCRONIZACION);
+    } catch {}
+  }
+
+  function pintarConexion() {
+    const aviso = $("avisoConexion");
+    if (!aviso) return;
+    const textoAviso = logica.textoConexion(
+      estadoConexion, haySesion(), hayCambiosPendientes());
+    aviso.textContent = textoAviso;
+    aviso.classList.toggle("hidden", !textoAviso);
+    aviso.dataset.estado = estadoConexion;
+    const insignia = $("cuentaUltimaSincronizacion");
+    if (insignia && haySesion() && !debeCambiarContrasena()) {
+      if (estadoConexion === "sinConexion") {
+        insignia.textContent = hayCambiosPendientes()
+          ? "Sin conexión · cambios guardados" : "Sin conexión";
+      } else if (estadoConexion === "reconectando" || sincronizando) {
+        insignia.textContent = "Reconectando y sincronizando…";
+      }
+    }
+  }
+
+  function marcarSinConexion() {
+    if (estadoConexion !== "sinConexion") {
+      estadoConexion = "sinConexion";
+    }
+    pintarConexion();
+  }
+
+  function registrarRespuestaRed() {
+    if (estadoConexion === "sinConexion" || estadoConexion === "reconectando") {
+      estadoConexion = hayCambiosPendientes() ? "reconectando" : "enLinea";
+      pintarConexion();
+    }
+  }
+
+  function marcarSincronizado() {
+    const veniaSinConexion = estadoConexion === "sinConexion" ||
+      estadoConexion === "reconectando" || intentosReconexion > 0;
+    intentosReconexion = 0;
+    clearTimeout(temporizadorReconexion);
+    if (!veniaSinConexion) {
+      estadoConexion = "enLinea";
+      pintarConexion();
+      return;
+    }
+    estadoConexion = "sincronizado";
+    pintarConexion();
+    clearTimeout(temporizadorConexion);
+    temporizadorConexion = setTimeout(() => {
+      if (estadoConexion === "sincronizado") {
+        estadoConexion = "enLinea";
+        pintarConexion();
+      }
+    }, 4500);
+  }
+
+  function programarReintentoConexion() {
+    clearTimeout(temporizadorReconexion);
+    if (!haySesion() || sincronizacionEnEspera || debeCambiarContrasena() ||
+        !hayCambiosPendientes()) return;
+    const ahorroDatos = Boolean(navigator.connection && navigator.connection.saveData);
+    const espera = logica.esperaReconexionMs(intentosReconexion, ahorroDatos) +
+      Math.floor(Math.random() * 1000);
+    intentosReconexion++;
+    temporizadorReconexion = setTimeout(() => {
+      if (document.visibilityState === "hidden") return;
+      if (navigator.onLine === false) {
+        marcarSinConexion();
+        programarReintentoConexion();
+        return;
+      }
+      estadoConexion = "reconectando";
+      pintarConexion();
+      procesarPendientesConexion();
+    }, espera);
+  }
+
+  async function procesarPendientesConexion() {
+    if (!haySesion() || sincronizacionEnEspera || debeCambiarContrasena()) return false;
+    const fotoHecha = await procesarColaFoto();
+    if (leerColaSincronizacion()) {
+      const sincronizado = await sincronizar("fusionar", false);
+      if (!sincronizado && hayCambiosPendientes()) programarReintentoConexion();
+      return sincronizado;
+    }
+    if (fotoHecha && !hayCambiosPendientes()) marcarSincronizado();
+    return fotoHecha;
+  }
+
+  function aplicarColaFotoAlPerfil() {
+    const cola = leerColaFoto();
+    if (!cola || !perfil) return;
+    perfil.foto = cola.foto || null;
+    perfil.tieneFoto = Boolean(cola.foto);
+  }
+
   function guardarSesion(datos) {
     const token = datos.sesion?.token || datos.token || "";
     if (!token || !datos.usuario) throw new Error("El servidor no ha devuelto una sesión válida.");
     perfil = datos.usuario;
+    aplicarColaFotoAlPerfil();
     try {
       sessionStorage.setItem(CLAVE_TOKEN, token);
       sessionStorage.setItem(CLAVE_PERFIL, JSON.stringify(perfil));
@@ -1587,8 +1783,19 @@
       return false;
     }
     if (sincronizacionEnEspera && modo === "fusionar") return false;
+    if (navigator.onLine === false) {
+      if (modo === "fusionar") encolarSincronizacion();
+      marcarSinConexion();
+      if (avisar) {
+        mensaje("Sin conexión. Tus cambios quedan guardados en este navegador " +
+          "y se sincronizarán solos al volver la conexión.", "", "cuenta");
+      }
+      programarReintentoConexion();
+      return false;
+    }
     sincronizando = true;
-    ocupados(true, elementoCargando);
+    pintarConexion();
+    ocupados(Boolean(avisar || elementoCargando), elementoCargando);
     if (avisar) mensaje("Sincronizando tu biblioteca…");
     let necesitaResincronizar = false;
     try {
@@ -1615,15 +1822,26 @@
       marcarPropietario();
       aplicarAjustesRemotos();
       sincronizacionEnEspera = false;
+      if (!necesitaResincronizar) limpiarColaSincronizacion();
       try {
         localStorage.setItem(CLAVE_ULTIMA_SINCRONIZACION, String(Date.now()));
       } catch {}
       pintarTodo();
       if (modo !== "soloCuenta") detectarAvisoFavorito(previo, estado);
+      if (!hayCambiosPendientes()) marcarSincronizado();
+      else pintarConexion();
       if (avisar) mensaje("Biblioteca sincronizada con tu cuenta.", "bien");
       return true;
     } catch (fallo) {
-      if (manejarFalloCuenta(fallo)) {
+      if (fallo && fallo.sinConexion) {
+        if (modo === "fusionar") encolarSincronizacion();
+        marcarSinConexion();
+        programarReintentoConexion();
+        if (avisar) {
+          mensaje("Sin conexión. Tus cambios quedan guardados en este navegador " +
+            "y se sincronizarán solos al volver la conexión.", "", "cuenta");
+        }
+      } else if (manejarFalloCuenta(fallo)) {
       } else if (avisar) {
         mensaje(fallo.message, "error");
       }
@@ -1631,14 +1849,253 @@
     } finally {
       sincronizando = false;
       ocupados(false);
+      pintarConexion();
       if (necesitaResincronizar) programarSincronizacion();
     }
   }
 
   function programarSincronizacion() {
     if (!haySesion() || sincronizacionEnEspera || debeCambiarContrasena()) return;
+    encolarSincronizacion();
+    if (navigator.onLine === false || estadoConexion === "sinConexion") {
+      marcarSinConexion();
+      programarReintentoConexion();
+      return;
+    }
     clearTimeout(temporizadorSincronizacion);
     temporizadorSincronizacion = setTimeout(() => sincronizar("fusionar", false), 900);
+  }
+
+  function pintarAvatar(elemento, foto, inicial) {
+    const fotoValida = logica.fotoSegura(foto);
+    elemento.replaceChildren();
+    if (!fotoValida) {
+      elemento.textContent = inicial;
+      return;
+    }
+    const imagen = document.createElement("img");
+    imagen.src = fotoValida;
+    imagen.alt = "";
+    imagen.decoding = "async";
+    elemento.append(imagen);
+  }
+
+  function fotoInvitado() {
+    try {
+      return logica.fotoSegura(localStorage.getItem(CLAVE_FOTO_INVITADO) || "");
+    } catch {
+      return "";
+    }
+  }
+
+  async function procesarColaFoto() {
+    const cola = leerColaFoto();
+    if (!cola || procesandoColaFoto || !haySesion()) return false;
+    if (navigator.onLine === false) {
+      marcarSinConexion();
+      programarReintentoConexion();
+      return false;
+    }
+    procesandoColaFoto = true;
+    try {
+      const datos = cola.foto
+        ? await peticion("/perfil/foto", {
+            metodo: "PUT", autenticada: true, cuerpo: { foto: cola.foto }
+          })
+        : await peticion("/perfil/foto", { metodo: "DELETE", autenticada: true });
+      try {
+        localStorage.removeItem(CLAVE_COLA_FOTO);
+      } catch {}
+      if (datos.usuario) {
+        perfil = datos.usuario;
+        guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
+      }
+      rankingCargadoEn = 0;
+      pintarCuenta();
+      return true;
+    } catch (fallo) {
+      if (fallo && fallo.sinConexion) {
+        marcarSinConexion();
+        programarReintentoConexion();
+        return false;
+      }
+      try {
+        localStorage.removeItem(CLAVE_COLA_FOTO);
+      } catch {}
+      if (!manejarFalloCuenta(fallo)) {
+        mensaje(fallo.message || "No se ha podido guardar la foto.", "error", "cuenta");
+        try {
+          const datos = await peticion("/perfil", { autenticada: true });
+          if (datos.usuario) {
+            perfil = datos.usuario;
+            guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
+          }
+        } catch {}
+        pintarCuenta();
+      }
+      return false;
+    } finally {
+      procesandoColaFoto = false;
+    }
+  }
+
+  async function aplicarFotoCuenta(foto) {
+    if (!haySesion()) return;
+    if (debeCambiarContrasena()) {
+      mostrarCambioObligatorio();
+      mensaje(logica.MENSAJE_CAMBIO_OBLIGATORIO, "error", "cuenta");
+      return;
+    }
+    perfil.foto = foto || null;
+    perfil.tieneFoto = Boolean(foto);
+    guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
+    guardarJson(localStorage, CLAVE_COLA_FOTO, {
+      propietario: correoSesion(), foto: foto || null, desde: Date.now()
+    });
+    pintarCuenta();
+    const hecha = await procesarColaFoto();
+    if (hecha) {
+      mensaje(foto ? "Foto de perfil guardada." : "Foto de perfil quitada. " +
+        "Vuelves a aparecer con tu inicial.", "bien", "cuenta");
+      if (!hayCambiosPendientes()) marcarSincronizado();
+    } else if (leerColaFoto()) {
+      mensaje(foto
+        ? "Foto guardada en este navegador. Se subirá a tu cuenta cuando vuelva la conexión."
+        : "Foto quitada en este navegador. Se quitará de tu cuenta cuando vuelva la conexión.",
+        "", "cuenta");
+    }
+  }
+
+  function aplicarFotoInvitado(foto) {
+    try {
+      if (foto) localStorage.setItem(CLAVE_FOTO_INVITADO, foto);
+      else localStorage.removeItem(CLAVE_FOTO_INVITADO);
+    } catch {}
+    pintarCuenta();
+    mensaje(foto
+      ? "Foto guardada solo en este navegador, como invitado."
+      : "Foto de invitado quitada.", "bien", "cuenta");
+  }
+
+  let destinoFoto = "cuenta";
+  let imagenRecorte = null;
+  let urlRecorte = "";
+  let zoomRecorte = 1;
+  let desplazamientoRecorte = { x: 0, y: 0 };
+  let arrastreRecorte = null;
+
+  function medidasRecorte() {
+    const anchoOriginal = imagenRecorte.naturalWidth || imagenRecorte.width;
+    const altoOriginal = imagenRecorte.naturalHeight || imagenRecorte.height;
+    const escala = Math.max(256 / anchoOriginal, 256 / altoOriginal) * zoomRecorte;
+    return {
+      anchoOriginal, altoOriginal,
+      ancho: anchoOriginal * escala, alto: altoOriginal * escala
+    };
+  }
+
+  function dibujarRecorte() {
+    if (!imagenRecorte) return;
+    const lienzo = $("fotoLienzo");
+    const medidas = medidasRecorte();
+    desplazamientoRecorte.x = Math.min(0,
+      Math.max(256 - medidas.ancho, desplazamientoRecorte.x));
+    desplazamientoRecorte.y = Math.min(0,
+      Math.max(256 - medidas.alto, desplazamientoRecorte.y));
+    const contexto = lienzo.getContext("2d");
+    contexto.clearRect(0, 0, 256, 256);
+    contexto.imageSmoothingEnabled = true;
+    contexto.imageSmoothingQuality = "high";
+    contexto.drawImage(imagenRecorte, desplazamientoRecorte.x,
+      desplazamientoRecorte.y, medidas.ancho, medidas.alto);
+  }
+
+  function cerrarRecorte() {
+    const dialogo = $("fotoDialogo");
+    if (dialogo.open) {
+      if (typeof dialogo.close === "function") dialogo.close();
+      else dialogo.removeAttribute("open");
+    }
+    if (urlRecorte) URL.revokeObjectURL(urlRecorte);
+    urlRecorte = "";
+    imagenRecorte = null;
+    arrastreRecorte = null;
+  }
+
+  async function abrirRecorte(archivo, destino) {
+    if (!archivo) return;
+    if (!String(archivo.type || "").startsWith("image/")) {
+      mensaje("Elige un archivo de imagen para tu foto de perfil.", "error", "cuenta");
+      return;
+    }
+    if (archivo.size > 15 * 1024 * 1024) {
+      mensaje("Esa imagen es demasiado grande. Elige una de menos de 15 MB.",
+        "error", "cuenta");
+      return;
+    }
+    destinoFoto = destino;
+    cerrarRecorte();
+    urlRecorte = URL.createObjectURL(archivo);
+    const imagen = new Image();
+    try {
+      await new Promise((resolver, rechazar) => {
+        imagen.onload = resolver;
+        imagen.onerror = rechazar;
+        imagen.src = urlRecorte;
+      });
+    } catch {
+      cerrarRecorte();
+      mensaje("No hemos podido leer esa imagen en este navegador. Prueba con una foto JPG o PNG.",
+        "error", "cuenta");
+      return;
+    }
+    imagenRecorte = imagen;
+    zoomRecorte = 1;
+    $("fotoZoom").value = "100";
+    const medidas = medidasRecorte();
+    desplazamientoRecorte = {
+      x: (256 - medidas.ancho) / 2, y: (256 - medidas.alto) / 2
+    };
+    dibujarRecorte();
+    const dialogo = $("fotoDialogo");
+    if (typeof dialogo.showModal === "function") dialogo.showModal();
+    else dialogo.setAttribute("open", "");
+    $("fotoZoom").focus({ preventScroll: true });
+  }
+
+  function lienzoABlob(lienzo, calidad) {
+    return new Promise(resolver => lienzo.toBlob(resolver, "image/jpeg", calidad));
+  }
+
+  async function confirmarRecorte() {
+    if (!imagenRecorte) return;
+    const boton = $("fotoConfirmar");
+    boton.disabled = true;
+    try {
+      dibujarRecorte();
+      let blob = null;
+      for (const calidad of [0.86, 0.76, 0.66, 0.54, 0.42]) {
+        blob = await lienzoABlob($("fotoLienzo"), calidad);
+        if (blob && blob.size <= 60 * 1024) break;
+      }
+      if (!blob) throw new Error("sin blob");
+      const foto = await new Promise((resolver, rechazar) => {
+        const lector = new FileReader();
+        lector.onload = () => resolver(String(lector.result || ""));
+        lector.onerror = rechazar;
+        lector.readAsDataURL(blob);
+      });
+      if (!logica.fotoSegura(foto)) throw new Error("foto no válida");
+      const destino = destinoFoto;
+      cerrarRecorte();
+      if (destino === "invitado") aplicarFotoInvitado(foto);
+      else await aplicarFotoCuenta(foto);
+    } catch {
+      mensaje("No se ha podido preparar la foto. Prueba con otra imagen.",
+        "error", "cuenta");
+    } finally {
+      boton.disabled = false;
+    }
   }
 
   function pintarFortaleza() {
@@ -1759,6 +2216,7 @@
       return "eleccion";
     }
     $("cuentaEleccion").classList.add("hidden");
+    await procesarColaFoto();
     const sincronizado = await sincronizar("fusionar", false);
     return sincronizado ? "bien" : "sinSincronizar";
   }
@@ -2016,6 +2474,8 @@
       try {
         localStorage.setItem(CLAVE_INVITADO, "1");
         localStorage.removeItem(CLAVE_PROPIETARIO);
+        localStorage.removeItem(CLAVE_COLA_SINCRONIZACION);
+        localStorage.removeItem(CLAVE_COLA_FOTO);
       } catch {}
       pintarTodo();
       mensaje("Cuenta borrada. Sigues como invitado y tu biblioteca continúa en este navegador.", "bien", "cuenta");
@@ -2200,7 +2660,8 @@
     if (aviso) aviso.classList.toggle("hidden", !obligatorio);
     if (!obligatorio) return;
     for (const identificador of ["cuentaSincronizar", "cuentaCambiarCuenta",
-      "perfilNombreGuardar", "cuentaPasarLocal", "cuentaSoloCuenta", "rankingVisible"]) {
+      "perfilNombreGuardar", "cuentaPasarLocal", "cuentaSoloCuenta", "rankingVisible",
+      "perfilFotoElegir", "perfilFotoQuitar"]) {
       const elemento = $(identificador);
       if (elemento) elemento.disabled = true;
     }
@@ -2229,6 +2690,14 @@
     elemento.className = "cuenta-mensaje" + (tipo ? " " + tipo : "");
   }
 
+  function crearAvatarRanking(entrada, clase) {
+    const avatar = document.createElement("span");
+    avatar.className = clase;
+    avatar.setAttribute("aria-hidden", "true");
+    pintarAvatar(avatar, entrada.foto, logica.inicialPerfil(entrada.nombre, ""));
+    return avatar;
+  }
+
   function pintarRanking(datos) {
     const zona = $("rankingCategorias");
     zona.replaceChildren();
@@ -2253,8 +2722,12 @@
         const puesto = document.createElement("div");
         puesto.className = "ranking-podio-puesto" +
           (entrada.posicion === 1 ? " primero" : "");
-        puesto.append(textoElemento("span", "ranking-podio-medalla",
+        const medalla = document.createElement("span");
+        medalla.className = "ranking-podio-medalla";
+        medalla.append(crearAvatarRanking(entrada, "ranking-avatar-podio"));
+        medalla.append(textoElemento("span", "ranking-podio-posicion",
           String(entrada.posicion)));
+        puesto.append(medalla);
         puesto.append(textoElemento("span", "ranking-podio-nombre", entrada.nombre));
         puesto.append(textoElemento("span", "ranking-podio-valor",
           logica.formatoValorRanking(clave, entrada.valor)));
@@ -2268,6 +2741,7 @@
           const fila = document.createElement("li");
           fila.className = "ranking-fila";
           fila.append(textoElemento("span", "ranking-posicion", String(entrada.posicion)));
+          fila.append(crearAvatarRanking(entrada, "ranking-avatar"));
           fila.append(textoElemento("span", "ranking-nombre", entrada.nombre));
           fila.append(textoElemento("span", "ranking-valor",
             logica.formatoValorRanking(clave, entrada.valor)));
@@ -2279,9 +2753,34 @@
     }
   }
 
+  function rankingGuardado(periodo) {
+    const guardado = leerJson(localStorage, CLAVE_RANKING_GUARDADO, null);
+    if (!guardado || typeof guardado !== "object" || !guardado[periodo]) return null;
+    return logica.limpiarRanking(guardado[periodo]);
+  }
+
+  function guardarRanking(datos) {
+    const guardado = leerJson(localStorage, CLAVE_RANKING_GUARDADO, {});
+    const copia = JSON.parse(JSON.stringify(datos));
+    for (const entradas of Object.values(copia.categorias || {})) {
+      for (const entrada of entradas) entrada.foto = null;
+    }
+    guardado[datos.periodo] = copia;
+    guardarJson(localStorage, CLAVE_RANKING_GUARDADO, guardado);
+  }
+
   async function cargarRanking(forzar = false) {
     if (!forzar && rankingCargadoEn && Date.now() - rankingCargadoEn < 60000) return;
     const secuencia = ++secuenciaRanking;
+    const guardado = rankingGuardado(rankingPeriodo);
+    if (navigator.onLine === false && guardado) {
+      pintarPeriodoRanking();
+      pintarRanking(guardado);
+      mensajeRanking("Sin conexión: te enseñamos el último ranking guardado en " +
+        "este navegador. Se actualizará solo cuando vuelva la conexión.");
+      marcarSinConexion();
+      return;
+    }
     mensajeRanking("Cargando el ranking…");
     $("rankingCategorias").setAttribute("aria-busy", "true");
     try {
@@ -2291,14 +2790,22 @@
       rankingPeriodo = datos.periodo;
       pintarPeriodoRanking();
       pintarRanking(datos);
+      guardarRanking(datos);
       rankingCargadoEn = Date.now();
       mensajeRanking(datos.periodo === "total"
         ? "Clasificaciones de todo el tiempo registrado. Las identificaciones cuentan los últimos 180 días, que es lo que se conserva."
         : "Clasificaciones de los últimos 7 días.");
     } catch (fallo) {
       if (secuencia !== secuenciaRanking) return;
-      mensajeRanking("No se ha podido cargar el ranking ahora mismo. " +
-        "La radio sigue sonando; inténtalo de nuevo en un momento.", "error");
+      if (guardado) {
+        pintarRanking(guardado);
+        mensajeRanking("Sin conexión ahora mismo: te enseñamos el último ranking " +
+          "guardado en este navegador. Tu biblioteca sigue disponible.");
+      } else {
+        mensajeRanking("No se ha podido cargar el ranking ahora mismo. " +
+          "Tu biblioteca y tus estadísticas siguen aquí; inténtalo de nuevo en un momento.",
+          "error");
+      }
     } finally {
       $("rankingCategorias").removeAttribute("aria-busy");
     }
@@ -2386,16 +2893,28 @@
         (resumen.diasConEscucha === 1 ? " día" : " días")
       : "Tu tiempo de escucha y tus temas";
     pintarPreferencias();
+    pintarAvatar($("invitadoAvatar"), invitado ? fotoInvitado() : "", "I");
+    $("invitadoFotoQuitar").classList.toggle("hidden", !(invitado && fotoInvitado()));
     if (sesion) {
-      $("perfilAvatar").textContent = logica.inicialPerfil(perfil.nombre, perfil.correo);
+      pintarAvatar($("perfilAvatar"), perfil.foto,
+        logica.inicialPerfil(perfil.nombre, perfil.correo));
+      $("perfilFotoQuitar").classList.toggle("hidden", !logica.fotoSegura(perfil.foto));
+      $("perfilFotoElegir").textContent = logica.fotoSegura(perfil.foto)
+        ? "Cambiar foto" : "Elegir foto";
       $("cuentaNombreVisible").textContent = perfil.nombre || "Tu cuenta KEBRAO";
       $("cuentaCorreoVisible").textContent = perfil.correo || "";
       $("cuentaRol").textContent = perfil.rol === "administrador" ? "Administrador" : "Usuario";
       const ultima = Number(localStorage.getItem(CLAVE_ULTIMA_SINCRONIZACION) || 0);
       $("cuentaUltimaSincronizacion").textContent = debeCambiarContrasena()
         ? "Cambio de contraseña pendiente"
+        : estadoConexion === "sinConexion"
+        ? (hayCambiosPendientes() ? "Sin conexión · cambios guardados" : "Sin conexión")
+        : estadoConexion === "reconectando" || sincronizando
+        ? "Reconectando y sincronizando…"
         : sincronizacionEnEspera
         ? "Sincronización en espera"
+        : hayCambiosPendientes()
+        ? "Cambios pendientes de sincronizar"
         : ultima ? "Sincronizado " + fechaTexto(ultima) : "Sin sincronizar todavía";
       $("perfilRacha").textContent = String(racha);
       $("perfilEscucha").textContent = duracionTexto(resumen.segundos);
@@ -2409,7 +2928,10 @@
     if (!debeCambiarContrasena()) {
       $("perfilNombre").disabled = false;
       $("rankingVisible").disabled = false;
+      $("perfilFotoElegir").disabled = false;
+      $("perfilFotoQuitar").disabled = false;
     }
+    pintarConexion();
     aplicarRestriccionesCambioObligatorio();
   }
 
@@ -3245,6 +3767,90 @@
       pintarTodo();
       detectarAvisoFavorito(previo, nuevo);
     });
+    $("perfilFotoElegir").addEventListener("click", () => $("perfilFotoArchivo").click());
+    $("perfilFotoArchivo").addEventListener("change", evento => {
+      const archivo = evento.target.files && evento.target.files[0];
+      evento.target.value = "";
+      abrirRecorte(archivo, "cuenta");
+    });
+    $("perfilFotoQuitar").addEventListener("click", () => aplicarFotoCuenta(null));
+    $("invitadoFotoElegir").addEventListener("click", () => $("invitadoFotoArchivo").click());
+    $("invitadoFotoArchivo").addEventListener("change", evento => {
+      const archivo = evento.target.files && evento.target.files[0];
+      evento.target.value = "";
+      abrirRecorte(archivo, "invitado");
+    });
+    $("invitadoFotoQuitar").addEventListener("click", () => aplicarFotoInvitado(null));
+    $("fotoZoom").addEventListener("input", evento => {
+      const zoomNuevo = Math.max(1, Math.min(3, Number(evento.target.value) / 100 || 1));
+      const factor = zoomNuevo / zoomRecorte;
+      desplazamientoRecorte = {
+        x: 128 - (128 - desplazamientoRecorte.x) * factor,
+        y: 128 - (128 - desplazamientoRecorte.y) * factor
+      };
+      zoomRecorte = zoomNuevo;
+      dibujarRecorte();
+    });
+    const lienzoFoto = $("fotoLienzo");
+    lienzoFoto.addEventListener("pointerdown", evento => {
+      arrastreRecorte = { x: evento.clientX, y: evento.clientY };
+      lienzoFoto.setPointerCapture(evento.pointerId);
+    });
+    lienzoFoto.addEventListener("pointermove", evento => {
+      if (!arrastreRecorte) return;
+      const escala = 256 / Math.max(1, lienzoFoto.getBoundingClientRect().width);
+      desplazamientoRecorte.x += (evento.clientX - arrastreRecorte.x) * escala;
+      desplazamientoRecorte.y += (evento.clientY - arrastreRecorte.y) * escala;
+      arrastreRecorte = { x: evento.clientX, y: evento.clientY };
+      dibujarRecorte();
+    });
+    lienzoFoto.addEventListener("pointerup", () => { arrastreRecorte = null; });
+    lienzoFoto.addEventListener("pointercancel", () => { arrastreRecorte = null; });
+    $("fotoConfirmar").addEventListener("click", confirmarRecorte);
+    $("fotoCancelar").addEventListener("click", cerrarRecorte);
+    $("fotoDialogo").addEventListener("cancel", evento => {
+      evento.preventDefault();
+      cerrarRecorte();
+    });
+    addEventListener("offline", () => {
+      marcarSinConexion();
+      if (haySesion() && hayCambiosPendientes()) programarReintentoConexion();
+      pintarCuenta();
+    });
+    addEventListener("online", () => {
+      intentosReconexion = 0;
+      clearTimeout(temporizadorReconexion);
+      const habiaPendientes = haySesion() && hayCambiosPendientes();
+      estadoConexion = "reconectando";
+      pintarConexion();
+      pintarCuenta();
+      if (vistaActual === "ranking") {
+        rankingCargadoEn = 0;
+        cargarRanking(true);
+      }
+      if (habiaPendientes) {
+        procesarPendientesConexion().then(() => {
+          if (!hayCambiosPendientes()) marcarSincronizado();
+          pintarCuenta();
+        });
+      } else {
+        estadoConexion = "enLinea";
+        pintarConexion();
+        pintarCuenta();
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      if (navigator.onLine === false) {
+        marcarSinConexion();
+        return;
+      }
+      if (haySesion() && hayCambiosPendientes()) {
+        estadoConexion = "reconectando";
+        pintarConexion();
+        procesarPendientesConexion();
+      }
+    });
     addEventListener("kebrao-ajustes", evento => {
       if (aplicandoAjustesRemotos || evento.detail?.desdeCuenta) return;
       const ahora = Date.now();
@@ -3268,11 +3874,19 @@
     if (bienvenidaVisible) mostrarBienvenida();
     else ocultarBienvenida();
     detectarTokenRecuperacion();
+    pintarConexion();
     if (!haySesion()) return;
+    if (navigator.onLine === false) {
+      marcarSinConexion();
+      pintarTodo();
+      programarReintentoConexion();
+      return;
+    }
     try {
       const datos = await peticion("/perfil", { autenticada: true });
       if (datos.usuario) {
         perfil = datos.usuario;
+        aplicarColaFotoAlPerfil();
         guardarJson(sessionStorage, CLAVE_PERFIL, perfil);
       }
       if (logica.estadoCuenta(perfil) === "bloqueada") {
@@ -3295,9 +3909,16 @@
         pintarCuenta();
         return;
       }
+      await procesarColaFoto();
       await sincronizar("fusionar", false);
     } catch (fallo) {
-      manejarFalloCuenta(fallo);
+      if (fallo && fallo.sinConexion) {
+        marcarSinConexion();
+        pintarTodo();
+        programarReintentoConexion();
+      } else {
+        manejarFalloCuenta(fallo);
+      }
     }
   }
 

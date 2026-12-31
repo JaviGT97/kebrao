@@ -644,3 +644,56 @@ body.con-mini{padding-bottom:104px}
 @media(prefers-reduced-motion:reduce){
   .aviso-favorito{animation:none!important}
 }
+.aviso-conexion{
+  border:1px solid rgba(200,255,46,.45);background:rgba(200,255,46,.08);
+  color:var(--kebrao-hueso);border-radius:16px;padding:13px 16px;margin-top:12px;
+  font-size:14px;line-height:1.55;overflow-wrap:anywhere;
+}
+.aviso-conexion.hidden{display:none}
+.aviso-conexion[data-estado="sinConexion"]{border-color:var(--kebrao-borde-fuerte);background:#101010}
+.perfil-avatar{overflow:hidden}
+.perfil-avatar img{width:100%;height:100%;display:block;object-fit:cover;border-radius:50%}
+.ranking-avatar,.ranking-avatar-podio{
+  flex:none;display:grid;place-items:center;overflow:hidden;border-radius:50%;
+  background:var(--kebrao-lima);color:var(--kebrao-negro);font:950 15px/1 var(--sans);
+}
+.ranking-avatar{width:40px;height:40px}
+.ranking-avatar img,.ranking-avatar-podio img{width:100%;height:100%;display:block;object-fit:cover}
+.ranking-podio-medalla{position:relative;width:56px;height:56px;border:0;background:transparent}
+.ranking-podio-puesto.primero .ranking-podio-medalla{width:68px;height:68px;background:transparent}
+.ranking-avatar-podio{width:56px;height:56px;font-size:22px;box-shadow:0 0 0 3px rgba(200,255,46,.22)}
+.ranking-podio-puesto.primero .ranking-avatar-podio{width:68px;height:68px;font-size:27px;box-shadow:0 0 0 4px rgba(200,255,46,.4)}
+.ranking-podio-posicion{
+  position:absolute;right:-4px;bottom:-4px;width:24px;height:24px;display:grid;place-items:center;
+  border-radius:50%;background:var(--kebrao-hueso);color:var(--kebrao-negro);
+  border:2px solid #0e0e0e;font:900 12px var(--mono);
+}
+.ranking-podio-puesto.primero .ranking-podio-posicion{background:var(--kebrao-lima)}
+.foto-dialogo{
+  width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;
+  border:1px solid var(--kebrao-borde-fuerte);border-radius:28px;padding:0;
+  background:#101010;color:var(--kebrao-hueso);box-shadow:var(--kebrao-sombra);
+}
+.foto-dialogo::backdrop{background:rgba(0,0,0,.74);backdrop-filter:blur(7px)}
+.foto-tarjeta{padding:24px;display:grid;gap:14px}
+.foto-tarjeta .cuenta-titulo{margin-top:0}
+.foto-lienzo-marco{
+  width:min(280px,78vw);aspect-ratio:1;margin:4px auto;border-radius:50%;overflow:hidden;
+  border:3px solid rgba(200,255,46,.55);background:#000;touch-action:none;cursor:grab;
+}
+.foto-lienzo-marco:active{cursor:grabbing}
+.foto-lienzo-marco canvas{width:100%;height:100%;display:block}
+.foto-zoom-etiqueta{font-weight:850}
+.foto-tarjeta input[type="range"]{width:100%;min-height:44px;accent-color:var(--kebrao-lima)}
+.foto-botones{margin-top:2px}
+.foto-dialogo button:focus-visible,.foto-dialogo input:focus-visible{
+  outline:3px solid var(--kebrao-hueso);outline-offset:3px;box-shadow:0 0 0 6px rgba(200,255,46,.28);
+}
+@media(max-width:380px){
+  .ranking-avatar{width:36px;height:36px}
+  .ranking-podio-medalla{width:48px;height:48px}
+  .ranking-avatar-podio{width:48px;height:48px;font-size:19px}
+  .ranking-podio-puesto.primero .ranking-podio-medalla{width:58px;height:58px}
+  .ranking-podio-puesto.primero .ranking-avatar-podio{width:58px;height:58px;font-size:23px}
+  .foto-tarjeta{padding:18px}
+}

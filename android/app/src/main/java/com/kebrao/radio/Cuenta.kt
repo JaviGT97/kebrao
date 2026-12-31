@@ -29,7 +29,8 @@ data class UsuarioCuenta(
     val bloqueadoEn: String = "",
     val motivoBloqueo: String = "",
     val debeCambiarContrasena: Boolean = false,
-    val apareceEnRanking: Boolean? = null
+    val apareceEnRanking: Boolean? = null,
+    val foto: String? = null
 )
 
 
@@ -73,10 +74,18 @@ object Cuenta {
     private const val CLAVE_VOLUMEN_WEB_VALOR = "ajuste_volumen_web_valor"
     private const val CLAVE_VOLUMEN_WEB_FECHA = "ajuste_volumen_web_actualizado_en"
     private const val CLAVE_RANKING_VISIBLE = "ranking_visible"
+    private const val CLAVE_FOTO_CUENTA = "foto_cuenta"
+    private const val CLAVE_FOTO_CORREO = "foto_correo"
+    private const val CLAVE_FOTO_LOCAL = "foto_local"
+    private const val CLAVE_COLA_PENDIENTE = "cola_pendiente"
     private val clavesAjustes = listOf(
         AJUSTE_SONIDO, AJUSTE_GANANCIA, AJUSTE_AUTOMATICO, AJUSTE_INTERVALO
     )
     private val bloqueoSincronizacion = Any()
+    private val bloqueoCola = Any()
+    @Volatile
+    private var procesandoCola = false
+    private var ultimaRecuperacionEn = 0L
     private val bloqueoDetecciones = Any()
     private val bloqueoAjustes = Any()
     private val principal = Handler(Looper.getMainLooper())
@@ -121,7 +130,8 @@ object Cuenta {
             preferencias.getString(CLAVE_ROL, "") ?: "",
             debeCambiarContrasena =
                 preferencias.getBoolean(CLAVE_DEBE_CAMBIAR, false),
-            apareceEnRanking = aparecerEnRanking(contexto)
+            apareceEnRanking = aparecerEnRanking(contexto),
+            foto = fotoActual(contexto) ?: ""
         )
     }
 
@@ -200,8 +210,17 @@ object Cuenta {
             objeto.optBoolean("apareceEnRanking", true)
         } else {
             null
-        }
+        },
+        foto = fotoDesdeObjeto(objeto)
     )
+
+    private fun fotoDesdeObjeto(objeto: JSONObject): String? {
+        val campo = listOf("foto", "datosUrl", "dataUrl", "fotoPerfil", "avatar")
+            .firstOrNull { objeto.has(it) } ?: return null
+        if (objeto.isNull(campo)) return ""
+        val valor = objeto.optString(campo).trim()
+        return if (ReglasFoto.datosUrlValidos(valor)) valor else ""
+    }
 
     private fun guardarDatosUsuario(
         preferencias: SharedPreferences,
@@ -213,8 +232,120 @@ object Cuenta {
             .putString(CLAVE_ROL, usuario.rol)
             .putBoolean(CLAVE_DEBE_CAMBIAR, usuario.debeCambiarContrasena)
         usuario.apareceEnRanking?.let { editor.putBoolean(CLAVE_RANKING_VISIBLE, it) }
+        val fotoPendiente = synchronized(bloqueoCola) {
+            leerColaDesdePreferencias(preferencias).any { operacion ->
+                operacion.optString("tipo") in setOf("foto_subir", "foto_quitar")
+            }
+        }
+        if (!fotoPendiente) {
+            usuario.foto?.let { foto ->
+                if (foto.isBlank()) {
+                    editor.remove(CLAVE_FOTO_CUENTA)
+                } else {
+                    editor.putString(CLAVE_FOTO_CUENTA, foto)
+                }
+                editor.putString(CLAVE_FOTO_CORREO, usuario.correo)
+            }
+        }
         editor.apply()
     }
+
+    fun fotoActual(contexto: Context): String? {
+        val preferencias = preferencias(contexto)
+        val foto = if (tokenActual(contexto) != null) {
+            val correo = preferencias.getString(CLAVE_CORREO, "") ?: ""
+            val correoFoto = preferencias.getString(CLAVE_FOTO_CORREO, "") ?: ""
+            if (EleccionFusion.mismaCuenta(correoFoto, correo)) {
+                preferencias.getString(CLAVE_FOTO_CUENTA, "") ?: ""
+            } else {
+                ""
+            }
+        } else {
+            preferencias.getString(CLAVE_FOTO_LOCAL, "") ?: ""
+        }
+        return foto.takeIf { ReglasFoto.datosUrlValidos(it) }
+    }
+
+    fun guardarFotoLocal(contexto: Context, datosUrl: String?) {
+        val editor = preferencias(contexto).edit()
+        if (datosUrl.isNullOrBlank()) {
+            editor.remove(CLAVE_FOTO_LOCAL)
+        } else {
+            editor.putString(CLAVE_FOTO_LOCAL, datosUrl)
+        }
+        editor.apply()
+    }
+
+    private fun guardarFotoCuentaEnCache(contexto: Context, datosUrl: String?) {
+        val preferencias = preferencias(contexto)
+        val editor = preferencias.edit()
+            .putString(CLAVE_FOTO_CORREO, preferencias.getString(CLAVE_CORREO, "") ?: "")
+        if (datosUrl.isNullOrBlank()) {
+            editor.remove(CLAVE_FOTO_CUENTA)
+        } else {
+            editor.putString(CLAVE_FOTO_CUENTA, datosUrl)
+        }
+        editor.apply()
+    }
+
+    fun subirFoto(contexto: Context, datosUrl: String): Boolean {
+        if (!ReglasFoto.datosUrlValidos(datosUrl)) {
+            throw ExcepcionCuenta("La foto no es válida. Elige otra imagen.", 400)
+        }
+        if (debeCambiarContrasena(contexto)) {
+            throw ExcepcionCuenta(
+                EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO,
+                403,
+                EstadoCuenta.CODIGO_CAMBIO_REQUERIDO
+            )
+        }
+        val anterior = fotoActual(contexto)
+        guardarFotoCuentaEnCache(contexto, datosUrl)
+        return try {
+            val respuesta = peticionFoto(contexto, "PUT", JSONObject().put("foto", datosUrl))
+            val objeto = respuesta.optJSONObject("usuario") ?: respuesta
+            fotoDesdeObjeto(objeto)?.let { guardarFotoCuentaEnCache(contexto, it) }
+            true
+        } catch (excepcion: ExcepcionCuenta) {
+            if (ReglasCola.esErrorDeRed(excepcion.codigo)) {
+                encolar(contexto, operacion("foto_subir", contexto).put("foto", datosUrl))
+                false
+            } else {
+                guardarFotoCuentaEnCache(contexto, anterior)
+                throw excepcion
+            }
+        }
+    }
+
+    fun quitarFoto(contexto: Context): Boolean {
+        if (debeCambiarContrasena(contexto)) {
+            throw ExcepcionCuenta(
+                EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO,
+                403,
+                EstadoCuenta.CODIGO_CAMBIO_REQUERIDO
+            )
+        }
+        val anterior = fotoActual(contexto)
+        guardarFotoCuentaEnCache(contexto, null)
+        return try {
+            peticion(contexto, "DELETE", "/perfil/foto", null, true)
+            true
+        } catch (excepcion: ExcepcionCuenta) {
+            if (ReglasCola.esErrorDeRed(excepcion.codigo)) {
+                encolar(contexto, operacion("foto_quitar", contexto))
+                false
+            } else {
+                guardarFotoCuentaEnCache(contexto, anterior)
+                throw excepcion
+            }
+        }
+    }
+
+    private fun peticionFoto(
+        contexto: Context,
+        metodo: String,
+        cuerpo: JSONObject
+    ): JSONObject = peticion(contexto, metodo, "/perfil/foto", cuerpo, true)
 
     private fun comprobarNoBloqueado(contexto: Context, usuario: UsuarioCuenta) {
         if (usuario.bloqueado) {
@@ -271,6 +402,18 @@ object Cuenta {
             if (EstadoCuenta.requiereCambio(excepcion.codigoApi)) {
                 preferencias(contexto).edit()
                     .putBoolean(CLAVE_DEBE_CAMBIAR, true).apply()
+            }
+            if (ReglasCola.esErrorDeRed(excepcion.codigo)) {
+                encolar(
+                    contexto,
+                    operacion("nombre", contexto).put("nombre", nombreLimpio)
+                )
+                preferencias(contexto).edit()
+                    .putString(CLAVE_NOMBRE, nombreLimpio).apply()
+                return usuarioActual(contexto) ?: UsuarioCuenta(
+                    preferencias(contexto).getString(CLAVE_CORREO, "") ?: "",
+                    nombreLimpio, ""
+                )
             }
             throw excepcion
         }
@@ -442,8 +585,13 @@ object Cuenta {
             )
             return
         }
+        if (!Conexion.hayConexion(contextoAplicacion)) {
+            alTerminar?.invoke(false)
+            return
+        }
         Thread {
             val exito = try {
+                procesarCola(contextoAplicacion)
                 sincronizar(contextoAplicacion, forzado)
             } catch (_: Exception) {
                 false
@@ -480,6 +628,10 @@ object Cuenta {
                 .apply()
         }
         val momento = if (tema.momento > 0L) tema.momento else ahora
+        if (!Conexion.hayConexion(contextoAplicacion)) {
+            encolarDeteccion(contextoAplicacion, correo, huella, tema, momento)
+            return
+        }
         Thread {
             try {
                 val correoActual =
@@ -517,10 +669,39 @@ object Cuenta {
                         preferencias(contextoAplicacion).edit()
                             .putBoolean(CLAVE_AVISO_BLOQUEO, true).apply()
                     }
+                } else if (ReglasCola.esErrorDeRed(excepcion.codigo) ||
+                    excepcion.codigo == 429 || excepcion.codigo >= 500
+                ) {
+                    encolarDeteccion(contextoAplicacion, correo, huella, tema, momento)
                 }
             } catch (_: Exception) {
+                encolarDeteccion(contextoAplicacion, correo, huella, tema, momento)
             }
         }.start()
+    }
+
+    private fun encolarDeteccion(
+        contexto: Context,
+        correo: String,
+        huella: String,
+        tema: TemaReconocido,
+        momento: Long
+    ) {
+        if (ReglasCola.deteccionCaducada(momento, System.currentTimeMillis())) return
+        val operacion = JSONObject()
+            .put("tipo", "deteccion")
+            .put("correo", correo)
+            .put("huella", huella)
+            .put("titulo", tema.titulo.trim().take(300))
+            .put("artista", tema.artista.trim().take(300))
+            .put("momento", momento)
+        if (tema.genero.isNotBlank()) operacion.put("genero", tema.genero.trim().take(300))
+        if (tema.album.isNotBlank()) operacion.put("album", tema.album.trim().take(300))
+        if (tema.sello.isNotBlank()) operacion.put("sello", tema.sello.trim().take(300))
+        if (tema.lanzamiento.isNotBlank()) {
+            operacion.put("lanzamiento", tema.lanzamiento.trim().take(300))
+        }
+        encolar(contexto, operacion)
     }
 
     private fun leerUltimasDetecciones(contexto: Context): MutableMap<String, Long> {
@@ -556,6 +737,13 @@ object Cuenta {
         ) {
             return
         }
+        if (!Conexion.hayConexion(contextoAplicacion)) {
+            encolar(
+                contextoAplicacion,
+                operacion("ranking_visible", contextoAplicacion).put("visible", aparecer)
+            )
+            return
+        }
         Thread {
             try {
                 peticion(
@@ -571,10 +759,224 @@ object Cuenta {
                         preferencias(contextoAplicacion).edit()
                             .putBoolean(CLAVE_AVISO_BLOQUEO, true).apply()
                     }
+                } else if (ReglasCola.esErrorDeRed(excepcion.codigo) ||
+                    excepcion.codigo == 429 || excepcion.codigo >= 500
+                ) {
+                    encolar(
+                        contextoAplicacion,
+                        operacion("ranking_visible", contextoAplicacion)
+                            .put("visible", aparecer)
+                    )
                 }
             } catch (_: Exception) {
             }
         }.start()
+    }
+
+    private fun operacion(tipo: String, contexto: Context): JSONObject = JSONObject()
+        .put("tipo", tipo)
+        .put("correo", preferencias(contexto).getString(CLAVE_CORREO, "") ?: "")
+        .put("creadaEn", System.currentTimeMillis())
+
+    private fun leerCola(contexto: Context): MutableList<JSONObject> =
+        leerColaDesdePreferencias(preferencias(contexto))
+
+    private fun leerColaDesdePreferencias(
+        preferencias: SharedPreferences
+    ): MutableList<JSONObject> {
+        val texto = preferencias.getString(CLAVE_COLA_PENDIENTE, "") ?: ""
+        if (texto.isBlank()) return mutableListOf()
+        return try {
+            val arreglo = JSONArray(texto)
+            MutableList(arreglo.length()) { indice ->
+                arreglo.optJSONObject(indice) ?: JSONObject()
+            }.filter { it.optString("tipo").isNotBlank() }.toMutableList()
+        } catch (_: Exception) {
+            mutableListOf()
+        }
+    }
+
+    private fun escribirCola(contexto: Context, cola: List<JSONObject>) {
+        val arreglo = JSONArray()
+        cola.forEach { arreglo.put(it) }
+        preferencias(contexto).edit()
+            .putString(CLAVE_COLA_PENDIENTE, arreglo.toString()).apply()
+    }
+
+    fun pendientes(contexto: Context): Int = synchronized(bloqueoCola) {
+        leerCola(contexto.applicationContext).size
+    }
+
+    private fun encolar(contexto: Context, nueva: JSONObject) {
+        synchronized(bloqueoCola) {
+            val cola = leerCola(contexto)
+            val tipo = nueva.optString("tipo")
+            when {
+                tipo in ReglasCola.TIPOS_UNICOS -> {
+                    cola.removeAll { existente ->
+                        val tipoExistente = existente.optString("tipo")
+                        tipoExistente == tipo ||
+                            (tipo == "foto_subir" && tipoExistente == "foto_quitar") ||
+                            (tipo == "foto_quitar" && tipoExistente == "foto_subir")
+                    }
+                }
+                tipo == "deteccion" -> {
+                    val huella = nueva.optString("huella")
+                    val momento = nueva.optLong("momento")
+                    if (cola.any { existente ->
+                            existente.optString("tipo") == "deteccion" &&
+                                existente.optString("huella") == huella &&
+                                existente.optLong("momento") == momento
+                        }
+                    ) {
+                        return
+                    }
+                }
+            }
+            cola.add(nueva)
+            while (cola.size > ReglasCola.MAXIMO_OPERACIONES) {
+                val indiceDeteccion = cola.indexOfFirst {
+                    it.optString("tipo") == "deteccion"
+                }
+                cola.removeAt(if (indiceDeteccion >= 0) indiceDeteccion else 0)
+            }
+            escribirCola(contexto, cola)
+        }
+    }
+
+    fun alRecuperarConexion(contexto: Context) {
+        val contextoAplicacion = contexto.applicationContext
+        val ahora = System.currentTimeMillis()
+        synchronized(bloqueoCola) {
+            if (ahora - ultimaRecuperacionEn < 15_000L) return
+            ultimaRecuperacionEn = ahora
+        }
+        procesarColaEnSegundoPlano(contextoAplicacion)
+        sincronizarEnSegundoPlano(contextoAplicacion, forzado = true)
+    }
+
+    fun procesarColaEnSegundoPlano(
+        contexto: Context,
+        alTerminar: ((Boolean) -> Unit)? = null
+    ) {
+        val contextoAplicacion = contexto.applicationContext
+        if (!haySesion(contextoAplicacion) ||
+            debeCambiarContrasena(contextoAplicacion) ||
+            !Conexion.hayConexion(contextoAplicacion)
+        ) {
+            alTerminar?.invoke(false)
+            return
+        }
+        Thread {
+            val exito = procesarCola(contextoAplicacion)
+            alTerminar?.invoke(exito)
+        }.start()
+    }
+
+    private fun procesarCola(contexto: Context): Boolean {
+        synchronized(bloqueoCola) {
+            if (procesandoCola) return false
+            procesandoCola = true
+        }
+        try {
+            while (true) {
+                if (!haySesion(contexto) || debeCambiarContrasena(contexto) ||
+                    !Conexion.hayConexion(contexto)
+                ) {
+                    return false
+                }
+                val operacion = synchronized(bloqueoCola) {
+                    leerCola(contexto).firstOrNull()
+                } ?: return true
+                val correoActual =
+                    preferencias(contexto).getString(CLAVE_CORREO, "") ?: ""
+                val correoOperacion = operacion.optString("correo")
+                if (correoOperacion.isNotBlank() &&
+                    !EleccionFusion.mismaCuenta(correoOperacion, correoActual)
+                ) {
+                    retirarDeCola(contexto, operacion)
+                    continue
+                }
+                try {
+                    ejecutarOperacion(contexto, operacion)
+                    retirarDeCola(contexto, operacion)
+                } catch (excepcion: ExcepcionCuenta) {
+                    when {
+                        excepcion.codigo == 401 ||
+                            EstadoCuenta.esBloqueada(excepcion.codigoApi) -> {
+                            limpiarSesion(contexto)
+                            if (EstadoCuenta.esBloqueada(excepcion.codigoApi)) {
+                                preferencias(contexto).edit()
+                                    .putBoolean(CLAVE_AVISO_BLOQUEO, true).apply()
+                            }
+                            return false
+                        }
+                        EstadoCuenta.requiereCambio(excepcion.codigoApi) -> {
+                            preferencias(contexto).edit()
+                                .putBoolean(CLAVE_DEBE_CAMBIAR, true).apply()
+                            return false
+                        }
+                        ReglasCola.debeDescartarTrasError(excepcion.codigo) ->
+                            retirarDeCola(contexto, operacion)
+                        else -> return false
+                    }
+                } catch (_: Exception) {
+                    return false
+                }
+            }
+        } finally {
+            synchronized(bloqueoCola) { procesandoCola = false }
+        }
+    }
+
+    private fun retirarDeCola(contexto: Context, operacion: JSONObject) {
+        synchronized(bloqueoCola) {
+            val cola = leerCola(contexto)
+            val indice = cola.indexOfFirst { it.toString() == operacion.toString() }
+            if (indice >= 0) {
+                cola.removeAt(indice)
+                escribirCola(contexto, cola)
+            }
+        }
+    }
+
+    private fun ejecutarOperacion(contexto: Context, operacion: JSONObject) {
+        when (operacion.optString("tipo")) {
+            "deteccion" -> {
+                val momento = operacion.optLong("momento")
+                if (ReglasCola.deteccionCaducada(momento, System.currentTimeMillis())) {
+                    return
+                }
+                val cuerpo = JSONObject()
+                    .put("titulo", operacion.optString("titulo").take(300))
+                    .put("artista", operacion.optString("artista").take(300))
+                    .put("momento", Instant.ofEpochMilli(momento).toString())
+                listOf("genero", "album", "sello", "lanzamiento").forEach { campo ->
+                    val valor = operacion.optString(campo)
+                    if (valor.isNotBlank()) cuerpo.put(campo, valor.take(300))
+                }
+                peticion(contexto, "POST", "/detecciones", cuerpo, true)
+            }
+            "nombre" -> peticion(
+                contexto, "PATCH", "/perfil",
+                JSONObject().put("nombre", operacion.optString("nombre").take(60)), true
+            )
+            "ranking_visible" -> peticion(
+                contexto, "PATCH", "/ranking/visibilidad",
+                JSONObject().put("visible", operacion.optBoolean("visible", true)), true
+            )
+            "foto_subir" -> {
+                val foto = operacion.optString("foto")
+                if (ReglasFoto.datosUrlValidos(foto)) {
+                    peticionFoto(contexto, "PUT", JSONObject().put("foto", foto))
+                    guardarFotoCuentaEnCache(contexto, foto)
+                }
+            }
+            "foto_quitar" -> {
+                peticion(contexto, "DELETE", "/perfil/foto", null, true)
+                guardarFotoCuentaEnCache(contexto, null)
+            }
+        }
     }
 
     fun sincronizar(contexto: Context, forzado: Boolean = false): Boolean =
@@ -650,7 +1052,14 @@ object Cuenta {
                     .apply()
             } else {
                 preferencias.edit()
-                    .putString(CLAVE_ULTIMO_ERROR, excepcion.message ?: "")
+                    .putString(
+                        CLAVE_ULTIMO_ERROR,
+                        if (ReglasCola.esErrorDeRed(excepcion.codigo)) {
+                            "Sin conexión. Se sincronizará solo al volver la conexión."
+                        } else {
+                            excepcion.message ?: ""
+                        }
+                    )
                     .apply()
             }
             if (excepcion.codigo == 401 ||
@@ -667,7 +1076,7 @@ object Cuenta {
             preferencias.edit()
                 .putString(
                     CLAVE_ULTIMO_ERROR,
-                    "No se ha podido sincronizar. Se reintentará más tarde."
+                    "Sin conexión. Se sincronizará solo al volver la conexión."
                 )
                 .apply()
             false
@@ -1223,6 +1632,21 @@ object Cuenta {
             .putBoolean(CLAVE_INVITADO, false)
             .putString(CLAVE_ULTIMO_ERROR, "")
         usuario.apareceEnRanking?.let { editor.putBoolean(CLAVE_RANKING_VISIBLE, it) }
+        val fotoConocida = usuario.foto
+        if (fotoConocida != null) {
+            if (fotoConocida.isBlank()) {
+                editor.remove(CLAVE_FOTO_CUENTA)
+            } else {
+                editor.putString(CLAVE_FOTO_CUENTA, fotoConocida)
+            }
+            editor.putString(CLAVE_FOTO_CORREO, usuario.correo)
+        } else if (!EleccionFusion.mismaCuenta(
+                preferencias.getString(CLAVE_FOTO_CORREO, "") ?: "", usuario.correo
+            )
+        ) {
+            editor.remove(CLAVE_FOTO_CUENTA)
+            editor.remove(CLAVE_FOTO_CORREO)
+        }
         if (EleccionFusion.pendienteAlEntrar(correoDatosLocales, usuario.correo)) {
             editor.putString(CLAVE_ELECCION_PENDIENTE, usuario.correo)
             editor.putBoolean(CLAVE_DESCARTAR_LOCAL, false)
@@ -1251,6 +1675,9 @@ object Cuenta {
             .putBoolean(CLAVE_DESCARTAR_LOCAL, false)
             .remove(CLAVE_ELECCION_PENDIENTE)
             .remove(CLAVE_CORREO_DATOS_LOCALES)
+            .remove(CLAVE_FOTO_CUENTA)
+            .remove(CLAVE_FOTO_CORREO)
+            .remove(CLAVE_COLA_PENDIENTE)
         clavesAjustes.forEach { clave ->
             editor.remove(claveAjusteVisto(clave))
             editor.remove(claveAjusteSincronizado(clave))
@@ -1384,6 +1811,7 @@ object Cuenta {
                 }
             }
             val codigo = conexion.responseCode
+            Conexion.registrarExitoRed()
             val flujo = if (codigo in 200..299) conexion.inputStream else conexion.errorStream
             val texto = flujo?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             val objeto = if (texto.isBlank()) {
@@ -1426,8 +1854,9 @@ object Cuenta {
         } catch (excepcion: ExcepcionCuenta) {
             throw excepcion
         } catch (_: Exception) {
+            Conexion.registrarFalloRed()
             throw ExcepcionCuenta(
-                "No se ha podido conectar. Comprueba tu conexión e inténtalo de nuevo."
+                "Sin conexión. Comprueba tu conexión e inténtalo de nuevo."
             )
         } finally {
             conexion.disconnect()

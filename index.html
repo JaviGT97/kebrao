@@ -12,7 +12,7 @@
 <meta name="twitter:card" content="summary">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="assets/cuenta-web.css?v=20261231-fase1">
+<link rel="stylesheet" href="assets/cuenta-web.css?v=20261231-fase2">
 <script>
 (() => {
   "use strict";
@@ -169,6 +169,7 @@
     </div>
   </header>
 
+  <div class="aviso-conexion hidden" id="avisoConexion" role="status" aria-live="polite"></div>
   <main class="vistas" id="vistas">
     <section class="vista" id="vistaInicio" data-vista="inicio" aria-labelledby="inicioTitulo">
       <h2 class="sr" id="inicioTitulo" tabindex="-1">Inicio</h2>
@@ -292,7 +293,7 @@
         </div>
         <p class="cuenta-mensaje" id="rankingMensaje" role="status" aria-live="polite"></p>
         <div class="ranking-categorias" id="rankingCategorias"></div>
-        <p class="cuenta-texto ranking-nota">¿Prefieres no aparecer? Puedes salir del ranking cuando quieras desde tu cuenta, en «Aparecer en el ranking». Como invitado no apareces ni se sube ninguno de tus datos. <a class="cuenta-enlace" href="#privacidad">Cómo tratamos tus datos</a></p>
+        <p class="cuenta-texto ranking-nota">Junto a cada nombre se ve su foto de perfil, si esa persona ha puesto una y aparece en el ranking. ¿Prefieres no aparecer? Puedes salir del ranking cuando quieras desde tu cuenta, en «Aparecer en el ranking». Como invitado no apareces ni se sube ninguno de tus datos. <a class="cuenta-enlace" href="#privacidad">Cómo tratamos tus datos</a></p>
       </article>
     </section>
     <section class="vista vista-estrecha" id="vistaCuenta" data-vista="cuenta" aria-label="Cuenta" hidden>
@@ -317,7 +318,7 @@
         </div>
         <div id="cuentaInvitado" class="hidden">
           <div class="perfil-cabecera">
-            <div class="perfil-avatar" aria-hidden="true">I</div>
+            <div class="perfil-avatar" id="invitadoAvatar" aria-hidden="true">I</div>
             <div class="perfil-identidad">
               <h2 class="cuenta-titulo perfil-nombre" tabindex="-1">Modo invitado</h2>
               <p class="cuenta-texto">Solo en este navegador, sin sincronizar.</p>
@@ -334,6 +335,13 @@
             <div class="perfil-dato"><strong id="invitadoMeGusta">0</strong><span>En Me gusta</span></div>
           </div>
           <p class="cuenta-texto">Estás usando KEBRAO sin cuenta: tu biblioteca y tus estadísticas se guardan solo en este navegador y no se suben a ningún servidor. Si creas una cuenta, todo esto se sincroniza con la app y no lo pierdes al cambiar de dispositivo. Sin prisa: la radio suena igual.</p>
+          <h3>Foto de perfil</h3>
+          <p class="cuenta-texto">Como invitado, tu foto se recorta y se guarda solo en este navegador. No se sube a ningún servidor ni aparece en el ranking.</p>
+          <div class="cuenta-botones">
+            <button class="cuenta-boton" id="invitadoFotoElegir" type="button">Elegir foto</button>
+            <button class="cuenta-boton hidden" id="invitadoFotoQuitar" type="button">Quitar foto</button>
+            <input id="invitadoFotoArchivo" type="file" accept="image/*" aria-label="Elegir tu foto de perfil como invitado" hidden>
+          </div>
           <div class="cuenta-botones cuenta-acciones-acceso">
             <button class="cuenta-boton principal" id="cuentaInvitadoAcceder" type="button" data-cuenta-ocupable>Iniciar sesión</button>
             <button class="cuenta-boton" id="cuentaInvitadoCrear" type="button" data-cuenta-ocupable>Crear cuenta</button>
@@ -376,8 +384,16 @@
             </div>
           </form>
           <hr>
+          <h3>Foto de perfil</h3>
+          <p class="cuenta-texto">Elige una imagen y la recortamos en cuadrado aquí, en tu navegador, antes de subirla ya comprimida a tu cuenta. Se verá en tu perfil y, solo si apareces en el ranking, también junto a tu nombre en las clasificaciones. Puedes quitarla cuando quieras y volverás a tu inicial.</p>
+          <div class="cuenta-botones">
+            <button class="cuenta-boton" id="perfilFotoElegir" type="button">Elegir foto</button>
+            <button class="cuenta-boton hidden" id="perfilFotoQuitar" type="button">Quitar foto</button>
+            <input id="perfilFotoArchivo" type="file" accept="image/*" aria-label="Elegir tu foto de perfil" hidden>
+          </div>
+          <hr>
           <h3>Ranking de la comunidad</h3>
-          <p class="cuenta-texto">En el ranking público solo se ve tu nombre visible y tus cifras de actividad: temas identificados, tiempo de escucha, favoritos y variedad de canciones. Nunca se muestra tu correo. Si apagas esta opción, desapareces de todas las clasificaciones.</p>
+          <p class="cuenta-texto">En el ranking público solo se ven tu nombre visible, tu foto de perfil si has puesto una y tus cifras de actividad: temas identificados, tiempo de escucha, favoritos y variedad de canciones. Nunca se muestra tu correo. Si apagas esta opción, desapareces de todas las clasificaciones y tu foto deja de verse en el ranking.</p>
           <label class="ranking-interruptor" for="rankingVisible">
             <input id="rankingVisible" type="checkbox" checked>
             <span>Aparecer en el ranking</span>
@@ -594,12 +610,14 @@
         <div class="label">PRIVACIDAD</div>
         <h2 class="cuenta-titulo" id="privacidadTitulo" tabindex="-1">Qué guardamos y para qué</h2>
         <ul class="privacidad-lista">
-          <li><b>Con cuenta</b> guardamos tu correo, tu nombre visible, la fecha de alta y de último acceso, el dispositivo de cada sesión, tu biblioteca (Historial y Me gusta, con sus datos de canción), tus estadísticas de escucha e identificación y tus ajustes de sonido. Sirve solo para que entres y para sincronizar todo eso entre la web y la app.</li>
-          <li><b>Como invitado</b> no se crea cuenta ni se sube tu biblioteca: queda solo en este navegador o en tu móvil.</li>
+          <li><b>Con cuenta</b> guardamos tu correo, tu nombre visible, tu foto de perfil si decides poner una, la fecha de alta y de último acceso, el dispositivo de cada sesión, tu biblioteca (Historial y Me gusta, con sus datos de canción), tus estadísticas de escucha e identificación y tus ajustes de sonido. Sirve solo para que entres y para sincronizar todo eso entre la web y la app.</li>
+          <li><b>Foto de perfil:</b> la imagen se recorta en cuadrado y se comprime en tu dispositivo antes de subirse; en el servidor queda esa versión pequeña, no tu foto original. Solo la ves tú en tu perfil y, si apareces en el ranking, quien mire las clasificaciones. Si sales del ranking, tu foto deja de verse allí. Puedes quitarla cuando quieras desde tu cuenta y se borra del servidor; también se borra si borras tu cuenta.</li>
+          <li><b>Como invitado</b> no se crea cuenta ni se sube tu biblioteca: queda solo en este navegador o en tu móvil. Tu foto de invitado, si pones una, también queda solo en este navegador.</li>
+          <li><b>Sin conexión:</b> tu biblioteca, tus estadísticas y los cambios que hagas sin red quedan guardados en este navegador, en una cola local de sincronización. Cuando vuelve la conexión, esos cambios se envían a tu cuenta una sola vez, fusionándose sin duplicar canciones. Esa cola no contiene tu contraseña.</li>
           <li><b>Contraseñas y enlaces:</b> nunca guardamos tu contraseña tal cual, solo su huella con sal (PBKDF2). Los tokens de sesión y de recuperación también se guardan solo como huella; el de recuperación caduca en 30 minutos y sirve una sola vez. Para frenar ataques guardamos además huellas de intentos de acceso, registro y recuperación, que se borran solas en 24 horas.</li>
           <li><b>Actividad y seguridad:</b> el servidor guarda un registro de actividad con tu dirección IP, el dispositivo y los eventos de tu cuenta y de administración (por ejemplo, accesos, bloqueos y cambios de contraseña), para proteger las cuentas y revisar abusos. Ese registro se borra solo a los 90 días y solo pueden verlo los administradores de KEBRAO. En ese registro nunca se guardan contraseñas, tokens ni huellas.</li>
           <li><b>Detecciones con cuenta:</b> cuando la app identifica un tema con tu sesión iniciada, guardamos la canción, el artista, la hora y, si vienen con el tema, su género, álbum, sello y lanzamiento. Sirve para estudiar el patrón de emisión y cuidar la rotación. Esas detecciones se conservan 180 días, solo pueden verlas los administradores de KEBRAO y se borran si borras tu cuenta. Como invitado no se envía ninguna detección.</li>
-          <li><b>Ranking público:</b> muestra solo tu nombre visible (o «Oyente KEBRAO» si no tienes nombre) junto a cifras agregadas de tu cuenta: temas identificados y canciones distintas detectadas, tiempo de escucha sincronizado y temas en Me gusta, en los últimos 7 días o en total. En el total, las identificaciones cuentan lo conservado, es decir, los últimos 180 días. Nunca se muestra tu correo ni tu biblioteca. Puedes salir del ranking en tu cuenta, apagando «Aparecer en el ranking», y desaparecerás de todas las clasificaciones. Como invitado no apareces ni se suben tus datos.</li>
+          <li><b>Ranking público:</b> muestra solo tu nombre visible (o «Oyente KEBRAO» si no tienes nombre), tu foto de perfil si has puesto una, junto a cifras agregadas de tu cuenta: temas identificados y canciones distintas detectadas, tiempo de escucha sincronizado y temas en Me gusta, en los últimos 7 días o en total. En el total, las identificaciones cuentan lo conservado, es decir, los últimos 180 días. Nunca se muestra tu correo ni tu biblioteca. Puedes salir del ranking en tu cuenta, apagando «Aparecer en el ranking», y desaparecerás de todas las clasificaciones. Como invitado no apareces ni se suben tus datos.</li>
           <li><b>Sin venta ni seguimiento publicitario:</b> no vendemos tus datos ni los usamos para publicidad. Esto no es cifrado de extremo a extremo: quien administra el servidor podría ver los datos sincronizados, así que no guardes en tu biblioteca nada que no quieras compartir con la administración de KEBRAO.</li>
           <li><b>Borrar es fácil:</b> con sesión iniciada puedes borrar tu cuenta y sus datos sincronizados desde esta misma página, en «Borrar cuenta». La copia local de este navegador se conserva hasta que la borres tú.</li>
           <li><b>Tus derechos:</b> para acceder, corregir o borrar tus datos, o para cualquier duda de privacidad, escribe a <a class="cuenta-enlace" href="mailto:garridoterronjavier@gmail.com">garridoterronjavier@gmail.com</a>.</li>
@@ -685,6 +703,21 @@
     <button class="cuenta-boton invitado acceso-invitado" id="cuentaInvitadoBoton" type="button" data-cuenta-ocupable><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5v14l11-7z"/></svg>Entrar como invitado</button>
     <p class="cuenta-mensaje" id="accesoMensaje" role="status" aria-live="polite"></p>
     <p class="acceso-privacidad"><a class="cuenta-enlace" href="#privacidad" data-ir-privacidad>Privacidad: qué guardamos y para qué</a></p>
+  </div>
+</dialog>
+<dialog class="foto-dialogo" id="fotoDialogo" aria-labelledby="fotoTitulo">
+  <div class="foto-tarjeta">
+    <h2 class="cuenta-titulo" id="fotoTitulo">Ajusta tu foto</h2>
+    <p class="cuenta-texto">Arrastra la imagen para encuadrarla y usa el zoom si lo necesitas. Se guardará en cuadrado, comprimida, tal como se ve en el círculo.</p>
+    <div class="foto-lienzo-marco">
+      <canvas id="fotoLienzo" width="256" height="256" aria-label="Vista previa del recorte de tu foto"></canvas>
+    </div>
+    <label class="foto-zoom-etiqueta" for="fotoZoom">Zoom</label>
+    <input id="fotoZoom" type="range" min="100" max="300" step="1" value="100" aria-label="Zoom de la foto">
+    <div class="cuenta-botones foto-botones">
+      <button class="cuenta-boton principal" id="fotoConfirmar" type="button">Usar esta foto</button>
+      <button class="cuenta-boton" id="fotoCancelar" type="button">Cancelar</button>
+    </div>
   </div>
 </dialog>
 <div class="toast" id="toast" role="status"></div>
@@ -787,8 +820,9 @@
     if (audio.dataset.cors === "1" && retry === 0){
       retry++; start(false); return;
     }
-    setStatus("wait","RECONECTANDO");
-    const delay = Math.min(3000 * (retry + 1), 15000); retry++;
+    setStatus("wait", navigator.onLine === false ? "SIN CONEXIÓN" : "RECONECTANDO");
+    const delay = navigator.onLine === false
+      ? 30000 : Math.min(3000 * (retry + 1), 15000); retry++;
     clearTimeout(retryT);
     retryT = setTimeout(() => { if (wantPlay) start(audio && audio.dataset.cors === "1"); }, delay);
   }
@@ -866,6 +900,7 @@
     } catch {}
   }
   async function cargarOyentes(){
+    if (document.hidden || navigator.onLine === false) return;
     try {
       const respuesta = await fetch("https://kebrao-stream.pages.dev/oyentes", { cache: "no-store" });
       if (!respuesta.ok) throw new Error("oyentes no disponibles");
@@ -935,6 +970,18 @@
   }
   requestAnimationFrame(frame);
   setGain(state.gain); setVol(state.vol); setMode(state.mode);
+  addEventListener("offline", () => {
+    if (wantPlay) setStatus("wait", "SIN CONEXIÓN");
+  });
+  addEventListener("online", () => {
+    if (!wantPlay) return;
+    if (!audio || audio.paused || audio.readyState < 3){
+      retry = 0;
+      start(audio && audio.dataset.cors === "1");
+    } else {
+      setStatus("live", "EN DIRECTO");
+    }
+  });
   addEventListener("keydown", e => {
     if (e.code !== "Space" || e.repeat || /INPUT|BUTTON|A|TEXTAREA|SELECT/.test(document.activeElement.tagName) ||
         document.documentElement.classList.contains("mostrar-bienvenida") ||
@@ -943,6 +990,6 @@
   });
 })();
 </script>
-<script src="assets/cuenta-web.js?v=20261231-fase1"></script>
+<script src="assets/cuenta-web.js?v=20261231-fase2"></script>
 </body>
 </html>

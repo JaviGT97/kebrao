@@ -349,7 +349,9 @@ object HistorialTemas {
     }
 }
 
-enum class EstadoReconocimiento { RECONOCIDO, NO_RECONOCIDO, ERROR, LIMITE_TEMPORAL }
+enum class EstadoReconocimiento {
+    RECONOCIDO, NO_RECONOCIDO, ERROR, LIMITE_TEMPORAL, SIN_CONEXION
+}
 
 data class ResultadoReconocimiento(val estado: EstadoReconocimiento, val tema: TemaReconocido? = null)
 
@@ -360,6 +362,9 @@ object Reconocedor {
 
     @Synchronized
     fun reconocer(contexto: Context): ResultadoReconocimiento {
+        if (!Conexion.hayConexion(contexto)) {
+            return ResultadoReconocimiento(EstadoReconocimiento.SIN_CONEXION)
+        }
         val resultado = reconocerInterno(contexto)
         Estadisticas.registrarIdentificacion(
             contexto,
@@ -833,6 +838,7 @@ object CargadorCaratulas {
             return
         }
         vista.setImageResource(R.drawable.kebrao_cover)
+        if (!Conexion.hayConexion(contexto)) return
         synchronized(fallosRecientes) {
             val ultimoFallo = fallosRecientes[url] ?: 0L
             if (System.currentTimeMillis() - ultimoFallo < ESPERA_TRAS_FALLO_MS) return

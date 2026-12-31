@@ -35,9 +35,12 @@ class RankingActivity : AppCompatActivity() {
     private var categorias: List<CategoriaRanking> = emptyList()
     private var claveCategoriaElegida: String? = null
     private var generacionCarga = 0
+    private var cargaFallida = false
+    private var cancelarOyenteConexion: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Conexion.iniciar(this)
         setContentView(R.layout.activity_ranking)
         grupoPeriodo = findViewById(R.id.grupoPeriodoRanking)
         grupoCategorias = findViewById(R.id.grupoCategoriasRanking)
@@ -68,6 +71,26 @@ class RankingActivity : AppCompatActivity() {
         cargar()
     }
 
+    override fun onStart() {
+        super.onStart()
+        Conexion.iniciar(this)
+        cancelarOyenteConexion = Conexion.registrarOyente { estadoConexion ->
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed &&
+                    estadoConexion == EstadoConexion.CONECTADO && cargaFallida
+                ) {
+                    cargar()
+                }
+            }
+        }
+    }
+
+    override fun onStop() {
+        cancelarOyenteConexion?.invoke()
+        cancelarOyenteConexion = null
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         if (::textoNota.isInitialized) actualizarNota()
@@ -78,10 +101,11 @@ class RankingActivity : AppCompatActivity() {
             !Cuenta.haySesion(this) ->
                 "Estás navegando como invitado: puedes consultar el ranking, " +
                     "pero tu actividad no forma parte de él. En el ranking solo " +
-                    "aparece el nombre visible de cada cuenta, nunca su correo."
+                    "aparecen el nombre visible y la foto de cada cuenta, nunca su correo."
             Cuenta.aparecerEnRanking(this) ->
-                "En el ranking solo aparece tu nombre visible, nunca tu correo. " +
-                    "Puedes dejar de aparecer cuando quieras desde tu cuenta."
+                "En el ranking solo aparecen tu nombre visible y tu foto si " +
+                    "la has puesto, nunca tu correo. Puedes dejar de aparecer " +
+                    "cuando quieras desde tu cuenta."
             else ->
                 "Has elegido no aparecer en el ranking. Puedes cambiarlo " +
                     "cuando quieras desde tu cuenta."
@@ -98,7 +122,7 @@ class RankingActivity : AppCompatActivity() {
         tarjeta.visibility = View.GONE
         Thread {
             val resultado = try {
-                Ranking.obtener(periodoPedido)
+                Ranking.obtener(periodoPedido, this)
             } catch (_: Exception) {
                 null
             }
@@ -108,15 +132,22 @@ class RankingActivity : AppCompatActivity() {
                 }
                 progreso.visibility = View.GONE
                 if (resultado == null) {
+                    cargaFallida = true
                     categorias = emptyList()
                     grupoCategorias.removeAllViews()
                     textoEstado.visibility = View.VISIBLE
                     textoEstado.text =
-                        "No hemos podido cargar el ranking. Comprueba tu conexión " +
-                            "y vuelve a intentarlo en un momento."
+                        if (!Conexion.hayConexion(this)) {
+                            "Sin conexión. El ranking se cargará solo cuando " +
+                                "vuelva la conexión."
+                        } else {
+                            "No hemos podido cargar el ranking. Comprueba tu " +
+                                "conexión y vuelve a intentarlo en un momento."
+                        }
                     botonReintentar.visibility = View.VISIBLE
                     tarjeta.visibility = View.GONE
                 } else {
+                    cargaFallida = false
                     categorias = resultado
                     mostrarCategorias()
                 }
@@ -237,6 +268,17 @@ class RankingActivity : AppCompatActivity() {
             marginStart = dp(4)
             marginEnd = dp(4)
         }
+        val tamanoAvatar = if (entrada.posicion == 1) 56 else 44
+        columna.addView(
+            FotoPerfil.vistaAvatar(
+                this, entrada.nombre, entrada.foto, tamanoAvatar,
+                if (entrada.posicion == 1) 22f else 18f
+            ),
+            LinearLayout.LayoutParams(dp(tamanoAvatar), dp(tamanoAvatar)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(6)
+            }
+        )
         val nombre = TextView(this)
         nombre.text = entrada.nombre
         nombre.gravity = Gravity.CENTER
@@ -324,6 +366,12 @@ class RankingActivity : AppCompatActivity() {
             posicion.typeface = Typeface.MONOSPACE
             posicion.setTextColor(ContextCompat.getColor(this, R.color.muted))
             fila.addView(posicion, LinearLayout.LayoutParams(dp(36), dp(36)))
+            fila.addView(
+                FotoPerfil.vistaAvatar(this, entrada.nombre, entrada.foto, 36, 15f),
+                LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                    marginStart = dp(2)
+                }
+            )
             val nombre = TextView(this)
             nombre.text = entrada.nombre
             nombre.maxLines = 2
@@ -340,9 +388,10 @@ class RankingActivity : AppCompatActivity() {
                 }
             )
             val valor = TextView(this)
-            valor.text = entrada.valorTexto
+            valor.text = valorCorto(categoria.clave, entrada)
+            valor.contentDescription = entrada.valorTexto
             valor.gravity = Gravity.END
-            valor.maxLines = 2
+            valor.maxLines = 1
             valor.textSize = 13f
             valor.typeface = Typeface.MONOSPACE
             valor.setTextColor(ContextCompat.getColor(this, R.color.accent))

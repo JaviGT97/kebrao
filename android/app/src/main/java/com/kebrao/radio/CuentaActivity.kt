@@ -100,6 +100,12 @@ class CuentaActivity : AppCompatActivity() {
     private var intentoCambioContrasena = false
     private var intentoBorrarCuenta = false
     private lateinit var avatarPerfil: TextView
+    private lateinit var fotoPerfil: android.widget.ImageView
+    private lateinit var botonCambiarFoto: MaterialButton
+    private lateinit var botonQuitarFoto: MaterialButton
+    private lateinit var ayudaFotoPerfil: TextView
+    private lateinit var avisoConexionCuenta: TextView
+    private var cancelarOyenteConexion: (() -> Unit)? = null
     private lateinit var nombrePerfil: TextView
     private lateinit var correoPerfil: TextView
     private lateinit var estadoPerfil: TextView
@@ -129,6 +135,12 @@ class CuentaActivity : AppCompatActivity() {
         if (uri != null) leerCopiaParaImportar(uri)
     }
 
+    private val lanzadorFoto = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) prepararRecorteFoto(uri)
+    }
+
     private val oyenteReproductor = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = refrescarMini()
         override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = refrescarMini()
@@ -136,6 +148,7 @@ class CuentaActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Conexion.iniciar(this)
         setContentView(R.layout.activity_cuenta)
         creandoCuenta = intent.getBooleanExtra(EXTRA_CREAR_CUENTA, false)
         desdeBienvenida = intent.getBooleanExtra(EXTRA_DESDE_BIENVENIDA, false)
@@ -180,6 +193,11 @@ class CuentaActivity : AppCompatActivity() {
         interruptorRanking = findViewById(R.id.interruptorRanking)
         botonPrivacidad = findViewById(R.id.botonPrivacidad)
         avatarPerfil = findViewById(R.id.avatarPerfil)
+        fotoPerfil = findViewById(R.id.fotoPerfil)
+        botonCambiarFoto = findViewById(R.id.botonCambiarFoto)
+        botonQuitarFoto = findViewById(R.id.botonQuitarFoto)
+        ayudaFotoPerfil = findViewById(R.id.ayudaFotoPerfil)
+        avisoConexionCuenta = findViewById(R.id.avisoConexionCuenta)
         nombrePerfil = findViewById(R.id.nombrePerfil)
         correoPerfil = findViewById(R.id.correoPerfil)
         estadoPerfil = findViewById(R.id.estadoPerfil)
@@ -194,6 +212,19 @@ class CuentaActivity : AppCompatActivity() {
         botonPermisoAvisoFavorito = findViewById(R.id.botonPermisoAvisoFavorito)
         textoEstadoCopia = findViewById(R.id.textoEstadoCopia)
         prepararAvisosYCopia()
+        botonCambiarFoto.setOnClickListener {
+            if (Cuenta.debeCambiarContrasena(this)) {
+                mostrarCambioObligatorio()
+                mostrarError(EstadoCuenta.MENSAJE_CAMBIO_OBLIGATORIO)
+            } else {
+                lanzadorFoto.launch(
+                    androidx.activity.result.PickVisualMediaRequest(
+                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                    )
+                )
+            }
+        }
+        botonQuitarFoto.setOnClickListener { confirmarQuitarFoto() }
         findViewById<MaterialButton>(R.id.botonGuardarNombre).setOnClickListener {
             guardarNombrePerfil()
         }
@@ -389,6 +420,13 @@ class CuentaActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        Conexion.iniciar(this)
+        cancelarOyenteConexion = Conexion.registrarOyente {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) refrescarPantalla()
+            }
+        }
+        refrescarAvisoConexion()
         if (desdeBienvenida) return
         val ficha = SessionToken(this, ComponentName(this, RadioService::class.java))
         val futuro = MediaController.Builder(this, ficha).buildAsync()
@@ -403,6 +441,8 @@ class CuentaActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        cancelarOyenteConexion?.invoke()
+        cancelarOyenteConexion = null
         controlador?.removeListener(oyenteReproductor)
         controladorFuturo?.let { MediaController.releaseFuture(it) }
         controlador = null
@@ -416,6 +456,10 @@ class CuentaActivity : AppCompatActivity() {
         val etiqueta: String
         val colorPunto: Int
         when {
+            quiereSonar && !Conexion.hayConexion(this) && !reproductor.isPlaying -> {
+                etiqueta = "SIN CONEXIÓN"
+                colorPunto = Color.parseColor("#FBBF24")
+            }
             reproductor.playerError != null && reproductor.playWhenReady -> {
                 etiqueta = "RECONECTANDO"
                 colorPunto = Color.parseColor("#FBBF24")
@@ -448,6 +492,187 @@ class CuentaActivity : AppCompatActivity() {
         )
     }
 
+    private fun refrescarAvisoConexion() {
+        if (!::avisoConexionCuenta.isInitialized) return
+        val pendientes = Cuenta.pendientes(this)
+        val texto = when (Conexion.estado(this)) {
+            EstadoConexion.SIN_CONEXION ->
+                "Sin conexión. Puedes seguir usando tu biblioteca y tus " +
+                    "estadísticas en este móvil; los cambios se sincronizarán " +
+                    "solos al volver la conexión." +
+                    if (pendientes > 0) {
+                        " Hay $pendientes " +
+                            if (pendientes == 1) {
+                                "cambio esperando."
+                            } else {
+                                "cambios esperando."
+                            }
+                    } else {
+                        ""
+                    }
+            EstadoConexion.RECONECTANDO ->
+                "Reconectando… La sincronización volverá sola en cuanto la " +
+                    "conexión responda."
+            EstadoConexion.CONECTADO ->
+                if (pendientes > 0) {
+                    "Sincronizando tus cambios con tu cuenta…"
+                } else {
+                    ""
+                }
+        }
+        avisoConexionCuenta.text = texto
+        avisoConexionCuenta.visibility =
+            if (texto.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun prepararRecorteFoto(uri: Uri) {
+        Thread {
+            val mapa = try {
+                FotoPerfil.prepararParaRecorte(this, uri)
+            } catch (_: Exception) {
+                null
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (mapa == null) {
+                    mostrarError("No se ha podido leer esa imagen. Elige otra foto.")
+                } else {
+                    mostrarDialogoRecorte(mapa)
+                }
+            }
+        }.start()
+    }
+
+    private fun mostrarDialogoRecorte(mapa: android.graphics.Bitmap) {
+        val vistaRecorte = VistaRecorte(this).apply {
+            this.mapa = mapa
+            contentDescription =
+                "Recorte de tu foto. Arrastra para encuadrarla dentro del círculo."
+        }
+        val ampliacion = android.widget.SeekBar(this).apply {
+            max = 200
+            progress = 0
+            contentDescription = "Ampliar la foto"
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(
+                    barra: android.widget.SeekBar?,
+                    progreso: Int,
+                    desdeUsuario: Boolean
+                ) {
+                    vistaRecorte.ampliacion = 1f + progreso / 100f
+                }
+
+                override fun onStartTrackingTouch(barra: android.widget.SeekBar?) = Unit
+                override fun onStopTrackingTouch(barra: android.widget.SeekBar?) = Unit
+            })
+        }
+        val ayuda = TextView(this).apply {
+            text = "Arrastra la foto para encuadrarla y ajusta la ampliación si lo necesitas."
+            textSize = 13f
+            setTextColor(Color.parseColor("#9A998F"))
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        val contenido = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+            addView(vistaRecorte)
+            addView(ayuda)
+            addView(ampliacion)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Tu foto de perfil")
+            .setView(contenido)
+            .setPositiveButton("Usar esta foto") { _, _ ->
+                val recorte = vistaRecorte.recorteCuadrado()
+                if (recorte == null) {
+                    mostrarError("No se ha podido preparar la foto. Inténtalo de nuevo.")
+                } else {
+                    guardarFotoRecortada(recorte)
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun guardarFotoRecortada(recorte: android.graphics.Bitmap) {
+        if (operando) return
+        if (!Cuenta.haySesion(this)) {
+            Thread {
+                val datosUrl = FotoPerfil.datosUrlDe(FotoPerfil.comprimir(recorte))
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    Cuenta.guardarFotoLocal(this, datosUrl)
+                    refrescarPantalla()
+                    mostrarMensaje(
+                        "Foto guardada solo en este móvil. Con una cuenta se " +
+                            "guardará en tu perfil y se verá en el ranking."
+                    )
+                }
+            }.start()
+            return
+        }
+        operar(
+            accion = {
+                val datosUrl = FotoPerfil.datosUrlDe(FotoPerfil.comprimir(recorte))
+                Cuenta.subirFoto(this, datosUrl)
+            },
+            exito = { subida ->
+                refrescarPantalla()
+                mostrarMensaje(
+                    if (subida) {
+                        "Foto guardada en tu cuenta. Se verá en tu perfil y, " +
+                            "si apareces en él, también en el ranking."
+                    } else {
+                        "Sin conexión: tu foto se ha guardado en este móvil y " +
+                            "se subirá sola al volver la conexión."
+                    }
+                )
+            },
+            textoCarga = "Guardando tu foto…"
+        )
+    }
+
+    private fun confirmarQuitarFoto() {
+        if (operando || Cuenta.fotoActual(this) == null) return
+        AlertDialog.Builder(this)
+            .setTitle("Quitar tu foto")
+            .setMessage(
+                if (Cuenta.haySesion(this)) {
+                    "Tu perfil volverá a mostrar tu inicial y tu foto dejará " +
+                        "de verse en el ranking."
+                } else {
+                    "Tu perfil volverá a mostrar tu inicial en este móvil."
+                }
+            )
+            .setPositiveButton("Quitar foto") { _, _ -> quitarFotoPerfil() }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun quitarFotoPerfil() {
+        if (!Cuenta.haySesion(this)) {
+            Cuenta.guardarFotoLocal(this, null)
+            refrescarPantalla()
+            mostrarMensaje("Foto quitada. Tu perfil muestra tu inicial.")
+            return
+        }
+        operar(
+            accion = { Cuenta.quitarFoto(this) },
+            exito = { quitada ->
+                refrescarPantalla()
+                mostrarMensaje(
+                    if (quitada) {
+                        "Foto quitada. Tu perfil muestra tu inicial."
+                    } else {
+                        "Sin conexión: la foto se quitará de tu cuenta sola " +
+                            "al volver la conexión."
+                    }
+                )
+            },
+            textoCarga = "Quitando tu foto…"
+        )
+    }
+
     private fun guardarNombrePerfil() {
         if (operando) return
         val nombre = campoNombrePerfil.text?.toString()?.trim() ?: ""
@@ -470,7 +695,16 @@ class CuentaActivity : AppCompatActivity() {
                 accion = { Cuenta.actualizarNombre(this, nombre) },
                 exito = {
                     refrescarPantalla()
-                    mostrarMensaje("Nombre guardado en tu cuenta.")
+                    mostrarMensaje(
+                        if (Conexion.estado(this) == EstadoConexion.CONECTADO &&
+                            Cuenta.pendientes(this) == 0
+                        ) {
+                            "Nombre guardado en tu cuenta."
+                        } else {
+                            "Nombre guardado en este móvil. Se sincronizará " +
+                                "solo al volver la conexión."
+                        }
+                    )
                 },
                 textoCarga = "Guardando tu nombre…"
             )
@@ -500,6 +734,25 @@ class CuentaActivity : AppCompatActivity() {
         }
         nombrePerfil.text = nombreMostrado
         avatarPerfil.text = nombreMostrado.firstOrNull()?.uppercase() ?: "K"
+        val mapaFoto = FotoPerfil.mapaDesdeDatosUrl(Cuenta.fotoActual(this))
+        if (mapaFoto != null) {
+            fotoPerfil.setImageBitmap(mapaFoto)
+            fotoPerfil.visibility = View.VISIBLE
+        } else {
+            fotoPerfil.setImageBitmap(null)
+            fotoPerfil.visibility = View.GONE
+        }
+        botonCambiarFoto.text = if (mapaFoto != null) "Cambiar foto" else "Poner foto"
+        botonQuitarFoto.visibility = if (mapaFoto != null) View.VISIBLE else View.GONE
+        ayudaFotoPerfil.text = when (modo) {
+            ModoCuenta.CON_SESION ->
+                "Tu foto se guarda en tu cuenta y se ve en tu perfil y, si " +
+                    "apareces en él, también en el ranking."
+            ModoCuenta.INVITADO ->
+                "Como invitado, tu foto se guarda solo en este móvil."
+            ModoCuenta.SIN_SESION ->
+                "Tu foto se guarda solo en este móvil hasta que crees una cuenta."
+        }
         correoPerfil.text = when (modo) {
             ModoCuenta.CON_SESION -> usuario?.correo ?: ""
             ModoCuenta.INVITADO -> "Perfil local, solo en este móvil"
@@ -594,10 +847,19 @@ class CuentaActivity : AppCompatActivity() {
                     Cuenta.hayEleccionPendiente(this) ->
                         "Sincronización en pausa: no se subirá nada de este móvil " +
                             "hasta que elijas. Pulsa «Sincronizar ahora» para elegir."
+                    Conexion.estado(this) == EstadoConexion.SIN_CONEXION ->
+                        "Sincronización: sin conexión. Tu biblioteca y tus " +
+                            "estadísticas siguen en este móvil y se sincronizarán " +
+                            "solas al volver la conexión."
+                    Conexion.estado(this) == EstadoConexion.RECONECTANDO ->
+                        "Sincronización: reconectando… Volverá sola en cuanto " +
+                            "la conexión responda."
+                    Cuenta.pendientes(this) > 0 ->
+                        "Sincronización: guardando tus cambios en tu cuenta…"
                     error.isNotBlank() -> "Sincronización: última vez falló ($error). " +
                         "Se reintentará más tarde."
                     ultima in 1L..253_402_300_799_999L ->
-                        "Sincronización: al día · última el " +
+                        "Sincronización: sincronizado · última el " +
                             SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "ES"))
                                 .format(Date(ultima))
                     else -> "Sincronización: todavía no se ha sincronizado."
@@ -690,6 +952,7 @@ class CuentaActivity : AppCompatActivity() {
                 if (textoErrorSincronizacion.text.isBlank()) View.GONE else View.VISIBLE
         }
         refrescarPerfil()
+        refrescarAvisoConexion()
         aplicarRestriccionesCambioObligatorio()
     }
 
@@ -703,7 +966,9 @@ class CuentaActivity : AppCompatActivity() {
         listOf(
             R.id.botonSincronizar,
             R.id.botonCambiarCuenta,
-            R.id.botonGuardarNombre
+            R.id.botonGuardarNombre,
+            R.id.botonCambiarFoto,
+            R.id.botonQuitarFoto
         ).forEach { identificador ->
             findViewById<MaterialButton>(identificador).isEnabled = false
         }
@@ -1475,6 +1740,8 @@ class CuentaActivity : AppCompatActivity() {
             R.id.botonPrivacidad,
             R.id.botonCambioObligatorio,
             R.id.botonGuardarNombre,
+            R.id.botonCambiarFoto,
+            R.id.botonQuitarFoto,
             R.id.botonCrearCuentaPerfil,
             R.id.botonExportarCopia,
             R.id.botonImportarCopia,

@@ -955,8 +955,9 @@ comprobar(primeraPaginaActividad.estado === 200 &&
   segundaPaginaActividad.datos.eventos[0].identificador !==
     primeraPaginaActividad.datos.eventos[0].identificador &&
   JSON.stringify(primeraPaginaActividad.datos.tipos) === JSON.stringify(_pruebas.TIPOS_ACTIVIDAD) &&
-  primeraPaginaActividad.datos.tipos.length === 21 &&
-  primeraPaginaActividad.datos.tipos.includes("cambio_ranking"),
+  primeraPaginaActividad.datos.tipos.length === 22 &&
+  primeraPaginaActividad.datos.tipos.includes("cambio_ranking") &&
+  primeraPaginaActividad.datos.tipos.includes("cambio_foto"),
   "actividad admin pagina, filtra por tipo y devuelve los tipos");
 const actividadBloqueoCorreo = await llamar(
   "/api/admin/actividad?usuario=" + encodeURIComponent("bloqueo@ejemplo.es") + "&porPagina=100",
@@ -1373,6 +1374,85 @@ comprobar(Object.values(r.datos.categorias).flat()
   .some(entrada => entrada.nombre === "Patrón Uno"),
   "al volver al ranking se aparece de nuevo");
 
+function jpegSintetico(ancho, alto, relleno = 0) {
+  const bytes = [0xff, 0xd8];
+  let restante = relleno;
+  while (restante > 0) {
+    const trozo = Math.min(restante, 60000);
+    const longitud = trozo + 2;
+    bytes.push(0xff, 0xfe, longitud >> 8, longitud & 255);
+    for (let i = 0; i < trozo; i++) bytes.push(0x61);
+    restante -= trozo;
+  }
+  bytes.push(0xff, 0xc0, 0, 17, 8, alto >> 8, alto & 255, ancho >> 8, ancho & 255,
+    3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9);
+  return "data:image/jpeg;base64," + Buffer.from(bytes).toString("base64");
+}
+const fotoJpeg = jpegSintetico(256, 256);
+const fotoWebp = "data:image/webp;base64," + "UklGRvQGAABXRUJQVlA4IOgGAABwOwCdASoAAQABPmEwlkekIyIhI+gIgAwJZW78f4/n9wht5XM/98B2jf4BxgH6AfyDX//SQbxf77Z7/o3y//X/eq0c/xPwA8FcfP1/1Y/nHiJ7E5Tfqd7gPavgD2ZPBvwD+nfYBwAH8A/QD7AO5n///QB///T/6QD//+kBvGf9A9kD9gP0A/gHyAfqr///0A4wD+AfwD/////wgtgB6f/v/vs13/O/sP+YF//f7XcC/1gzTd7Mkc6hp7412/VdLLPKCGepIm//9RBFX//+FBVn//x/+E1Jj9mxiH++Plmv//////////eIXDNaemto68un///////////7xC4ZrT0tSyI//////////yIg60aEntkT+D58f/////////3iGJRk1Sh////0F////////+FzHkWGhqvk////vZ////4//C5jyLJBvJqv7X/+SmA1R/////9nOlJLtk4b7T//N/+rj//zCv4CW6WN632n//////4p+oioMzNOllZhU//7gafmNo68un/5qxwD8STIC4//////////+AP8eiJqTB7qvk//////A///4TYluUpuljet+/jf////6QEGf//+xel+6csy8b9//sN/R8n///7MrV1dnTq4VP///woKswPyP////7gAAP78LdSOxgrUSSAi61KwiXD/wWAgw2yZzv16v3ZQ9IGBawuG0LbC4gtg2hHC3QgjhDKlPL68pQl1+Vfvj6/7/PeD2rgi4clB0x0n4+NCKDc71Jdd2UPR6BG9Yt6WxfX8XR9l6cUlL+j1mOh14+6OYjeLQc3Q7kgGjNhw1Ftld+nuCd3ITFNfAM93vMYopkU4TJoqr8741zUh//HNIMGQOUQRIWkpK0I/p8g5iAgWIXGjLSBuMJ2kw/TQBEwXqL3hDA8Jf28HZqpUkcy657tbYwUA7y/IGcBTArZlymQJvpfgqjx7w4zuXNfZqWrSB0ctKurT06VPFyDVHsYqx8xMq1mQdB7FbvKMcWd3s953g7NVsmKL3hDA+tgQedGrgsjzn7GhxA3EKj7URA35/lhsLhqg1wgq7ExwCgTCiAXimcqEiLNFhLKAj0e1Xl+RA048bexIB/bbFh8JZPO3TtCsybzAaXd5fptUy7Nrz/JV01SNl856jatN4CxdYVkIgMVxAJGlTb//Ioaup/CJ/bIU2kTU0M0tVIKcB7iy1cSiFl8dapTOgbnoJncf5jchxYgECYsiloK7W2NYpu5aj3LLqH61aMVpUecLKOPX0hxsUndsZz0A08/uNTdugtVgJ0ZhqAxh2ZNX2vA4spzbfiZ7zvB2ar+8U8Ce1sR59IfpaueP1FEvBlWLEJGngZAO5Fr2lnd0I5l26sUGlt/VVDxAifvVnfekOOYBBya2mGi2VcbEodf3GPmh7yAK6oUbpf28HZqpH4qP0ptoU4yz4l4w9LomspH+awkDrCKbMDJziY/EFl/V5VU82gi6PCT8CUff7+SL5c2ENgvR+wJWzyVUXvCGCO/wlk87c6t7mPweRolKfKG/Tz7TWkc0WgwcPVl8/pdBGEJiXe2U4/n00i2mqbif1pXvVnGIfNxzTIDOZb1s2jFJELltX10cxG8b92g2ySRcEql2tWXvZrJ4u6r47NUx84Zswju4c2/Lw0eXgF3ySRawgBoVYAUhvoig+7RYs1Q2F29VRu2lfve8ySFE9g9dNJPjlZk3mA/3oSyedudr1Sn4c/9laEY1NySm7Lu8o79dBY8A3DCi3xZCVH9ZomWTZbkGF88zlDmfJ9k1Eul2eny0YcnMunUwJ94j5AFdUKN95WZN5gNL6Gp9+h72berV2GriaLVNA7L+WQGXWp4E0zF3n/LD3eFcaznBbkz0UNxSyjr95WEhuo+L0IHqJ+hIVbL6ErXJG2KlRdqfxFF7whgffwBh+jYe9msni6IwN6aF7VTAzF9f+FEhhPxKzU7UxWReKJZV4A3Y7fawSfAYX5Rl+6waoEdB3xKk4j5AFdUKN95WZN5gNMGH9LhOuCyCsSqdnxzPPnfOdASRIRCpJb3AMxNovMgO6BYDu1jwy9wWXbIMgwu4eg2+4MQ8nEVcJQcoFDoG56CZ3H/vB6qLtTdrpB5z+qfkoIamBi4Lyj4R5kPtKSKy3eWgrFjdvqzOpgAGqo2V/SiHvnWQQ+DfMvynjGVHAtEfAC+IYcdFQ/dz0EzuPG5TmXTEe9m17KbcrjABFi68UivKGAyIxfgS8NYi71cmLny8CEXJTSRzCEnBVGbGMN03LANwCbdHbIA/3c9BM7j69WW3YBa3jCSSlCZT8qRctTeCk22W+9gPjK1D2B60+K3bvSQlidl+VQZY58bmTFYdDdaHw0G+DhnrgAAA";
+comprobar(_pruebas.validarFotoPerfil(fotoJpeg).ancho === 256 &&
+  _pruebas.validarFotoPerfil(fotoWebp).tipo === "webp",
+  "validación de foto acepta JPEG y WebP cuadrados de 256");
+comprobar(Boolean(_pruebas.validarFotoPerfil(jpegSintetico(512, 256)).error) &&
+  Boolean(_pruebas.validarFotoPerfil(jpegSintetico(32, 32)).error) &&
+  Boolean(_pruebas.validarFotoPerfil(jpegSintetico(1024, 1024)).error),
+  "foto no cuadrada o fuera de 64-512 rechazada");
+comprobar(Boolean(_pruebas.validarFotoPerfil(
+  "data:image/jpeg;base64," + Buffer.from("no es una imagen").toString("base64")).error) &&
+  Boolean(_pruebas.validarFotoPerfil(
+    fotoWebp.replace("image/webp", "image/jpeg")).error) &&
+  Boolean(_pruebas.validarFotoPerfil("data:image/png;base64,iVBORw0KGgo=").error) &&
+  Boolean(_pruebas.validarFotoPerfil("https://ejemplo.es/foto.jpg").error),
+  "foto con cabecera falsa, tipo cambiado, PNG o URL rechazada");
+comprobar(Boolean(_pruebas.validarFotoPerfil(jpegSintetico(256, 256, 95000)).error),
+  "foto de más de 90 KB rechazada");
+
+r = await llamar("/api/perfil/foto", "PUT", { foto: fotoJpeg });
+comprobar(r.estado === 401, "subir foto exige sesión");
+r = await llamar("/api/perfil/foto", "GET", undefined, tokenPatron1);
+comprobar(r.estado === 405, "método no permitido para la foto de perfil");
+r = await llamar("/api/perfil", "GET", undefined, tokenPatron1);
+comprobar(r.estado === 200 && r.datos.usuario.foto === null &&
+  r.datos.usuario.tieneFoto === false, "perfil sin foto devuelve foto nula");
+r = await llamar("/api/perfil/foto", "PUT", { foto: "basura" }, tokenPatron1);
+comprobar(r.estado === 400, "foto no válida rechazada por la API");
+r = await llamar("/api/perfil/foto", "PUT", { foto: fotoJpeg }, tokenPatron1);
+comprobar(r.estado === 200 && r.datos.usuario.foto === fotoJpeg &&
+  r.datos.usuario.tieneFoto === true && Boolean(r.datos.usuario.fotoActualizadaEn),
+  "subir foto la guarda y la devuelve en el perfil propio");
+r = await llamar("/api/ranking?periodo=total", "GET");
+comprobar(Object.values(r.datos.categorias).flat().some(entrada =>
+  entrada.nombre === "Patrón Uno" && entrada.foto === fotoJpeg),
+  "el ranking devuelve la foto de quien aparece en él");
+r = await llamar("/api/admin/usuarios?busqueda=patron1", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.usuarios[0].foto === null &&
+  r.datos.usuarios[0].tieneFoto === true,
+  "la lista de gestión no arrastra la foto, solo si tiene");
+comprobar(!JSON.stringify(bd.prepare(
+  "SELECT detalle FROM actividad WHERE tipo = 'cambio_foto'").all()).includes("data:image"),
+  "la actividad de foto no guarda la imagen");
+r = await llamar("/api/ranking/visibilidad", "PATCH", { visible: false }, tokenPatron1);
+comprobar(r.estado === 200 && r.datos.usuario.foto === fotoJpeg,
+  "salir del ranking no borra la foto del perfil propio");
+r = await llamar("/api/ranking?periodo=total", "GET");
+comprobar(!JSON.stringify(r.datos).includes(fotoJpeg.slice(0, 80)),
+  "fuera del ranking la foto no se expone");
+r = await llamar("/api/ranking/visibilidad", "PATCH", { visible: true }, tokenPatron1);
+comprobar(r.estado === 200, "volver al ranking con foto");
+r = await llamar("/api/perfil/foto", "PUT", { foto: fotoWebp }, tokenPatron1);
+comprobar(r.estado === 200 && r.datos.usuario.foto === fotoWebp,
+  "cambiar la foto por una WebP");
+r = await llamar("/api/perfil/foto", "DELETE", undefined, tokenPatron1);
+comprobar(r.estado === 200 && r.datos.usuario.foto === null &&
+  r.datos.usuario.tieneFoto === false && r.datos.usuario.fotoActualizadaEn === null,
+  "quitar la foto vuelve a la inicial");
+r = await llamar("/api/ranking?periodo=total", "GET");
+comprobar(Object.values(r.datos.categorias).flat().filter(entrada =>
+  entrada.nombre === "Patrón Uno").every(entrada => entrada.foto === null),
+  "sin foto el ranking devuelve foto nula");
+r = await llamar("/api/perfil/foto", "DELETE", undefined, tokenPatron1);
+comprobar(r.estado === 200, "quitar la foto sin tenerla no falla");
+
 r = await llamar("/api/cuenta", "DELETE",
   { contrasena: "contrasena-patron-larga" }, tokenPatron2);
 comprobar(r.estado === 200 &&
@@ -1381,11 +1461,14 @@ comprobar(r.estado === 200 &&
 
 bd.exec("DROP TABLE detecciones");
 bd.exec("ALTER TABLE usuarios DROP COLUMN aparece_en_ranking");
+bd.exec("ALTER TABLE usuarios DROP COLUMN foto_perfil");
+bd.exec("ALTER TABLE usuarios DROP COLUMN foto_actualizado_en");
 const baseSinDetecciones = { prepare: preparar, batch: base.batch };
 r = await llamar("/api/perfil", "GET", undefined, tokenAdmin, baseSinDetecciones);
 comprobar(r.estado === 200 && r.datos.usuario.apareceEnRanking === true &&
+  r.datos.usuario.foto === null &&
   bd.prepare("SELECT COUNT(*) AS n FROM detecciones").get().n === 0,
-  "migración automática crea detecciones y la columna de ranking");
+  "migración automática crea detecciones, ranking y columnas de foto");
 r = await llamar("/api/ranking?periodo=total", "GET", undefined, undefined, baseSinDetecciones);
 comprobar(r.estado === 200 && Array.isArray(r.datos.categorias.identificaciones),
   "ranking funciona sobre la base recién migrada");

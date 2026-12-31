@@ -21,8 +21,8 @@ tocarla a mano: la primera petición con base de datos (todas salvo `GET /api/sa
 `OPTIONS`) migra sola de forma idempotente. Crea si faltan las tablas
 `canciones_borradas`, `recuperaciones`, `actividad` y `detecciones` con sus índices, y
 añade si faltan las columnas `actualizado_en` y `letra` en `canciones`; `bloqueado`,
-`bloqueado_en`, `motivo_bloqueo`, `debe_cambiar_contrasena` y `aparece_en_ranking` en
-`usuarios`; e `ip` y `ultimo_uso_en` en `sesiones`. El esquema versionado ya incluye todo para instalaciones nuevas. Las
+`bloqueado_en`, `motivo_bloqueo`, `debe_cambiar_contrasena`, `aparece_en_ranking`,
+`foto_perfil` y `foto_actualizado_en` en `usuarios`; e `ip` y `ultimo_uso_en` en `sesiones`. El esquema versionado ya incluye todo para instalaciones nuevas. Las
 canciones antiguas sin `actualizado_en` se sirven con `actualizadoEn` igual a su
 `momento` hasta que una sincronización las actualice.
 
@@ -43,6 +43,13 @@ UPDATE usuarios SET rol = 'administrador' WHERE correo = 'correo-de-javier';
 - `POST /api/registro` con `correo`, `contrasena`, `nombre` y `dispositivo` opcionales
 - `POST /api/acceso` con `correo`, `contrasena` y `dispositivo` opcional
 - `GET /api/perfil` y `PATCH /api/perfil` con `nombre`
+- `PUT /api/perfil/foto` con sesión y `foto` como data URL
+  `data:image/jpeg;base64,...` o `data:image/webp;base64,...`: la imagen debe ser
+  cuadrada, de 64 a 512 píxeles por lado (la web y la app la recortan a 256) y de
+  90 KB como máximo ya comprimida; el servidor comprueba la cabecera real y las
+  dimensiones, no solo el tipo declarado. Devuelve el `usuario` actualizado
+- `DELETE /api/perfil/foto` con sesión: quita la foto y devuelve el `usuario`
+  actualizado con `foto: null`
 - `POST /api/salir` y `POST /api/salir-todas`
 - `POST /api/cambiar-contrasena` con `actual` y `nueva`
 - `DELETE /api/cuenta` con `contrasena` (borra también sesiones, recuperaciones, canciones,
@@ -92,7 +99,12 @@ UPDATE usuarios SET rol = 'administrador' WHERE correo = 'correo-de-javier';
 Las rutas con sesión piden la cabecera `Authorization: Bearer <token>`. El token solo se
 devuelve al registrarse o iniciar sesión y en la base de datos se guarda su huella. El
 perfil público incluye `bloqueado`, `bloqueadoEn`, `motivoBloqueo`,
-`debeCambiarContrasena` y `apareceEnRanking`, nunca huellas ni tokens. Todas las rutas admin vuelven a exigir
+`debeCambiarContrasena`, `apareceEnRanking`, `tieneFoto` y `fotoActualizadaEn`, nunca
+huellas ni tokens. El campo `foto` (data URL o `null`) solo viaja en las respuestas
+de la propia cuenta: registro, acceso, `GET` y `PATCH /api/perfil`,
+`PUT` y `DELETE /api/perfil/foto` y `PATCH /api/ranking/visibilidad`. En las listas
+de administración `foto` va siempre a `null` para no arrastrar imágenes, y
+`tieneFoto` dice si esa cuenta tiene una. Todas las rutas admin vuelven a exigir
 el rol `administrador` en cada petición, leído de la base de datos en ese momento.
 
 Entrar como invitado no necesita API: la radio y la identificación siguen funcionando sin
@@ -184,8 +196,11 @@ haya detecciones.
 
 El ranking público, `GET /api/ranking?periodo=7dias|total` (7 días por defecto; otro
 valor, 400), no pide sesión y devuelve solo agregados seguros: top 10 por categoría con
-`posicion`, `nombre` (el nombre visible, o «Oyente KEBRAO» si la cuenta no tiene nombre)
-y `valor`. Nunca salen correos ni identificadores. Las categorías son `identificaciones`
+`posicion`, `nombre` (el nombre visible, o «Oyente KEBRAO» si la cuenta no tiene nombre),
+`foto` (la foto de perfil como data URL, o `null` si esa cuenta no tiene) y `valor`.
+La foto solo sale de cuentas que aparecen en el ranking: quien sale deja de exponerla
+al momento, aunque su foto sigue en su perfil propio. Nunca salen correos ni
+identificadores. Las categorías son `identificaciones`
 (detecciones en el periodo), `cancionesDistintas` (temas distintos detectados),
 `horasEscuchadas` (segundos de escucha sincronizados; en 7 días, los últimos 7 días de
 calendario en hora de Madrid hasta hoy) y `meGusta` (temas en Me gusta; en 7 días, los
@@ -200,6 +215,9 @@ por defecto, también en cuentas antiguas al migrar). Con sesión,
 `PATCH /api/ranking/visibilidad` con `{"visible": false}` sale de todas las categorías y
 con `true` vuelve; el perfil público lo refleja en `apareceEnRanking`, la web lo ofrece
 como interruptor en la cuenta y el cambio queda en la actividad como `cambio_ranking`.
+Subir o quitar la foto queda como `cambio_foto`, con el tipo, los bytes y las
+dimensiones en el detalle, nunca la imagen; hay un límite de 30 cambios por hora y
+cuenta.
 Como invitado no se aparece ni se sube ningún dato, aunque el ranking sí se puede ver.
 
 ## Bloqueos y actividad

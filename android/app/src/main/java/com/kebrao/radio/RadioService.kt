@@ -104,12 +104,25 @@ class RadioService : MediaLibraryService() {
 
     private val prefs get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private val retryRunnable = Runnable {
-        if (planificadorReintentos.ejecutar() && quiereSonar && !pausedByFocus) {
-            ultimoError = false
-            player.prepare()
-            player.play()
-            publicarEstadoExterno()
+    private var cancelarOyenteConexion: (() -> Unit)? = null
+
+    private val retryRunnable = object : Runnable {
+        override fun run() {
+            if (!quiereSonar || pausedByFocus) {
+                planificadorReintentos.cancelar()
+                return
+            }
+            if (!Conexion.hayConexion(this@RadioService)) {
+                publicarEstadoExterno()
+                handler.postDelayed(this, ReglasConexion.ESPERA_SIN_RED_MS)
+                return
+            }
+            if (planificadorReintentos.ejecutar()) {
+                ultimoError = false
+                player.prepare()
+                player.play()
+                publicarEstadoExterno()
+            }
         }
     }
 
@@ -132,6 +145,12 @@ class RadioService : MediaLibraryService() {
     }
     private val vigilante = object : Runnable {
         override fun run() {
+            if (quiereSonar && !pausedByFocus && !Conexion.hayConexion(this@RadioService)) {
+                publicarEstadoExterno()
+                handler.removeCallbacks(this)
+                handler.postDelayed(this, ReglasConexion.ESPERA_SIN_RED_MS)
+                return
+            }
             if (quiereSonar && !pausedByFocus) {
                 when (player.playbackState) {
                     Player.STATE_ENDED, Player.STATE_IDLE -> reconectar()
@@ -345,6 +364,12 @@ class RadioService : MediaLibraryService() {
                 handler.postDelayed(this, espera)
                 return
             }
+            if (!Conexion.hayConexion(this@RadioService)) {
+                publicarEstadoAutomatico()
+                handler.removeCallbacks(this)
+                handler.postDelayed(this, intervalo)
+                return
+            }
             if (!player.isPlaying || reconociendoAutomatico) {
                 publicarEstadoAutomatico()
                 return
@@ -376,6 +401,7 @@ class RadioService : MediaLibraryService() {
                         EstadoReconocimiento.NO_RECONOCIDO -> "no reconocido"
                         EstadoReconocimiento.ERROR -> "error"
                         EstadoReconocimiento.LIMITE_TEMPORAL -> "limite temporal"
+                        EstadoReconocimiento.SIN_CONEXION -> "sin conexión"
                     }
                 } catch (_: Exception) {
                 } finally {
@@ -443,6 +469,26 @@ class RadioService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         Estadisticas.asegurarInicio(this)
+        Conexion.iniciar(this)
+        cancelarOyenteConexion = Conexion.registrarOyente { estadoConexion ->
+            handler.post {
+                if (estadoConexion == EstadoConexion.CONECTADO &&
+                    ReglasConexion.debeReanudarRadio(
+                        quiereSonar, pausedByFocus, Conexion.hayConexion(this)
+                    ) && ::player.isInitialized &&
+                    (ultimoError || player.playbackState == Player.STATE_IDLE ||
+                        player.playbackState == Player.STATE_ENDED)
+                ) {
+                    handler.removeCallbacks(retryRunnable)
+                    cancelarReintento()
+                    ultimoError = false
+                    player.prepare()
+                    player.play()
+                    arrancarVigilante()
+                }
+                publicarEstadoExterno()
+            }
+        }
         // Icono propio (monocromo) y canal con nombre en la notificación
         val provider = DefaultMediaNotificationProvider.Builder(this)
             .setChannelName(R.string.notif_channel)
@@ -568,7 +614,7 @@ class RadioService : MediaLibraryService() {
                 }
             }
 
-            // Reconexión automática con espera creciente (3 s, 6 s ... hasta 15 s)
+            // Reconexión automática con espera creciente
             override fun onPlayerError(error: PlaybackException) {
                 ultimoError = true
                 publicarEstadoExterno()
@@ -668,6 +714,7 @@ class RadioService : MediaLibraryService() {
         val sonando = inicializado && player.isPlaying && !enSilencioPorFoco
         val texto = when {
             sonando -> "EN DIRECTO"
+            quiereSonar && !Conexion.hayConexion(this) -> "SIN CONEXIÓN"
             quiereSonar && (ultimoError || !inicializado ||
                 player.playbackState == Player.STATE_IDLE ||
                 player.playbackState == Player.STATE_ENDED) -> "RECONECTANDO"
@@ -856,6 +903,8 @@ class RadioService : MediaLibraryService() {
 
     override fun onDestroy() {
         cerrarTramoEscucha()
+        cancelarOyenteConexion?.invoke()
+        cancelarOyenteConexion = null
         cancelarReintento()
         quiereSonar = false
         ultimoError = false

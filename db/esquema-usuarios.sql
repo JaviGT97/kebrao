@@ -12,7 +12,9 @@ CREATE TABLE IF NOT EXISTS usuarios (
   bloqueado_en TEXT,
   motivo_bloqueo TEXT NOT NULL DEFAULT '',
   debe_cambiar_contrasena INTEGER NOT NULL DEFAULT 0,
-  aparece_en_ranking INTEGER NOT NULL DEFAULT 1
+  aparece_en_ranking INTEGER NOT NULL DEFAULT 1,
+  foto_perfil TEXT,
+  foto_actualizado_en TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sesiones (

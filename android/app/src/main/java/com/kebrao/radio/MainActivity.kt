@@ -57,6 +57,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var oyentes: TextView
     private lateinit var contadorAutomatico: TextView
     private lateinit var resumenApagado: TextView
+    private lateinit var avisoConexion: TextView
+    private var cancelarOyenteConexion: (() -> Unit)? = null
+    private var estabaSinConexion = false
+    private var avisoSincronizadoHasta = 0L
     private lateinit var miniEstado: TextView
     private lateinit var miniTitulo: TextView
     private lateinit var miniPunto: View
@@ -115,6 +119,7 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             updateSleepText()
             actualizarContadorAutomatico()
+            refrescarAvisoConexion()
             val apagadoArmado = prefs.getLong(RadioService.PREF_SLEEP_END, 0L) >
                 System.currentTimeMillis()
             val cuentaAtras = seccionActual == "identificar" &&
@@ -161,6 +166,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Estadisticas.asegurarInicio(this)
+        Conexion.iniciar(this)
         setContentView(R.layout.activity_main)
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -179,6 +185,7 @@ class MainActivity : AppCompatActivity() {
         oyentes = findViewById(R.id.oyentes)
         contadorAutomatico = findViewById(R.id.contadorAutomatico)
         resumenApagado = findViewById(R.id.resumenApagado)
+        avisoConexion = findViewById(R.id.avisoConexionInicio)
         miniEstado = findViewById(R.id.miniEstado)
         miniTitulo = findViewById(R.id.miniTitulo)
         miniPunto = findViewById(R.id.miniPunto)
@@ -396,8 +403,51 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun refrescarAvisoConexion() {
+        if (!::avisoConexion.isInitialized) return
+        val estadoConexion = Conexion.estado(this)
+        val pendientes = Cuenta.pendientes(this)
+        val ahora = System.currentTimeMillis()
+        if (estadoConexion == EstadoConexion.SIN_CONEXION) {
+            estabaSinConexion = true
+        } else if (estabaSinConexion && pendientes == 0) {
+            estabaSinConexion = false
+            avisoSincronizadoHasta = ahora + 8_000L
+        }
+        val texto = when {
+            estadoConexion == EstadoConexion.SIN_CONEXION ->
+                "Sin conexión. Tu biblioteca y tus estadísticas siguen " +
+                    "disponibles en este móvil." +
+                    if (pendientes > 0) {
+                        " Hay $pendientes " +
+                            if (pendientes == 1) {
+                                "cambio esperando para sincronizarse."
+                            } else {
+                                "cambios esperando para sincronizarse."
+                            }
+                    } else {
+                        ""
+                    }
+            estadoConexion == EstadoConexion.RECONECTANDO ->
+                "Reconectando… La radio y la sincronización volverán solas " +
+                    "en cuanto la conexión responda."
+            pendientes > 0 ->
+                "Sincronizando tus cambios con tu cuenta…"
+            ahora < avisoSincronizadoHasta ->
+                "Conexión recuperada. Todo sincronizado."
+            else -> ""
+        }
+        avisoConexion.text = texto
+        avisoConexion.setTextColor(
+            Color.parseColor(
+                if (texto.startsWith("Conexión recuperada")) "#C8FF2E" else "#FBBF24"
+            )
+        )
+        avisoConexion.visibility = if (texto.isEmpty()) View.GONE else View.VISIBLE
+    }
+
     private fun cargarOyentes() {
-        if (oyentesEnCurso) return
+        if (oyentesEnCurso || !Conexion.hayConexion(this)) return
         oyentesEnCurso = true
         Thread {
             var texto = ""
@@ -424,6 +474,14 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         actividadVisible = true
+        Conexion.iniciar(this)
+        cancelarOyenteConexion = Conexion.registrarOyente {
+            ui.post {
+                refrescarAvisoConexion()
+                refreshUi()
+            }
+        }
+        refrescarAvisoConexion()
         contentResolver.registerContentObserver(
             android.provider.Settings.System.CONTENT_URI, true, observadorVolumen
         )
@@ -465,6 +523,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         actividadVisible = false
+        cancelarOyenteConexion?.invoke()
+        cancelarOyenteConexion = null
         contentResolver.unregisterContentObserver(observadorVolumen)
         ui.removeCallbacks(sondeoOyentes)
         ui.removeCallbacks(tick)
@@ -1103,6 +1163,11 @@ class MainActivity : AppCompatActivity() {
                     }
                     EstadoReconocimiento.LIMITE_TEMPORAL -> {
                         texto.text = "El identificador ha alcanzado su límite temporal. Espera unos minutos e inténtalo de nuevo."
+                        texto.announceForAccessibility(texto.text)
+                        temaActual?.let { findViewById<View>(R.id.enlacesTema).visibility = View.VISIBLE }
+                    }
+                    EstadoReconocimiento.SIN_CONEXION -> {
+                        texto.text = "Sin conexión. Identificar una canción necesita internet; tu biblioteca sigue disponible en este móvil."
                         texto.announceForAccessibility(texto.text)
                         temaActual?.let { findViewById<View>(R.id.enlacesTema).visibility = View.VISIBLE }
                     }
@@ -2077,6 +2142,9 @@ class MainActivity : AppCompatActivity() {
         val label: String
         val dotColor: Int
         when {
+            wants && !Conexion.hayConexion(this) && !c.isPlaying -> {
+                label = "SIN CONEXIÓN"; dotColor = Color.parseColor("#FBBF24")
+            }
             error && c.playWhenReady -> { label = "RECONECTANDO"; dotColor = Color.parseColor("#FBBF24") }
             wants && c.playbackState == Player.STATE_BUFFERING -> { label = "CONECTANDO"; dotColor = Color.parseColor("#FBBF24") }
             !c.playWhenReady && c.playbackState != Player.STATE_IDLE -> { label = "EN PAUSA"; dotColor = Color.parseColor("#8C8B84") }
@@ -2094,6 +2162,7 @@ class MainActivity : AppCompatActivity() {
                     "EN DIRECTO" -> "KEBRAO en directo"
                     "CONECTANDO" -> "Conectando con KEBRAO"
                     "RECONECTANDO" -> "Reconectando con KEBRAO"
+                    "SIN CONEXIÓN" -> "Sin conexión. La radio volverá sola"
                     "EN PAUSA" -> "Radio en pausa"
                     else -> "Radio en espera"
                 }

@@ -12,6 +12,7 @@
       cambio_contrasena: "Cambio de contraseña",
       cambio_nombre: "Cambio de nombre",
       cambio_ranking: "Cambio de visibilidad en el ranking",
+      cambio_foto: "Cambio de foto de perfil",
       sincronizacion: "Sincronización",
       recuperacion_solicitada: "Recuperación solicitada",
       recuperacion_completada: "Recuperación completada",
@@ -36,7 +37,8 @@
       bloqueado: "bloqueado", sesiones: "sesiones", sesionesRevocadas: "sesiones revocadas",
       canciones: "canciones", meGusta: "me gusta", dispositivo: "dispositivo",
       resultado: "resultado", debeCambiarContrasena: "debe cambiar la contraseña",
-      visible: "visible en el ranking"
+      visible: "visible en el ranking", accion: "acción", tipo: "tipo de imagen",
+      bytes: "bytes", ancho: "ancho", alto: "alto"
     };
 
     function normalizarClave(texto) {
