@@ -187,7 +187,7 @@ const pagina = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const guion = readFileSync(new URL("../assets/cuenta-web.js", import.meta.url), "utf8");
 for (const id of ["recuperacionAbrir", "recuperacionPanel", "recuperacionCorreo", "recuperacionPedir",
   "recuperacionConfirmarPanel", "recuperacionContrasenaNueva", "recuperacionConfirmar",
-  "enlaceGestion", "privacidad"]) {
+  "privacidad"]) {
   assert.ok(pagina.includes('id="' + id + '"'), "falta #" + id + " en la página");
   assert.ok(guion.includes('$("' + id + '")') || id === "privacidad", "falta el enlace de #" + id);
 }
@@ -200,9 +200,10 @@ assert.ok(!pagina.includes('id="panelAdmin"') && !pagina.includes('id="adminList
   "la web pública no lleva el panel de gestión");
 assert.ok(!guion.includes("panelAdmin") && !guion.includes("adminLista") &&
   !guion.includes("/admin/usuarios"), "cuenta-web.js sin lógica ni endpoints de gestión");
-assert.ok(pagina.includes('id="enlaceGestion" href="gestion.html"') &&
-  pagina.includes("Abrir gestión"), "enlace discreto a gestión para administradores");
-assert.ok(guion.includes('$("enlaceGestion").classList.toggle("hidden", !administrador)'));
+assert.ok(!pagina.includes("enlaceGestion") && !pagina.includes("gestion.html") &&
+  !pagina.includes("Abrir gestión"),
+  "la web pública no enlaza a gestión, ni siquiera para administradores");
+assert.ok(!guion.includes("enlaceGestion"), "cuenta-web.js sin enlace de gestión");
 
 const paginaGestion = readFileSync(new URL("../gestion.html", import.meta.url), "utf8");
 const guionGestion = readFileSync(new URL("../assets/gestion-web.js", import.meta.url), "utf8");
@@ -408,8 +409,8 @@ const respuestaPrueba = logica.fusionarEstados(enviadoPrueba, cambiosPrueba);
 assert.equal(respuestaPrueba.canciones[0].favorito, true);
 assert.equal(respuestaPrueba.ajustes.ganancia_db.valor, "12");
 
-assert.match(pagina, /assets\/cuenta-web\.css\?v=20261231-fase3/);
-assert.match(pagina, /assets\/cuenta-web\.js\?v=20261231-fase3/);
+assert.match(pagina, /assets\/cuenta-web\.css\?v=20261231-limpieza/);
+assert.match(pagina, /assets\/cuenta-web\.js\?v=20261231-limpieza/);
 assert.ok(guion.includes("accediendo"));
 assert.ok(pagina.includes("Number.isInteger(oyentes)"));
 assert.ok(pagina.includes("enteroSaneado"));
@@ -567,32 +568,62 @@ assert.equal(logica.cancionesInicio([], 4).total, 0);
 for (const id of ["navegacionPrincipal", "vistaInicio", "inicioTitulo", "inicioFavoritosLista",
   "inicioRecientesLista", "inicioVerFavoritos", "inicioVerRecientes", "accesoAudioResumen",
   "accesoApagadoEstado", "accesoEstadisticasResumen", "vistaBiblioteca", "bibliotecaTitulo",
-  "vistaBuscar", "buscarTitulo", "buscarEntrada", "buscarResumen", "buscarLista",
+  "bibliotecaBuscar", "buscarResumen", "bibliotecaLista", "cuentaAjustes",
+  "rankingAjusteSesion", "rankingAjusteSinSesion", "ajustesSeguridad", "cuentaSalir",
   "vistaCuenta", "perfilAvatar", "perfilRacha", "perfilEscucha", "perfilDias", "perfilMeGusta",
   "perfilNombreFormulario", "perfilNombre", "perfilNombreGuardar", "perfilNombreError",
-  "perfilPreferenciasResumen", "invitadoRacha", "invitadoEscucha", "invitadoCanciones",
+  "invitadoRacha", "invitadoEscucha", "invitadoCanciones",
   "invitadoMeGusta", "vistaAudio", "audioTitulo", "vistaApagado", "apagadoTitulo",
   "vistaEstadisticas", "estadisticasTitulo", "vistaPrivacidad", "privacidadTitulo",
   "miniReproductor", "miniIrInicio", "miniPlay", "miniIco", "miniEstado", "miniApagado",
   "avisoGlobal"]) {
   assert.ok(pagina.includes('id="' + id + '"'), "falta #" + id + " en la fase 2 web");
 }
-for (const vista of ["inicio", "biblioteca", "buscar", "cuenta", "audio", "apagado",
+for (const vista of ["inicio", "biblioteca", "cuenta", "audio", "apagado",
   "estadisticas", "privacidad"]) {
   assert.ok(pagina.includes('data-vista="' + vista + '"'), "falta la vista " + vista);
 }
-for (const enlace of ["inicio", "biblioteca", "buscar", "cuenta"]) {
+for (const enlace of ["inicio", "biblioteca", "ranking", "cuenta"]) {
   assert.ok(pagina.includes('href="#' + enlace + '" data-navegacion="' + enlace + '"'),
     "falta el enlace de navegación " + enlace);
 }
 assert.match(pagina, />Inicio</);
 assert.match(pagina, />Biblioteca</);
-assert.match(pagina, />Buscar</);
+assert.match(pagina, />Ranking</);
 assert.match(pagina, />Cuenta</);
-assert.ok(pagina.includes("La web no identifica canciones: eso lo hace la app."),
-  "Buscar no finge identificación en la web");
-assert.ok(pagina.includes('data-buscar-filtro="megusta"') &&
-  pagina.includes('data-buscar-orden="repetidas"'), "filtros y orden de Buscar");
+assert.ok(!pagina.includes('data-navegacion="buscar"') &&
+  !pagina.includes('data-vista="buscar"') && !pagina.includes('id="vistaBuscar"'),
+  "Buscar ya no es una vista ni un destino de navegación");
+assert.ok(pagina.includes("La identificación de canciones la hace la app."),
+  "Biblioteca no finge identificación en la web");
+assert.ok(pagina.includes('data-buscar-filtro="todos"') &&
+  pagina.includes('data-buscar-filtro="historial"') &&
+  pagina.includes('data-buscar-filtro="megusta"') &&
+  pagina.includes('data-buscar-orden="recientes"') &&
+  pagina.includes('data-buscar-orden="repetidas"') &&
+  pagina.includes('data-buscar-orden="alfabetico"'),
+  "buscador, filtros y orden viven en Biblioteca");
+assert.ok(guion.includes('nombre === "buscar"') &&
+  guion.includes('buscarFiltro = "todos"'),
+  "la ruta antigua #buscar redirige a Biblioteca con Todo");
+assert.ok(!pagina.includes("inicio-acceso") &&
+  pagina.indexOf('id="accesoAudioResumen"') > pagina.indexOf('id="cuentaAjustes"') &&
+  pagina.indexOf('id="accesoApagadoEstado"') > pagina.indexOf('id="cuentaAjustes"') &&
+  pagina.indexOf('id="accesoEstadisticasResumen"') > pagina.indexOf('id="cuentaAjustes"'),
+  "audio, apagado y estadísticas se abren desde Cuenta, en Ajustes");
+assert.ok(pagina.includes('<details class="ajustes" id="cuentaAjustes">') &&
+  pagina.includes("<strong>Ajustes</strong>"), "apartado Ajustes colapsable y accesible");
+for (const idAjustes of ["rankingVisible", "avisoFavoritoInterruptor", "copiaExportar"]) {
+  assert.ok(pagina.indexOf('id="' + idAjustes + '"') > pagina.indexOf('id="cuentaAjustes"'),
+    "#" + idAjustes + " dentro de Ajustes");
+}
+assert.ok(pagina.indexOf('data-ir-vista="privacidad"') > pagina.indexOf('id="cuentaAjustes"'),
+  "privacidad dentro de Ajustes");
+assert.ok(pagina.indexOf('id="cuentaSalir"') < pagina.indexOf('id="cuentaAjustes"') &&
+  pagina.indexOf('id="perfilFotoElegir"') < pagina.indexOf('id="cuentaAjustes"'),
+  "perfil, foto y cerrar sesión quedan a la vista, fuera de Ajustes");
+assert.ok(guion.includes('$("cuentaAjustes").open = true'),
+  "el cambio obligatorio de contraseña abre Ajustes");
 assert.ok((pagina.match(/data-volver/g) || []).length >= 4,
   "vuelta clara en Audio, Apagado, Estadísticas y Privacidad");
 assert.ok(pagina.includes("Ecualizador y audio") && pagina.includes("Apagado automático"));
@@ -603,7 +634,8 @@ assert.ok(guion.includes('addEventListener("hashchange"'));
 assert.ok(guion.includes("ultimaVistaPrincipal"));
 assert.ok(guion.includes('peticion("/perfil", {') && guion.includes('metodo: "PATCH"'),
   "el nombre visible se guarda con PATCH /perfil");
-assert.ok(guion.includes("function pintarInicio") && guion.includes("function pintarBuscar"));
+assert.ok(guion.includes("function pintarInicio") && guion.includes("function pintarBiblioteca") &&
+  !guion.includes("function pintarBuscar"));
 assert.ok(guion.includes("function crearFilaCancion"));
 assert.ok(guion.includes("logica.cancionesInicio(estado.canciones, 4)"),
   "Inicio usa datos reales de la biblioteca");
@@ -616,7 +648,9 @@ assert.ok(pagina.includes('$("miniPlay").addEventListener("click", () => $("play
 assert.ok(pagina.includes('$("miniEstado").textContent = txt'));
 assert.ok(pagina.includes("function pintarApagado"));
 assert.ok(estilosCuenta.includes(".navegacion-principal") &&
-  estilosCuenta.includes(".mini-reproductor") && estilosCuenta.includes(".perfil-avatar"));
+  estilosCuenta.includes(".mini-reproductor") && estilosCuenta.includes(".perfil-avatar") &&
+  estilosCuenta.includes(".ajustes-resumen") && estilosCuenta.includes(".ajustes[open]") &&
+  estilosCuenta.includes(".biblioteca-filtros"));
 assert.match(estilosCuenta, /@media\(max-width:879px\)[\s\S]*?\.navegacion-principal\{[^}]*position:fixed/,
   "barra inferior fija en móvil");
 assert.ok(estilosCuenta.includes("body.con-mini"), "hueco para el mini reproductor");
@@ -738,7 +772,7 @@ for (const id of ["avisoFavorito", "avisoFavoritoTitulo", "avisoFavoritoArtista"
   assert.ok(guion.includes('$("' + id + '")'), "falta el enlace de #" + id);
 }
 assert.ok(pagina.includes("Avisos de favoritos") && pagina.includes("Copia de seguridad"));
-assert.ok(pagina.includes("No pedimos permisos de notificación"));
+assert.ok(pagina.includes("Sin permisos de notificación"));
 assert.ok(!guion.includes("Notification"), "sin Notification API");
 assert.ok(guion.includes('addEventListener("storage"'), "actualización local entre pestañas");
 assert.ok(guion.includes("detectarAvisoFavorito(previo, estado)"),

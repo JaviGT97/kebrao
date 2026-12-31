@@ -12,7 +12,7 @@
 <meta name="twitter:card" content="summary">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="assets/cuenta-web.css?v=20261231-fase3">
+<link rel="stylesheet" href="assets/cuenta-web.css?v=20261231-limpieza">
 <script>
 (() => {
   "use strict";
@@ -23,7 +23,7 @@
       perfil && typeof perfil === "object");
     const invitado = localStorage.getItem("kebrao_cuenta_invitado") === "1";
     const recuperacion = new URLSearchParams(location.search).has("recuperacion");
-    const destino = ["#privacidad", "#cuenta", "#biblioteca", "#estadisticas", "#ranking"].includes(location.hash);
+    const destino = ["#privacidad", "#cuenta", "#biblioteca", "#buscar", "#estadisticas", "#ranking"].includes(location.hash);
     if (!sesion && !invitado && !recuperacion && !destino) {
       document.documentElement.classList.add("mostrar-bienvenida");
     }
@@ -160,7 +160,6 @@
     <nav class="navegacion-principal" id="navegacionPrincipal" aria-label="Navegación principal">
       <a class="navegacion-enlace" href="#inicio" data-navegacion="inicio" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>Inicio</span></a>
       <a class="navegacion-enlace" href="#biblioteca" data-navegacion="biblioteca"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12zM10 9l5 3-5 3V9z"/></svg><span>Biblioteca</span></a>
-      <a class="navegacion-enlace" href="#buscar" data-navegacion="buscar"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg><span>Buscar</span></a>
       <a class="navegacion-enlace" href="#ranking" data-navegacion="ranking"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg><span>Ranking</span></a>
       <a class="navegacion-enlace" href="#cuenta" data-navegacion="cuenta"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg><span>Cuenta</span></a>
     </nav>
@@ -195,25 +194,7 @@
             <div class="resumen-dato"><strong id="resumenMeGusta">0</strong><span>En Me gusta</span></div>
           </div>
         </section>
-        <div class="inicio-accesos">
-          <button class="inicio-acceso" type="button" data-ir-vista="audio">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zM13 21v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
-            <span class="inicio-acceso-textos"><strong>Ecualizador y audio</strong><span id="accesoAudioResumen">Modo de sonido, ganancia y volumen</span></span>
-            <svg class="inicio-acceso-flecha" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
-          </button>
-          <button class="inicio-acceso" type="button" data-ir-vista="apagado">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 1H9v2h6V1zm-4 13h2v-4h-2v4zm8.03-6.61 1.42-1.42C18.96 4.53 17.1 3.54 15 3.16V6a7 7 0 1 0 7 7h-2a5 5 0 1 1-5-5V6a7 7 0 0 1 4.03.39z"/></svg>
-            <span class="inicio-acceso-textos"><strong>Apagado automático</strong><span id="accesoApagadoEstado">Temporizador de 15 a 90 minutos</span></span>
-            <svg class="inicio-acceso-flecha" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
-          </button>
-          <button class="inicio-acceso" type="button" data-ir-vista="estadisticas">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg>
-            <span class="inicio-acceso-textos"><strong>Estadísticas</strong><span id="accesoEstadisticasResumen">Tu tiempo de escucha y tus temas</span></span>
-            <svg class="inicio-acceso-flecha" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
-          </button>
-        </div>
-      </div>
-      <div class="inicio-tarjetas">
+        <div class="inicio-tarjetas">
         <article class="card inicio-tarjeta" aria-labelledby="inicioFavoritosTitulo">
           <div class="inicio-tarjeta-cabecera">
             <div>
@@ -236,6 +217,7 @@
           </div>
           <div class="inicio-lista" id="inicioRecientesLista"></div>
         </article>
+        </div>
       </div>
     </section>
     <section class="vista vista-estrecha" id="vistaBiblioteca" data-vista="biblioteca" aria-labelledby="bibliotecaTitulo" hidden>
@@ -251,32 +233,20 @@
             <button class="cuenta-boton peligro" id="bibliotecaBorrar" type="button">Borrar historial</button>
           </div>
         </div>
-        <div class="biblioteca-pestanas" role="tablist" aria-label="Biblioteca">
-          <button class="biblioteca-pestana" id="bibliotecaHistorial" type="button" role="tab" aria-selected="true">Historial</button>
-          <button class="biblioteca-pestana" id="bibliotecaMeGusta" type="button" role="tab" aria-selected="false">Me gusta</button>
-        </div>
-        <input class="biblioteca-buscar" id="bibliotecaBuscar" type="search" placeholder="Buscar por artista o título" aria-label="Buscar por artista o título">
-        <div class="biblioteca-lista" id="bibliotecaLista"></div>
-      </article>
-    </section>
-    <section class="vista vista-estrecha" id="vistaBuscar" data-vista="buscar" aria-labelledby="buscarTitulo" hidden>
-      <article class="card">
-        <div class="label">BUSCAR</div>
-        <h2 class="cuenta-titulo" id="buscarTitulo" tabindex="-1">Busca en tu biblioteca</h2>
-        <p class="cuenta-texto">La web no identifica canciones: eso lo hace la app. Aquí buscas entre las canciones que ya tienes en tu Historial y en Me gusta.</p>
-        <input class="biblioteca-buscar" id="buscarEntrada" type="search" placeholder="Artista, título, álbum o género" aria-label="Buscar en tu biblioteca por artista, título, álbum o género">
-        <div class="buscar-filtros" role="group" aria-label="Filtrar por lista">
-          <button class="chip" type="button" data-buscar-filtro="todos" aria-pressed="true">Todo</button>
-          <button class="chip" type="button" data-buscar-filtro="historial" aria-pressed="false">Historial</button>
+        <p class="cuenta-texto biblioteca-nota">Busca entre tu Historial y Me gusta por artista, título, álbum o género. La identificación de canciones la hace la app.</p>
+        <input class="biblioteca-buscar" id="bibliotecaBuscar" type="search" placeholder="Buscar por artista, título, álbum o género" aria-label="Buscar en tu biblioteca por artista, título, álbum o género">
+        <div class="biblioteca-filtros" role="group" aria-label="Filtrar por lista">
+          <button class="chip" type="button" data-buscar-filtro="todos" aria-pressed="false">Todo</button>
+          <button class="chip" type="button" data-buscar-filtro="historial" aria-pressed="true">Historial</button>
           <button class="chip" type="button" data-buscar-filtro="megusta" aria-pressed="false">Me gusta</button>
         </div>
-        <div class="buscar-filtros" role="group" aria-label="Ordenar resultados">
+        <div class="biblioteca-filtros" role="group" aria-label="Ordenar la biblioteca">
           <button class="chip" type="button" data-buscar-orden="recientes" aria-pressed="true">Recientes</button>
           <button class="chip" type="button" data-buscar-orden="repetidas" aria-pressed="false">Más repetidas</button>
           <button class="chip" type="button" data-buscar-orden="alfabetico" aria-pressed="false">De la A a la Z</button>
         </div>
-        <p class="cuenta-texto" id="buscarResumen" role="status" aria-live="polite"></p>
-        <div class="biblioteca-lista" id="buscarLista"></div>
+        <p class="cuenta-texto biblioteca-resultado" id="buscarResumen" role="status" aria-live="polite"></p>
+        <div class="biblioteca-lista" id="bibliotecaLista"></div>
       </article>
     </section>
     <section class="vista" id="vistaRanking" data-vista="ranking" aria-labelledby="rankingTitulo" hidden>
@@ -293,7 +263,7 @@
         </div>
         <p class="cuenta-mensaje" id="rankingMensaje" role="status" aria-live="polite"></p>
         <div class="ranking-categorias" id="rankingCategorias"></div>
-        <p class="cuenta-texto ranking-nota">Junto a cada nombre se ve su foto de perfil, si esa persona ha puesto una y aparece en el ranking. ¿Prefieres no aparecer? Puedes salir del ranking cuando quieras desde tu cuenta, en «Aparecer en el ranking». Como invitado no apareces ni se sube ninguno de tus datos. <a class="cuenta-enlace" href="#privacidad">Cómo tratamos tus datos</a></p>
+        <p class="cuenta-texto ranking-nota">Junto a cada nombre se ve su foto de perfil, si esa persona ha puesto una y aparece en el ranking. ¿Prefieres no aparecer? Puedes salir del ranking cuando quieras desde Cuenta, en Ajustes, en «Aparecer en el ranking». Como invitado no apareces ni se sube ninguno de tus datos. <a class="cuenta-enlace" href="#privacidad">Cómo tratamos tus datos</a></p>
       </article>
     </section>
     <section class="vista vista-estrecha" id="vistaCuenta" data-vista="cuenta" aria-label="Cuenta" hidden>
@@ -314,7 +284,6 @@
             <button class="cuenta-boton invitado" id="cuentaSinSesionInvitado" type="button" data-cuenta-ocupable>Entrar como invitado</button>
           </div>
           <p class="cuenta-texto">Como invitado, tu biblioteca quedará solo en este navegador.</p>
-          <p class="cuenta-texto"><a class="cuenta-enlace" href="#privacidad">Qué guardamos y para qué: privacidad</a></p>
         </div>
         <div id="cuentaInvitado" class="hidden">
           <div class="perfil-cabecera">
@@ -385,20 +354,15 @@
           </form>
           <hr>
           <h3>Foto de perfil</h3>
-          <p class="cuenta-texto">Elige una imagen y la recortamos en cuadrado aquí, en tu navegador, antes de subirla ya comprimida a tu cuenta. Se verá en tu perfil y, solo si apareces en el ranking, también junto a tu nombre en las clasificaciones. Puedes quitarla cuando quieras y volverás a tu inicial.</p>
+          <p class="cuenta-texto">La recortamos en cuadrado en tu navegador y subimos solo esa versión comprimida. Se ve en tu perfil y, si apareces en el ranking, junto a tu nombre. Puedes quitarla cuando quieras.</p>
           <div class="cuenta-botones">
             <button class="cuenta-boton" id="perfilFotoElegir" type="button">Elegir foto</button>
             <button class="cuenta-boton hidden" id="perfilFotoQuitar" type="button">Quitar foto</button>
             <input id="perfilFotoArchivo" type="file" accept="image/*" aria-label="Elegir tu foto de perfil" hidden>
           </div>
-          <hr>
-          <h3>Ranking de la comunidad</h3>
-          <p class="cuenta-texto">En el ranking público solo se ven tu nombre visible, tu foto de perfil si has puesto una y tus cifras de actividad: temas identificados, tiempo de escucha, favoritos y variedad de canciones. Nunca se muestra tu correo. Si apagas esta opción, desapareces de todas las clasificaciones y tu foto deja de verse en el ranking.</p>
-          <label class="ranking-interruptor" for="rankingVisible">
-            <input id="rankingVisible" type="checkbox" checked>
-            <span>Aparecer en el ranking</span>
-          </label>
-          <p class="cuenta-ayuda">El cambio se guarda en tu cuenta y se aplica al momento. Si no tienes nombre visible, aparecerás como «Oyente KEBRAO».</p>
+          <div class="cuenta-botones cuenta-salir">
+            <button class="cuenta-boton" id="cuentaSalir" type="button" data-cuenta-ocupable><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></svg>Cerrar sesión</button>
+          </div>
           <hr>
           <h3>Sincronización</h3>
           <p class="cuenta-texto">Tu biblioteca, tus estadísticas y tus ajustes de sonido se sincronizan con la app. Puedes forzarla ahora o cambiar de cuenta.</p>
@@ -413,10 +377,64 @@
           <div class="cuenta-botones">
             <button class="cuenta-boton principal" id="cuentaSincronizar" type="button" data-cuenta-ocupable>Sincronizar ahora</button>
             <button class="cuenta-boton" id="cuentaCambiarCuenta" type="button" data-cuenta-ocupable>Cambiar de cuenta</button>
-            <button class="cuenta-boton" id="cuentaSalir" type="button" data-cuenta-ocupable>Cerrar sesión</button>
-            <a class="cuenta-boton hidden" id="enlaceGestion" href="gestion.html">Abrir gestión</a>
           </div>
-          <hr>
+        </div>
+        <details class="ajustes" id="cuentaAjustes">
+          <summary class="ajustes-resumen">
+            <svg class="ajustes-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+            <span class="ajustes-textos"><strong>Ajustes</strong><span>Audio, apagado, estadísticas, copia de seguridad y privacidad</span></span>
+            <svg class="ajustes-flecha" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
+          </summary>
+          <div class="ajustes-contenido">
+            <section class="ajustes-seccion" aria-labelledby="ajustesAudioTitulo">
+              <h3 id="ajustesAudioTitulo">Audio y escucha</h3>
+              <div class="perfil-accesos">
+                <button class="perfil-acceso" type="button" data-ir-vista="audio"><svg class="perfil-acceso-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg><span class="perfil-acceso-textos"><strong>Ecualizador y audio</strong><span id="accesoAudioResumen">Modo de sonido, ganancia y volumen</span></span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg></button>
+                <button class="perfil-acceso" type="button" data-ir-vista="apagado"><svg class="perfil-acceso-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm4.2-9.5L11 9.5V7h1.5v2l4.5 2.67-.8.83z"/></svg><span class="perfil-acceso-textos"><strong>Apagado automático</strong><span id="accesoApagadoEstado">Temporizador de 15 a 90 minutos</span></span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg></button>
+                <button class="perfil-acceso" type="button" data-ir-vista="estadisticas"><svg class="perfil-acceso-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg><span class="perfil-acceso-textos"><strong>Estadísticas</strong><span id="accesoEstadisticasResumen">Tu tiempo de escucha y tus temas</span></span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg></button>
+              </div>
+            </section>
+            <section class="ajustes-seccion" aria-labelledby="ajustesRankingTitulo">
+              <h3 id="ajustesRankingTitulo">Ranking de la comunidad</h3>
+              <div id="rankingAjusteSesion" class="hidden">
+                <p class="cuenta-texto">En el ranking solo se ven tu nombre visible, tu foto si has puesto una y tus cifras de actividad. Nunca tu correo. Si apagas esta opción, desapareces de todas las clasificaciones.</p>
+                <label class="ranking-interruptor" for="rankingVisible">
+                  <input id="rankingVisible" type="checkbox" checked>
+                  <span>Aparecer en el ranking</span>
+                </label>
+                <p class="cuenta-ayuda">El cambio se guarda en tu cuenta y se aplica al momento. Si no tienes nombre visible, aparecerás como «Oyente KEBRAO».</p>
+              </div>
+              <p class="cuenta-texto" id="rankingAjusteSinSesion">Aparecer en el ranking solo está disponible con cuenta. Como invitado no apareces ni se sube ninguno de tus datos.</p>
+            </section>
+            <section class="ajustes-seccion" aria-labelledby="ajustesAvisosTitulo">
+              <h3 id="ajustesAvisosTitulo">Avisos de favoritos</h3>
+              <p class="cuenta-texto">Si un tema de Me gusta se identifica de nuevo, te lo señalamos dentro de la página con su título y su artista.</p>
+              <label class="interruptor-cuenta" for="avisoFavoritoInterruptor">
+                <input id="avisoFavoritoInterruptor" type="checkbox" checked>
+                <span>Avisarme dentro de la página</span>
+              </label>
+              <p class="cuenta-ayuda">Llega cuando tu biblioteca se sincroniza en este navegador, no en el instante exacto en que suena. Sin permisos de notificación y sin repetir el mismo tema en poco tiempo.</p>
+            </section>
+            <section class="ajustes-seccion" aria-labelledby="ajustesCopiaTitulo">
+              <h3 id="ajustesCopiaTitulo">Copia de seguridad</h3>
+              <p class="cuenta-texto">Un archivo JSON con tu Historial, Me gusta, estadísticas y ajustes, para guardarlo o llevarlo a la app. Nunca incluye tu contraseña ni tu sesión.</p>
+              <div class="cuenta-botones">
+                <button class="cuenta-boton principal" id="copiaExportar" type="button">Exportar copia</button>
+                <button class="cuenta-boton" id="copiaImportar" type="button">Importar copia</button>
+                <input id="copiaArchivo" type="file" accept=".json,application/json" aria-label="Elegir el archivo de copia de seguridad" hidden>
+              </div>
+              <p class="cuenta-ayuda">Al importar se fusiona con tu biblioteca sin duplicar canciones. Antes de aplicar nada te enseñamos qué contiene.</p>
+              <p class="cuenta-mensaje" id="copiaMensaje" role="status" aria-live="polite"></p>
+            </section>
+            <section class="ajustes-seccion" aria-labelledby="ajustesPrivacidadTitulo">
+              <h3 id="ajustesPrivacidadTitulo">Privacidad</h3>
+              <p class="cuenta-texto">Qué guardamos, para qué y cómo borrarlo, explicado sin letra pequeña.</p>
+              <div class="perfil-accesos">
+                <button class="perfil-acceso" type="button" data-ir-vista="privacidad"><svg class="perfil-acceso-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg><span class="perfil-acceso-textos"><strong>Qué guardamos y para qué</strong><span>Datos, ranking, foto y tus derechos</span></span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg></button>
+              </div>
+            </section>
+            <section class="ajustes-seccion hidden" id="ajustesSeguridad" aria-labelledby="ajustesSeguridadTitulo">
+              <h3 id="ajustesSeguridadTitulo">Seguridad</h3>
           <h3>Cambiar contraseña</h3>
           <form class="cuenta-formulario" id="cuentaCambiarFormulario" novalidate>
             <div class="cuenta-campo">
@@ -456,36 +474,10 @@
               <button class="cuenta-boton peligro" id="cuentaBorrar" type="submit" data-cuenta-ocupable>Borrar cuenta</button>
             </div>
           </form>
-        </div>
-        <hr>
-        <h3>Preferencias y más</h3>
-        <p class="cuenta-texto" id="perfilPreferenciasResumen">Modo de sonido, ganancia y volumen.</p>
-        <div class="perfil-accesos">
-          <button class="perfil-acceso" type="button" data-ir-vista="audio"><svg class="perfil-acceso-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg><span>Ecualizador y audio</span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg></button>
-          <button class="perfil-acceso" type="button" data-ir-vista="apagado"><svg class="perfil-acceso-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm4.2-9.5L11 9.5V7h1.5v2l4.5 2.67-.8.83z"/></svg><span>Apagado automático</span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg></button>
-          <button class="perfil-acceso" type="button" data-ir-vista="estadisticas"><svg class="perfil-acceso-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg><span>Estadísticas</span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg></button>
-          <button class="perfil-acceso" type="button" data-ir-vista="ranking"><svg class="perfil-acceso-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg><span>Ranking de la comunidad</span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg></button>
-          <button class="perfil-acceso" type="button" data-ir-vista="privacidad"><svg class="perfil-acceso-icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg><span>Privacidad</span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg></button>
-        </div>
-        <hr>
-        <h3>Avisos de favoritos</h3>
-        <p class="cuenta-texto">Si un tema de tus Me gusta se identifica de nuevo y tu biblioteca se actualiza en esta página, te lo señalamos aquí dentro, con su título y su artista.</p>
-        <label class="interruptor-cuenta" for="avisoFavoritoInterruptor">
-          <input id="avisoFavoritoInterruptor" type="checkbox" checked>
-          <span>Avisarme dentro de la página</span>
-        </label>
-        <p class="cuenta-ayuda">La web no identifica canciones, así que el aviso llega cuando tu biblioteca se sincroniza o se actualiza en este navegador, no en el instante exacto en que suena. No pedimos permisos de notificación y el mismo tema no se repite en poco tiempo.</p>
-        <hr>
-        <h3>Copia de seguridad</h3>
-        <p class="cuenta-texto">Descarga un archivo JSON con tu Historial, tus Me gusta, tus estadísticas y tus ajustes, para guardarlo donde quieras o llevarlo a la app. Nunca incluye tu contraseña ni tu sesión.</p>
-        <div class="cuenta-botones">
-          <button class="cuenta-boton principal" id="copiaExportar" type="button">Exportar copia</button>
-          <button class="cuenta-boton" id="copiaImportar" type="button">Importar copia</button>
-          <input id="copiaArchivo" type="file" accept=".json,application/json" aria-label="Elegir el archivo de copia de seguridad" hidden>
-        </div>
-        <p class="cuenta-ayuda">Al importar, la copia se fusiona con tu biblioteca actual sin duplicar canciones y sin borrar nada, salvo lo que la propia copia marque como borrado. Antes de aplicar nada te enseñamos qué contiene.</p>
-        <p class="cuenta-mensaje" id="copiaMensaje" role="status" aria-live="polite"></p>
-      <div id="recuperacionConfirmarPanel" class="cuenta-eleccion hidden">
+            </section>
+          </div>
+        </details>
+        <div id="recuperacionConfirmarPanel" class="cuenta-eleccion hidden">
           <h3>Elige una contraseña nueva</h3>
           <p class="cuenta-texto">Has llegado desde un enlace de recuperación. Caduca en 30 minutos desde que se pidió y solo sirve una vez. Al guardarla se cerrarán todas tus sesiones anteriores.</p>
           <form class="cuenta-formulario" id="recuperacionConfirmarFormulario" novalidate>
@@ -640,10 +632,10 @@
           <li><b>Contraseñas y enlaces:</b> nunca guardamos tu contraseña tal cual, solo su huella con sal (PBKDF2). Los tokens de sesión y de recuperación también se guardan solo como huella; el de recuperación caduca en 30 minutos y sirve una sola vez. Para frenar ataques guardamos además huellas de intentos de acceso, registro y recuperación, que se borran solas en 24 horas.</li>
           <li><b>Actividad y seguridad:</b> el servidor guarda un registro de actividad con tu dirección IP, el dispositivo y los eventos de tu cuenta y de administración (por ejemplo, accesos, bloqueos y cambios de contraseña), para proteger las cuentas y revisar abusos. Ese registro se borra solo a los 90 días y solo pueden verlo los administradores de KEBRAO. En ese registro nunca se guardan contraseñas, tokens ni huellas.</li>
           <li><b>Detecciones con cuenta:</b> cuando la app identifica un tema con tu sesión iniciada, guardamos la canción, el artista, la hora y, si vienen con el tema, su género, álbum, sello y lanzamiento. Sirve para estudiar el patrón de emisión y cuidar la rotación. Esas detecciones se conservan 180 días, solo pueden verlas los administradores de KEBRAO y se borran si borras tu cuenta. Como invitado no se envía ninguna detección.</li>
-          <li><b>Ranking público:</b> muestra solo tu nombre visible (o «Oyente KEBRAO» si no tienes nombre), tu foto de perfil si has puesto una, junto a cifras agregadas de tu cuenta: temas identificados y canciones distintas detectadas, tiempo de escucha sincronizado y temas en Me gusta, en los últimos 7 días o en total. En el total, las identificaciones cuentan lo conservado, es decir, los últimos 180 días. Nunca se muestra tu correo ni tu biblioteca. Puedes salir del ranking en tu cuenta, apagando «Aparecer en el ranking», y desaparecerás de todas las clasificaciones. Como invitado no apareces ni se suben tus datos.</li>
+          <li><b>Ranking público:</b> muestra solo tu nombre visible (o «Oyente KEBRAO» si no tienes nombre), tu foto de perfil si has puesto una, junto a cifras agregadas de tu cuenta: temas identificados y canciones distintas detectadas, tiempo de escucha sincronizado y temas en Me gusta, en los últimos 7 días o en total. En el total, las identificaciones cuentan lo conservado, es decir, los últimos 180 días. Nunca se muestra tu correo ni tu biblioteca. Puedes salir del ranking en Cuenta, en Ajustes, apagando «Aparecer en el ranking», y desaparecerás de todas las clasificaciones. Como invitado no apareces ni se suben tus datos.</li>
           <li><b>Resumen compartible:</b> la tarjeta de tus estadísticas se dibuja en tu dispositivo y no se sube a ningún servidor. Tu nombre y tu foto solo aparecen si activas sus interruptores, y tu correo nunca forma parte de la imagen. Compartirla o descargarla es decisión tuya.</li>
           <li><b>Sin venta ni seguimiento publicitario:</b> no vendemos tus datos ni los usamos para publicidad. Esto no es cifrado de extremo a extremo: quien administra el servidor podría ver los datos sincronizados, así que no guardes en tu biblioteca nada que no quieras compartir con la administración de KEBRAO.</li>
-          <li><b>Borrar es fácil:</b> con sesión iniciada puedes borrar tu cuenta y sus datos sincronizados desde esta misma página, en «Borrar cuenta». La copia local de este navegador se conserva hasta que la borres tú.</li>
+          <li><b>Borrar es fácil:</b> con sesión iniciada puedes borrar tu cuenta y sus datos sincronizados desde Cuenta, en Ajustes, en «Borrar cuenta». La copia local de este navegador se conserva hasta que la borres tú.</li>
           <li><b>Tus derechos:</b> para acceder, corregir o borrar tus datos, o para cualquier duda de privacidad, escribe a <a class="cuenta-enlace" href="mailto:garridoterronjavier@gmail.com">garridoterronjavier@gmail.com</a>.</li>
         </ul>
       </article>
@@ -1014,6 +1006,6 @@
   });
 })();
 </script>
-<script src="assets/cuenta-web.js?v=20261231-fase3"></script>
+<script src="assets/cuenta-web.js?v=20261231-limpieza"></script>
 </body>
 </html>

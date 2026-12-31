@@ -56,7 +56,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sleepRemaining: TextView
     private lateinit var oyentes: TextView
     private lateinit var contadorAutomatico: TextView
-    private lateinit var resumenApagado: TextView
     private lateinit var avisoConexion: TextView
     private var cancelarOyenteConexion: (() -> Unit)? = null
     private var estabaSinConexion = false
@@ -71,6 +70,8 @@ class MainActivity : AppCompatActivity() {
     private var actividadVisible = false
     private var seccionActual = "inicio"
     private var ventanaActual: View? = null
+    private var ventanaDesdeCuenta = false
+    private var ventanaDesdeBienvenida = false
     private var aplicandoAutomatico = false
     private var reproducirPendiente = false
     private var claveSoundCloud: String? = null
@@ -184,7 +185,6 @@ class MainActivity : AppCompatActivity() {
         sleepRemaining = findViewById(R.id.sleepRemaining)
         oyentes = findViewById(R.id.oyentes)
         contadorAutomatico = findViewById(R.id.contadorAutomatico)
-        resumenApagado = findViewById(R.id.resumenApagado)
         avisoConexion = findViewById(R.id.avisoConexionInicio)
         miniEstado = findViewById(R.id.miniEstado)
         miniTitulo = findViewById(R.id.miniTitulo)
@@ -298,16 +298,6 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.botonVerRecientes).setOnClickListener {
             mostrarSeccion("biblioteca", false)
         }
-        findViewById<View>(R.id.accesoEcualizador).setOnClickListener {
-            abrirVentana(findViewById(R.id.ventanaEcualizador))
-        }
-        findViewById<View>(R.id.accesoAudio).setOnClickListener {
-            abrirVentana(findViewById(R.id.ventanaAudio))
-        }
-        findViewById<View>(R.id.accesoApagado).setOnClickListener {
-            abrirVentana(findViewById(R.id.ventanaApagado))
-        }
-        findViewById<View>(R.id.accesoEstadisticas).setOnClickListener { mostrarEstadisticas() }
         findViewById<View>(R.id.volverEcualizador).setOnClickListener { cerrarVentana() }
         findViewById<View>(R.id.volverAudio).setOnClickListener { cerrarVentana() }
         findViewById<View>(R.id.volverApagado).setOnClickListener { cerrarVentana() }
@@ -393,6 +383,33 @@ class MainActivity : AppCompatActivity() {
             "identificar" -> ui.post { mostrarSeccion("identificar") }
         }
         intent?.removeExtra("seccion")
+        val nombreVentana = intent?.getStringExtra("ventana")
+        if (nombreVentana != null) {
+            ventanaDesdeCuenta = true
+            ventanaDesdeBienvenida =
+                intent.getBooleanExtra("ventana_desde_bienvenida", false)
+        }
+        when (nombreVentana) {
+            "ecualizador" -> ui.post {
+                mostrarSeccion("inicio")
+                abrirVentana(findViewById(R.id.ventanaEcualizador))
+            }
+            "audio" -> ui.post {
+                mostrarSeccion("inicio")
+                abrirVentana(findViewById(R.id.ventanaAudio))
+            }
+            "apagado" -> ui.post {
+                mostrarSeccion("inicio")
+                abrirVentana(findViewById(R.id.ventanaApagado))
+            }
+            "estadisticas" -> ui.post {
+                mostrarSeccion("inicio")
+                mostrarEstadisticas()
+            }
+            else -> ventanaDesdeCuenta = false
+        }
+        intent?.removeExtra("ventana")
+        intent?.removeExtra("ventana_desde_bienvenida")
     }
 
     private val sondeoOyentes = object : Runnable {
@@ -697,8 +714,22 @@ class MainActivity : AppCompatActivity() {
         animarEntrada(ventana, 22)
     }
 
+    private fun volverACuentaSiProcede(): Boolean {
+        if (!ventanaDesdeCuenta) return false
+        ventanaDesdeCuenta = false
+        startActivity(
+            Intent(this, CuentaActivity::class.java)
+                .putExtra("ir_a_ajustes", true)
+                .putExtra(CuentaActivity.EXTRA_DESDE_BIENVENIDA, ventanaDesdeBienvenida)
+        )
+        ventanaDesdeBienvenida = false
+        return true
+    }
+
     private fun cerrarVentana() {
         val ventana = ventanaActual
+        val esVentanaDeAjustes = ventana?.id == R.id.ventanaEcualizador ||
+            ventana?.id == R.id.ventanaAudio || ventana?.id == R.id.ventanaApagado
         ventanaActual = null
         equalizerView.visibility = View.VISIBLE
         if (ventana != null && !movimientoReducido()) {
@@ -716,6 +747,7 @@ class MainActivity : AppCompatActivity() {
         actualizarResumenes()
         refrescarTarjetasInicio()
         updateSleepText()
+        if (esVentanaDeAjustes) volverACuentaSiProcede()
     }
 
     private fun mostrarCancion(tema: TemaReconocido?) {
@@ -836,18 +868,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun nombreEcualizador(valor: Int): String = when (valor) {
-        RadioService.EQ_CLARITY -> "Nitidez"
-        RadioService.EQ_BASS -> "Graves"
-        RadioService.EQ_VOICE -> "Voz"
-        else -> "Natural"
-    }
-
     private fun actualizarResumenes() {
-        findViewById<TextView>(R.id.resumenEcualizador).text =
-            nombreEcualizador(prefs.getInt(RadioService.KEY_EQ, RadioService.EQ_NATURAL))
-        findViewById<TextView>(R.id.resumenAudio).text =
-            "Ganancia +${prefs.getInt(RadioService.KEY_GAIN_DB, RadioService.DEFAULT_GAIN_DB)} dB"
         val datos = Estadisticas.leer(this)
         var racha = 0
         val calendarioRacha = java.util.Calendar.getInstance()
@@ -859,11 +880,6 @@ class MainActivity : AppCompatActivity() {
             calendarioRacha.add(java.util.Calendar.DAY_OF_YEAR, -1)
         }
         val minutosTotales = datos.escuchaTotalMs / 60_000
-        val textoEscucha = when {
-            minutosTotales < 60 -> "$minutosTotales min de escucha"
-            minutosTotales % 60L == 0L -> "${minutosTotales / 60} h de escucha"
-            else -> "${minutosTotales / 60} h ${minutosTotales % 60} min de escucha"
-        }
         val totalMeGusta = HistorialTemas.leer(this).count { it.favorito }
         val resumenInicio = findViewById<View>(R.id.resumenInicio)
         if (datos.escuchaTotalMs == 0L && totalMeGusta == 0 && racha == 0) {
@@ -879,11 +895,6 @@ class MainActivity : AppCompatActivity() {
                 else String.format(java.util.Locale("es", "ES"), "%.1f h", horas)
             }
             findViewById<TextView>(R.id.resumenMeGustaValor).text = totalMeGusta.toString()
-        }
-        findViewById<TextView>(R.id.resumenEstadisticas).text = when {
-            datos.escuchaTotalMs == 0L -> "Tu escucha y tus canciones"
-            racha > 0 -> "Racha de ${if (racha == 1) "1 día" else "$racha días"} · $textoEscucha"
-            else -> textoEscucha
         }
     }
 
@@ -2086,6 +2097,7 @@ class MainActivity : AppCompatActivity() {
             (resources.displayMetrics.heightPixels * 0.96).toInt()
         )
         botonCerrar.setOnClickListener { dialogo.dismiss() }
+        dialogo.setOnDismissListener { volverACuentaSiProcede() }
         dialogo.show()
     }
 
@@ -2145,15 +2157,8 @@ class MainActivity : AppCompatActivity() {
             if (sleepRemaining.text.toString() != textoApagado) {
                 sleepRemaining.text = textoApagado
             }
-            val textoResumen = String.format("Se detiene en %d:%02d", m, s)
-            if (resumenApagado.text.toString() != textoResumen) {
-                resumenApagado.text = textoResumen
-            }
         } else {
             if (sleepRemaining.text.isNotEmpty()) sleepRemaining.text = ""
-            if (resumenApagado.text.toString() != "Desactivado") {
-                resumenApagado.text = "Desactivado"
-            }
             // El temporizador terminó (el servicio pone el fin a 0): desmarcar el chip.
             val confirmado = System.currentTimeMillis() - sleepArmedAtMs > 3000
             if ((end > 0 || confirmado) && sleepGroup.checkedChipId != R.id.sleepOff) sleepGroup.check(R.id.sleepOff)

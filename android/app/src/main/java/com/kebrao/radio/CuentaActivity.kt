@@ -89,6 +89,8 @@ class CuentaActivity : AppCompatActivity() {
     private lateinit var avisoCambioObligatorio: View
     private lateinit var textoPrivacidad: TextView
     private lateinit var interruptorRanking: MaterialSwitch
+    private lateinit var botonCerrarSesion: MaterialButton
+    private lateinit var filaRankingCuenta: View
     private lateinit var botonPrivacidad: MaterialButton
     private var operando = false
     private var creandoCuenta = false
@@ -191,6 +193,8 @@ class CuentaActivity : AppCompatActivity() {
         avisoCambioObligatorio = findViewById(R.id.avisoCambioObligatorio)
         textoPrivacidad = findViewById(R.id.textoPrivacidad)
         interruptorRanking = findViewById(R.id.interruptorRanking)
+        botonCerrarSesion = findViewById(R.id.botonCerrarSesion)
+        filaRankingCuenta = findViewById(R.id.filaRankingCuenta)
         botonPrivacidad = findViewById(R.id.botonPrivacidad)
         avatarPerfil = findViewById(R.id.avatarPerfil)
         fotoPerfil = findViewById(R.id.fotoPerfil)
@@ -324,9 +328,10 @@ class CuentaActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.botonCambiarCuenta).setOnClickListener {
             confirmarCambiarCuenta()
         }
-        findViewById<MaterialButton>(R.id.botonCerrarSesion).setOnClickListener {
+        botonCerrarSesion.setOnClickListener {
             confirmarCerrarSesion()
         }
+        prepararAjustesSonido()
         findViewById<MaterialButton>(R.id.botonMostrarBorrarCuenta).setOnClickListener {
             seccionBorrarCuenta.visibility =
                 if (seccionBorrarCuenta.visibility == View.VISIBLE) View.GONE else View.VISIBLE
@@ -343,6 +348,11 @@ class CuentaActivity : AppCompatActivity() {
             val mostrar = textoPrivacidad.visibility != View.VISIBLE
             textoPrivacidad.visibility = if (mostrar) View.VISIBLE else View.GONE
             botonPrivacidad.text = if (mostrar) "Ocultar privacidad" else "Ver privacidad"
+        }
+        if (intent.getBooleanExtra("ir_a_ajustes", false)) {
+            desplazamiento.post {
+                desplazamiento.scrollTo(0, findViewById<View>(R.id.tituloAjustes).top)
+            }
         }
         prepararValidaciones()
         prepararTeclado()
@@ -375,6 +385,77 @@ class CuentaActivity : AppCompatActivity() {
         estadoGuardado.putBoolean("pendiente_entrar_radio", pendienteEntrarALaRadio)
         estadoGuardado.putBoolean("eleccion_cuenta_nueva", eleccionCuentaNueva)
         estadoGuardado.putBoolean("dialogo_eleccion_visible", dialogoEleccionVisible)
+    }
+
+    private fun prepararAjustesSonido() {
+        fun irAVentana(nombre: String) {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .putExtra("ventana", nombre)
+                    .putExtra("ventana_desde_bienvenida", desdeBienvenida)
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+            )
+            finish()
+        }
+        findViewById<View>(R.id.accesoEcualizador).setOnClickListener { irAVentana("ecualizador") }
+        findViewById<View>(R.id.accesoAudio).setOnClickListener { irAVentana("audio") }
+        findViewById<View>(R.id.accesoApagado).setOnClickListener { irAVentana("apagado") }
+        findViewById<View>(R.id.accesoEstadisticas).setOnClickListener { irAVentana("estadisticas") }
+        try {
+            val version = packageManager.getPackageInfo(packageName, 0).versionName
+            findViewById<TextView>(R.id.versionCuenta).text = "KEBRAO $version"
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun refrescarResumenesAjustes() {
+        val preferenciasRadio = getSharedPreferences(RadioService.PREFS, Context.MODE_PRIVATE)
+        findViewById<TextView>(R.id.resumenEcualizador).text =
+            when (preferenciasRadio.getInt(RadioService.KEY_EQ, RadioService.EQ_NATURAL)) {
+                RadioService.EQ_CLARITY -> "Nitidez"
+                RadioService.EQ_BASS -> "Graves"
+                RadioService.EQ_VOICE -> "Voz"
+                else -> "Natural"
+            }
+        val ganancia = preferenciasRadio.getInt(
+            RadioService.KEY_GAIN_DB, RadioService.DEFAULT_GAIN_DB
+        )
+        findViewById<TextView>(R.id.resumenAudio).text = "Ganancia +$ganancia dB"
+        val finApagado = preferenciasRadio.getLong(RadioService.PREF_SLEEP_END, 0L)
+        val restanteApagado = finApagado - System.currentTimeMillis()
+        findViewById<TextView>(R.id.resumenApagado).text =
+            if (finApagado > 0 && restanteApagado > 0) {
+                String.format(
+                    "Se detiene en %d:%02d",
+                    restanteApagado / 60_000,
+                    (restanteApagado / 1000) % 60
+                )
+            } else {
+                "Desactivado"
+            }
+        val datos = Estadisticas.leer(this)
+        var racha = 0
+        val calendarioRacha = java.util.Calendar.getInstance()
+        if ((datos.escuchaPorDia[Estadisticas.claveDia(calendarioRacha.timeInMillis)] ?: 0L) == 0L) {
+            calendarioRacha.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        while ((datos.escuchaPorDia[Estadisticas.claveDia(calendarioRacha.timeInMillis)] ?: 0L) > 0L) {
+            racha++
+            calendarioRacha.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        val minutosTotales = datos.escuchaTotalMs / 60_000
+        val textoEscucha = when {
+            minutosTotales < 60 -> "$minutosTotales min de escucha"
+            minutosTotales % 60L == 0L -> "${minutosTotales / 60} h de escucha"
+            else -> "${minutosTotales / 60} h ${minutosTotales % 60} min de escucha"
+        }
+        findViewById<TextView>(R.id.resumenEstadisticas).text = when {
+            datos.escuchaTotalMs == 0L -> "Tu escucha y tus canciones"
+            racha > 0 -> "Racha de ${if (racha == 1) "1 día" else "$racha días"} · $textoEscucha"
+            else -> textoEscucha
+        }
     }
 
     private fun prepararNavegacionCuenta() {
@@ -911,6 +992,11 @@ class CuentaActivity : AppCompatActivity() {
         seccionInvitado.visibility = if (modo == ModoCuenta.INVITADO) View.VISIBLE else View.GONE
         seccionAcceso.visibility = if (modo == ModoCuenta.CON_SESION) View.GONE else View.VISIBLE
         seccionSesion.visibility = if (modo == ModoCuenta.CON_SESION) View.VISIBLE else View.GONE
+        botonCerrarSesion.visibility =
+            if (modo == ModoCuenta.CON_SESION) View.VISIBLE else View.GONE
+        filaRankingCuenta.visibility =
+            if (modo == ModoCuenta.CON_SESION) View.VISIBLE else View.GONE
+        refrescarResumenesAjustes()
         val mostrarInvitado = modo == ModoCuenta.SIN_SESION
         botonInvitado.visibility = if (mostrarInvitado) View.VISIBLE else View.GONE
         textoSeparadorInvitado.visibility = if (mostrarInvitado) View.VISIBLE else View.GONE
