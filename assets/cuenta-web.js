@@ -1403,12 +1403,21 @@
       const hueco = 10;
       const anchoBarra = (ancho - hueco * (alturas.length - 1)) / alturas.length;
       alturas.forEach((proporcion, indice) => {
-        const altoBarra = Math.max(10, alto * proporcion);
+        const desplazamiento = indice % 5 === 2 ? alto * 0.18 : 0;
+        const altoBarra = Math.max(10, alto * proporcion - desplazamiento);
         contexto.fillStyle = indice % 3 === 1 ? "#C8FF2E" : "#F4F1E8";
         contexto.globalAlpha = indice % 3 === 1 ? 0.95 : 0.55;
         rectanguloResumen(contexto, x + indice * (anchoBarra + hueco),
-          y + alto - altoBarra, anchoBarra, altoBarra, anchoBarra / 2);
+          y + alto - altoBarra + desplazamiento, anchoBarra, altoBarra,
+          anchoBarra / 2);
         contexto.fill();
+        if (desplazamiento) {
+          contexto.fillStyle = "#C8FF2E";
+          contexto.globalAlpha = 0.95;
+          rectanguloResumen(contexto, x + indice * (anchoBarra + hueco),
+            y + alto - altoBarra - 14, anchoBarra, 8, 4);
+          contexto.fill();
+        }
       });
       contexto.globalAlpha = 1;
     }
@@ -1440,9 +1449,12 @@
       }
       contexto.restore();
       let y = 64;
-      contexto.fillStyle = hueso;
+      contexto.fillStyle = negro;
       rectanguloResumen(contexto, margen, y, 84, 84, 20);
       contexto.fill();
+      contexto.strokeStyle = "rgba(244,241,232,0.28)";
+      contexto.lineWidth = 2;
+      contexto.stroke();
       const escala = 84 / 108;
       const marca = (puntos, color) => {
         contexto.fillStyle = color;
@@ -1456,13 +1468,13 @@
         contexto.closePath();
         contexto.fill();
       };
-      marca([[33, 24], [43, 24], [43, 58], [33, 58]], negro);
-      marca([[43, 41], [65, 58], [77, 58], [55, 41]], negro);
-      marca([[43, 41], [65, 24], [77, 24], [55, 41]], negro);
-      marca([[33, 66], [47, 66], [47, 71], [33, 71]], negro);
-      marca([[58, 66], [69, 66], [69, 71], [58, 71]], negro);
-      marca([[49, 69], [57, 69], [57, 74], [49, 74]], lima);
-      marca([[71, 63], [78, 63], [78, 68], [71, 68]], lima);
+      marca([[30, 22], [41, 22], [41, 60], [30, 60]], hueso);
+      marca([[41, 41], [66, 60], [79, 60], [54, 41]], hueso);
+      marca([[41, 41], [66, 22], [79, 22], [54, 41]], lima);
+      marca([[30, 72], [46, 72], [46, 78], [30, 78]], hueso);
+      marca([[61, 72], [74, 72], [74, 78], [61, 78]], hueso);
+      marca([[49, 76], [58, 76], [58, 82], [49, 82]], lima);
+      marca([[77, 68], [84, 68], [84, 74], [77, 74]], lima);
       contexto.fillStyle = hueso;
       contexto.textAlign = "left";
       contexto.textBaseline = "alphabetic";
@@ -1475,6 +1487,13 @@
       contexto.textAlign = "right";
       contexto.fillText("BREAKBEAT 24/7", margen + anchoUtil, y + 58);
       contexto.textAlign = "left";
+      const ritmoX = margen + anchoUtil - 132;
+      const ritmoY = y + 74;
+      [[0, 0, 42, hueso], [50, 7, 24, lima], [82, 0, 29, hueso],
+        [119, 4, 13, lima]].forEach(([dx, dy, anchoSegmento, color]) => {
+        contexto.fillStyle = color;
+        contexto.fillRect(ritmoX + dx, ritmoY + dy, anchoSegmento, 6);
+      });
       y += 116;
       contexto.fillStyle = hueso;
       contexto.font = "800 38px system-ui, sans-serif";

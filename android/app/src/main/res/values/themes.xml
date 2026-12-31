@@ -5,10 +5,10 @@
         <item name="colorOnPrimary">@color/bg</item>
         <item name="colorSecondary">@color/accent</item>
         <item name="colorSurface">@color/surface</item>
-        <item name="colorSurfaceVariant">#1E1E1E</item>
+        <item name="colorSurfaceVariant">@color/superficie_alta</item>
         <item name="colorOnSurfaceVariant">@color/muted</item>
-        <item name="colorOutline">#2B2B2B</item>
-        <item name="colorOutlineVariant">#262626</item>
+        <item name="colorOutline">@color/borde_claro</item>
+        <item name="colorOutlineVariant">@color/borde_calido</item>
         <item name="colorOnSurface">@color/text</item>
         <item name="android:windowBackground">@drawable/bg_main</item>
         <item name="android:statusBarColor">@color/bg</item>
@@ -22,9 +22,9 @@
     </style>
 
     <style name="Widget.Kebrao.Campo" parent="Widget.Material3.TextInputLayout.OutlinedBox">
-        <item name="boxBackgroundColor">#1A1A1A</item>
+        <item name="boxBackgroundColor">#1B1914</item>
         <item name="boxBackgroundMode">outline</item>
-        <item name="boxCornerRadiusBottomEnd">14dp</item>
+        <item name="boxCornerRadiusBottomEnd">5dp</item>
         <item name="boxCornerRadiusBottomStart">14dp</item>
         <item name="boxCornerRadiusTopEnd">14dp</item>
         <item name="boxCornerRadiusTopStart">14dp</item>
@@ -33,7 +33,7 @@
         <item name="boxStrokeWidthFocused">2dp</item>
         <item name="endIconTint">@color/muted</item>
         <item name="errorEnabled">true</item>
-        <item name="errorTextColor">#FF5C8A</item>
+        <item name="errorTextColor">@color/rosa_me_gusta</item>
         <item name="hintTextColor">@color/campo_etiqueta</item>
     </style>
 
@@ -44,7 +44,63 @@
 
     <style name="ShapeAppearance.Kebrao.Play" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">18dp</item>
+        <item name="cornerSizeTopLeft">18dp</item>
+        <item name="cornerSizeTopRight">18dp</item>
+        <item name="cornerSizeBottomRight">5dp</item>
+        <item name="cornerSizeBottomLeft">18dp</item>
+    </style>
+
+    <style name="ShapeAppearance.Kebrao.Tarjeta" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">20dp</item>
+        <item name="cornerSizeTopRight">20dp</item>
+        <item name="cornerSizeBottomRight">5dp</item>
+        <item name="cornerSizeBottomLeft">20dp</item>
+    </style>
+
+    <style name="ShapeAppearance.Kebrao.Hero" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">26dp</item>
+        <item name="cornerSizeTopRight">26dp</item>
+        <item name="cornerSizeBottomRight">6dp</item>
+        <item name="cornerSizeBottomLeft">26dp</item>
+    </style>
+
+    <style name="ShapeAppearance.Kebrao.Boton" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">16dp</item>
+        <item name="cornerSizeTopRight">16dp</item>
+        <item name="cornerSizeBottomRight">5dp</item>
+        <item name="cornerSizeBottomLeft">16dp</item>
+    </style>
+
+    <style name="ShapeAppearance.Kebrao.BotonGrande" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">20dp</item>
+        <item name="cornerSizeTopRight">20dp</item>
+        <item name="cornerSizeBottomRight">6dp</item>
+        <item name="cornerSizeBottomLeft">20dp</item>
+    </style>
+
+    <style name="Texto.Kebrao.Titulo" parent="">
+        <item name="android:fontFamily">sans-serif-black</item>
+        <item name="android:letterSpacing">-0.01</item>
+        <item name="android:textColor">@color/hueso</item>
+        <item name="android:textSize">28sp</item>
+    </style>
+
+    <style name="Texto.Kebrao.Etiqueta" parent="">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:letterSpacing">0.18</item>
+        <item name="android:textColor">@color/lima_viva</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Texto.Kebrao.Cifra" parent="">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textColor">@color/lima_viva</item>
+        <item name="android:textStyle">bold</item>
     </style>
 
     <!-- Chip de selección: lima cuando está activo -->

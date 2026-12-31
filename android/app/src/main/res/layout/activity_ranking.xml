@@ -33,7 +33,7 @@
                 android:textSize="14sp"
                 android:textStyle="bold"
                 app:backgroundTint="@android:color/transparent"
-                app:cornerRadius="14dp"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                 app:icon="@drawable/ic_volver"
                 app:iconGravity="textStart"
                 app:iconPadding="6dp"
@@ -43,20 +43,26 @@
                 app:strokeWidth="1dp" />
 
             <TextView
+                style="@style/Texto.Kebrao.Titulo"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="Ranking"
-                android:textColor="@color/text"
-                android:textSize="28sp"
-                android:textStyle="bold" />
+                android:text="Ranking" />
+
+            <ImageView
+                android:layout_width="120dp"
+                android:layout_height="14dp"
+                android:layout_marginTop="10dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/barras_rotas" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:lineSpacingMultiplier="1.15"
-                android:text="La comunidad que mantiene el breakbeat sonando, en cifras claras."
+                android:text="Quién mantiene el ritmo, en cifras claras."
                 android:textColor="@color/muted"
                 android:textSize="14sp" />
 
@@ -81,7 +87,7 @@
                     android:textColor="@color/boton_modo_texto"
                     android:textStyle="bold"
                     app:backgroundTint="@color/boton_modo_fondo"
-                    app:cornerRadius="14dp"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                     app:strokeColor="@color/stroke"
                     app:strokeWidth="1dp" />
 
@@ -98,7 +104,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="@color/boton_modo_fondo"
-                    app:cornerRadius="14dp"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                     app:strokeColor="@color/stroke"
                     app:strokeWidth="1dp" />
             </com.google.android.material.button.MaterialButtonToggleGroup>
@@ -150,7 +156,7 @@
                 android:textStyle="bold"
                 android:visibility="gone"
                 app:backgroundTint="@color/accent"
-                app:cornerRadius="16dp" />
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton" />
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/tarjetaRanking"
@@ -159,7 +165,7 @@
                 android:layout_marginTop="16dp"
                 android:visibility="gone"
                 app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="20dp"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Tarjeta"
                 app:cardElevation="0dp"
                 app:strokeColor="@color/stroke"
                 app:strokeWidth="1dp">

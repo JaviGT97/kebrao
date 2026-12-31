@@ -46,12 +46,30 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="26dp"
+            android:autoSizeMaxTextSize="36sp"
+            android:autoSizeMinTextSize="27sp"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeTextType="uniform"
             android:ellipsize="none"
-            android:lineSpacingMultiplier="1.08"
-            android:text="El breakbeat no para.\nTú tampoco."
-            android:textColor="@color/text"
-            android:textSize="34sp"
-            android:textStyle="bold" />
+            android:fontFamily="sans-serif-black"
+            android:maxLines="1"
+            android:text="El breakbeat no para."
+            android:textColor="@color/hueso"
+            android:textSize="36sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autoSizeMaxTextSize="36sp"
+            android:autoSizeMinTextSize="27sp"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeTextType="uniform"
+            android:ellipsize="none"
+            android:fontFamily="sans-serif-black"
+            android:maxLines="1"
+            android:text="Tú tampoco."
+            android:textColor="@color/lima_viva"
+            android:textSize="36sp" />
 
         <TextView
             android:layout_width="match_parent"
@@ -81,7 +99,7 @@
             app:iconSize="22dp"
             app:iconTint="@color/bg"
             app:backgroundTint="@color/accent"
-            app:cornerRadius="18dp" />
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.BotonGrande" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/botonCrearCuentaBienvenida"
@@ -101,7 +119,7 @@
             app:iconSize="22dp"
             app:iconTint="@color/text"
             app:backgroundTint="@android:color/transparent"
-            app:cornerRadius="18dp"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.BotonGrande"
             app:strokeColor="@color/text"
             app:strokeWidth="1dp" />
 
@@ -112,11 +130,12 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <View
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1"
-                android:background="@color/stroke" />
+            <ImageView
+                android:layout_width="84dp"
+                android:layout_height="10dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/barras_rotas_tenue" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -127,11 +146,13 @@
                 android:textColor="@color/muted"
                 android:textSize="13sp" />
 
-            <View
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1"
-                android:background="@color/stroke" />
+            <ImageView
+                android:layout_width="84dp"
+                android:layout_height="10dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:scaleX="-1"
+                android:src="@drawable/barras_rotas_tenue" />
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
@@ -151,8 +172,8 @@
             app:iconPadding="10dp"
             app:iconSize="22dp"
             app:iconTint="@color/accent"
-            app:backgroundTint="#1E1E1E"
-            app:cornerRadius="18dp"
+            app:backgroundTint="#211E18"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.BotonGrande"
             app:strokeColor="@color/accent"
             app:strokeWidth="1dp" />
 
@@ -163,7 +184,7 @@
             android:ellipsize="none"
             android:gravity="center"
             android:lineSpacingMultiplier="1.2"
-            android:text="Sin cuenta la radio suena igual; tu biblioteca quedará solo en este móvil."
+            android:text="Como invitado suena igual. Tu biblioteca vivirá solo en este móvil."
             android:textColor="@color/muted"
             android:textSize="13sp" />
     </LinearLayout>

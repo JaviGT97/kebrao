@@ -16,15 +16,24 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-black"
+            android:letterSpacing="0.04"
             android:text="KEBRAO"
-            android:textColor="#F4F1E8"
+            android:textColor="@color/hueso"
             android:textSize="18sp" />
+        <ImageView
+            android:layout_width="72dp"
+            android:layout_height="9dp"
+            android:layout_marginTop="4dp"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:src="@drawable/barras_rotas_widget" />
+
         <TextView
             android:id="@+id/estadoWidget"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="EN ESPERA"
-            android:textColor="#C8FF2E"
+            android:textColor="@color/lima_viva"
             android:textSize="10sp"
             android:textStyle="bold" />
         <TextView
@@ -35,7 +44,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Breakbeat 24/7"
-            android:textColor="#C9C7BE"
+            android:textColor="@color/hueso_suave"
             android:textSize="13sp" />
     </LinearLayout>
     <ImageView
@@ -45,6 +54,6 @@
         android:layout_marginStart="10dp"
         android:background="@drawable/widget_boton_fondo"
         android:contentDescription="Reproducir o detener KEBRAO"
-        android:padding="13dp"
+        android:padding="12dp"
         android:src="@drawable/ic_play_negro" />
 </LinearLayout>

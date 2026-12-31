@@ -46,6 +46,9 @@ class RankingActivity : AppCompatActivity() {
         grupoCategorias = findViewById(R.id.grupoCategoriasRanking)
         progreso = findViewById(R.id.progresoRanking)
         textoEstado = findViewById(R.id.textoEstadoRanking)
+        textoEstado.setCompoundDrawablesWithIntrinsicBounds(0, R.drawable.barras_rotas, 0, 0)
+        textoEstado.compoundDrawablePadding =
+            (16 * resources.displayMetrics.density).toInt()
         botonReintentar = findViewById(R.id.botonReintentarRanking)
         tarjeta = findViewById(R.id.tarjetaRanking)
         tituloCategoria = findViewById(R.id.tituloCategoriaRanking)
@@ -330,14 +333,14 @@ class RankingActivity : AppCompatActivity() {
             shape = GradientDrawable.RECTANGLE
             cornerRadii = floatArrayOf(
                 dp(12).toFloat(), dp(12).toFloat(),
-                dp(12).toFloat(), dp(12).toFloat(),
+                dp(4).toFloat(), dp(4).toFloat(),
                 0f, 0f, 0f, 0f
             )
             setColor(
                 if (entrada.posicion == 1) {
                     ContextCompat.getColor(this@RankingActivity, R.color.accent)
                 } else {
-                    android.graphics.Color.parseColor("#262626")
+                    android.graphics.Color.parseColor("#2C2921")
                 }
             )
         }

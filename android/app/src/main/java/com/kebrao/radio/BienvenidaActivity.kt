@@ -22,7 +22,7 @@ class BienvenidaActivity : AppCompatActivity() {
         }
         setContentView(R.layout.activity_bienvenida)
         pantallaMostrada = true
-        findViewById<EqualizerView>(R.id.ecualizadorBienvenida).active = true
+        findViewById<EqualizerView>(R.id.ecualizadorBienvenida).activo = true
         findViewById<MaterialButton>(R.id.botonIniciarSesionBienvenida).setOnClickListener {
             abrirCuenta(crearCuenta = false)
         }

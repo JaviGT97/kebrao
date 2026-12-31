@@ -1,12 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#070707</color>
-    <color name="bg2">#0E0E0E</color>
-    <color name="surface">#141414</color>
-    <color name="stroke">#262626</color>
-    <color name="accent">#C8FF2E</color>
-    <color name="accent2">#C8FF2E</color>
-    <color name="text">#F4F1E8</color>
-    <color name="muted">#9A998F</color>
-    <color name="live">#C8FF2E</color>
+    <color name="negro_profundo">#060605</color>
+    <color name="negro_elevado">#100F0D</color>
+    <color name="superficie_calida">#161410</color>
+    <color name="superficie_alta">#211E18</color>
+    <color name="borde_calido">#2C2921</color>
+    <color name="borde_claro">#3D392E</color>
+    <color name="hueso">#F4F1E8</color>
+    <color name="hueso_suave">#CFC9B8</color>
+    <color name="apagado_calido">#ABA596</color>
+    <color name="lima_viva">#C8FF2E</color>
+    <color name="lima_fondo">#141A08</color>
+    <color name="lima_borde">#3A4D10</color>
+    <color name="rosa_me_gusta">#FF5C8A</color>
+    <color name="ambar_aviso">#FBBF24</color>
+    <color name="bg">@color/negro_profundo</color>
+    <color name="bg2">@color/negro_elevado</color>
+    <color name="surface">@color/superficie_calida</color>
+    <color name="stroke">@color/borde_calido</color>
+    <color name="accent">@color/lima_viva</color>
+    <color name="accent2">@color/lima_viva</color>
+    <color name="text">@color/hueso</color>
+    <color name="muted">@color/apagado_calido</color>
+    <color name="live">@color/lima_viva</color>
 </resources>

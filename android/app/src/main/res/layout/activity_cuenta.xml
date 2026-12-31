@@ -39,7 +39,7 @@
             app:iconSize="18dp"
             app:iconTint="@color/accent"
             app:backgroundTint="@android:color/transparent"
-            app:cornerRadius="14dp"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
             app:strokeColor="@color/stroke"
             app:strokeWidth="1dp" />
 
@@ -47,10 +47,16 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Cuenta"
-            android:textColor="@color/text"
-            android:textSize="28sp"
-            android:textStyle="bold" />
+            style="@style/Texto.Kebrao.Titulo"
+            android:text="Cuenta" />
+
+        <ImageView
+            android:layout_width="120dp"
+            android:layout_height="14dp"
+            android:layout_marginTop="10dp"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:src="@drawable/barras_rotas" />
 
         <TextView
             android:id="@+id/subtituloCuenta"
@@ -58,7 +64,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:lineSpacingMultiplier="1.15"
-            android:text="Sincroniza tu biblioteca, tus estadísticas y tus ajustes."
+            android:text="Tu biblioteca y tus ajustes, contigo en cada dispositivo."
             android:textColor="@color/muted"
             android:textSize="14sp" />
 
@@ -119,8 +125,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            app:cardBackgroundColor="#0E0E0E"
-            app:cardCornerRadius="24dp"
+            app:cardBackgroundColor="#100F0D"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Hero"
             app:cardElevation="0dp"
             app:strokeColor="@color/stroke"
             app:strokeWidth="1dp">
@@ -146,7 +152,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:background="@drawable/avatar_perfil"
-                            android:contentDescription="@null"
+                        android:contentDescription="@null"
                             android:importantForAccessibility="no"
                             android:gravity="center"
                             android:text="K"
@@ -222,7 +228,7 @@
                         android:textSize="13sp"
                         android:textStyle="bold"
                         app:backgroundTint="@android:color/transparent"
-                        app:cornerRadius="14dp"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                         app:strokeColor="@color/stroke"
                         app:strokeWidth="1dp" />
 
@@ -241,7 +247,7 @@
                         android:textStyle="bold"
                         android:visibility="gone"
                         app:backgroundTint="@android:color/transparent"
-                        app:cornerRadius="14dp"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                         app:strokeColor="@color/stroke"
                         app:strokeWidth="1dp" />
                 </LinearLayout>
@@ -269,7 +275,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="16dp"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                     app:strokeColor="@color/stroke"
                     app:strokeWidth="1dp" />
 
@@ -308,7 +314,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="@color/accent"
-                    app:cornerRadius="16dp" />
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/botonCrearCuentaPerfil"
@@ -322,7 +328,7 @@
                     android:textStyle="bold"
                     android:visibility="gone"
                     app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="16dp"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                     app:strokeColor="@color/accent"
                     app:strokeWidth="1dp" />
 
@@ -368,7 +374,7 @@
             android:layout_marginTop="18dp"
             android:visibility="gone"
             app:cardBackgroundColor="@color/surface"
-            app:cardCornerRadius="20dp"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Tarjeta"
             app:cardElevation="0dp"
             app:strokeColor="@color/stroke"
             app:strokeWidth="1dp">
@@ -409,7 +415,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="16dp"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                     app:strokeColor="@color/stroke"
                     app:strokeWidth="1dp" />
             </LinearLayout>
@@ -421,7 +427,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
             app:cardBackgroundColor="@color/surface"
-            app:cardCornerRadius="20dp"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Tarjeta"
             app:cardElevation="0dp"
             app:strokeColor="@color/stroke"
             app:strokeWidth="1dp">
@@ -477,7 +483,7 @@
                         android:textSize="14sp"
                         android:textStyle="bold"
                         app:backgroundTint="@color/boton_modo_fondo"
-                        app:cornerRadius="14dp"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                         app:strokeColor="@color/stroke"
                         app:strokeWidth="1dp" />
 
@@ -496,7 +502,7 @@
                         android:textSize="14sp"
                         android:textStyle="bold"
                         app:backgroundTint="@color/boton_modo_fondo"
-                        app:cornerRadius="14dp"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                         app:strokeColor="@color/stroke"
                         app:strokeWidth="1dp" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
@@ -585,7 +591,7 @@
                     android:textSize="15sp"
                     android:textStyle="bold"
                     app:backgroundTint="@color/accent"
-                    app:cornerRadius="16dp" />
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/botonOlvidasteContrasena"
@@ -600,7 +606,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="16dp" />
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton" />
 
                 <TextView
                     android:id="@+id/textoSeparadorInvitado"
@@ -624,8 +630,8 @@
                     android:textColor="@color/text"
                     android:textSize="15sp"
                     android:textStyle="bold"
-                    app:backgroundTint="#222222"
-                    app:cornerRadius="16dp"
+                    app:backgroundTint="#211E18"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                     app:strokeColor="@color/accent"
                     app:strokeWidth="1dp" />
 
@@ -650,7 +656,7 @@
             android:layout_marginTop="18dp"
             android:visibility="gone"
             app:cardBackgroundColor="@color/surface"
-            app:cardCornerRadius="20dp"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Tarjeta"
             app:cardElevation="0dp"
             app:strokeColor="@color/stroke"
             app:strokeWidth="1dp">
@@ -734,7 +740,7 @@
                         android:textSize="14sp"
                         android:textStyle="bold"
                         app:backgroundTint="@color/accent"
-                        app:cornerRadius="16dp" />
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton" />
                 </LinearLayout>
 
                 <TextView
@@ -769,7 +775,7 @@
                     android:textSize="15sp"
                     android:textStyle="bold"
                     app:backgroundTint="@color/accent"
-                    app:cornerRadius="16dp" />
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/botonMostrarCambiarContrasena"
@@ -784,7 +790,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="16dp"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                     app:strokeColor="@color/stroke"
                     app:strokeWidth="1dp" />
 
@@ -881,7 +887,7 @@
                         android:textSize="14sp"
                         android:textStyle="bold"
                         app:backgroundTint="@color/accent"
-                        app:cornerRadius="16dp" />
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton" />
                 </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
@@ -897,7 +903,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="16dp"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                     app:strokeColor="@color/stroke"
                     app:strokeWidth="1dp" />
 
@@ -914,7 +920,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="16dp"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                     app:strokeColor="#4A1F2C"
                     app:strokeWidth="1dp" />
 
@@ -966,11 +972,11 @@
                         android:ellipsize="none"
                         android:layout_marginTop="14dp"
                         android:text="Borrar cuenta definitivamente"
-                        android:textColor="#070707"
+                        android:textColor="#060605"
                         android:textSize="14sp"
                         android:textStyle="bold"
                         app:backgroundTint="#FF5C8A"
-                        app:cornerRadius="16dp" />
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -1000,7 +1006,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             app:cardBackgroundColor="@color/surface"
-            app:cardCornerRadius="20dp"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Tarjeta"
             app:cardElevation="0dp"
             app:strokeColor="@color/stroke"
             app:strokeWidth="1dp">
@@ -1041,7 +1047,7 @@
                         android:layout_width="26dp"
                         android:layout_height="26dp"
                         android:layout_marginEnd="14dp"
-                        android:contentDescription="@null"
+                    android:contentDescription="@null"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_ecualizador"
                         app:tint="@color/accent" />
@@ -1072,7 +1078,7 @@
                     <ImageView
                         android:layout_width="22dp"
                         android:layout_height="22dp"
-                        android:contentDescription="@null"
+                    android:contentDescription="@null"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_chevron"
                         app:tint="@color/muted" />
@@ -1098,7 +1104,7 @@
                         android:layout_width="26dp"
                         android:layout_height="26dp"
                         android:layout_marginEnd="14dp"
-                        android:contentDescription="@null"
+                    android:contentDescription="@null"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_audio"
                         app:tint="@color/accent" />
@@ -1129,7 +1135,7 @@
                     <ImageView
                         android:layout_width="22dp"
                         android:layout_height="22dp"
-                        android:contentDescription="@null"
+                    android:contentDescription="@null"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_chevron"
                         app:tint="@color/muted" />
@@ -1155,7 +1161,7 @@
                         android:layout_width="26dp"
                         android:layout_height="26dp"
                         android:layout_marginEnd="14dp"
-                        android:contentDescription="@null"
+                    android:contentDescription="@null"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_apagado"
                         app:tint="@color/accent" />
@@ -1187,7 +1193,7 @@
                     <ImageView
                         android:layout_width="22dp"
                         android:layout_height="22dp"
-                        android:contentDescription="@null"
+                    android:contentDescription="@null"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_chevron"
                         app:tint="@color/muted" />
@@ -1213,7 +1219,7 @@
                         android:layout_width="26dp"
                         android:layout_height="26dp"
                         android:layout_marginEnd="14dp"
-                        android:contentDescription="@null"
+                    android:contentDescription="@null"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_estadisticas"
                         app:tint="@color/accent" />
@@ -1245,7 +1251,7 @@
                     <ImageView
                         android:layout_width="22dp"
                         android:layout_height="22dp"
-                        android:contentDescription="@null"
+                    android:contentDescription="@null"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_chevron"
                         app:tint="@color/muted" />
@@ -1333,7 +1339,7 @@
                     android:textStyle="bold"
                     android:visibility="gone"
                     app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="16dp"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                     app:strokeColor="@color/stroke"
                     app:strokeWidth="1dp" />
 
@@ -1409,7 +1415,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="16dp"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                     app:icon="@drawable/ic_ranking"
                     app:iconGravity="textStart"
                     app:iconPadding="8dp"
@@ -1458,7 +1464,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="@color/accent"
-                    app:cornerRadius="16dp" />
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/botonImportarCopia"
@@ -1473,7 +1479,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="16dp"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                     app:strokeColor="@color/stroke"
                     app:strokeWidth="1dp" />
 
@@ -1495,7 +1501,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             app:cardBackgroundColor="@color/surface"
-            app:cardCornerRadius="20dp"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Tarjeta"
             app:cardElevation="0dp"
             app:strokeColor="@color/stroke"
             app:strokeWidth="1dp">
@@ -1536,7 +1542,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="@android:color/transparent"
-                    app:cornerRadius="16dp"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Boton"
                     app:strokeColor="@color/stroke"
                     app:strokeWidth="1dp" />
 
@@ -1570,7 +1576,7 @@
         android:id="@+id/miniReproductor"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#111111"
+        android:background="@drawable/fondo_mini"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center_vertical"
@@ -1626,7 +1632,7 @@
             android:insetBottom="0dp"
             android:minWidth="0dp"
             app:backgroundTint="@color/accent"
-            app:cornerRadius="26dp"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.BotonGrande"
             app:icon="@drawable/ic_play_negro"
             app:iconGravity="textStart"
             app:iconPadding="0dp"
@@ -1637,7 +1643,7 @@
         android:id="@+id/barraNavegacion"
         android:layout_width="match_parent"
         android:layout_height="68dp"
-        android:background="#0E0E0E"
+        android:background="@drawable/fondo_navegacion"
         android:orientation="horizontal"
         android:paddingStart="6dp"
         android:paddingTop="6dp"
@@ -1658,7 +1664,7 @@
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                    android:contentDescription="@null"
+                android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_inicio"
                 app:tint="@color/muted" />
@@ -1672,6 +1678,16 @@
                 android:textColor="@color/muted"
                 android:textSize="11sp"
                 android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/indicadorNavInicio"
+                android:layout_width="26dp"
+                android:layout_height="7dp"
+                android:layout_marginTop="3dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:visibility="gone"
+                android:src="@drawable/corte_mini" />
         </LinearLayout>
 
         <LinearLayout
@@ -1688,7 +1704,7 @@
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                    android:contentDescription="@null"
+                android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_biblioteca"
                 app:tint="@color/muted" />
@@ -1702,6 +1718,16 @@
                 android:textColor="@color/muted"
                 android:textSize="11sp"
                 android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/indicadorNavBiblioteca"
+                android:layout_width="26dp"
+                android:layout_height="7dp"
+                android:layout_marginTop="3dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:visibility="gone"
+                android:src="@drawable/corte_mini" />
         </LinearLayout>
 
         <LinearLayout
@@ -1718,7 +1744,7 @@
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                    android:contentDescription="@null"
+                android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_identificar"
                 app:tint="@color/muted" />
@@ -1732,6 +1758,16 @@
                 android:textColor="@color/muted"
                 android:textSize="11sp"
                 android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/indicadorNavIdentificar"
+                android:layout_width="26dp"
+                android:layout_height="7dp"
+                android:layout_marginTop="3dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:visibility="gone"
+                android:src="@drawable/corte_mini" />
         </LinearLayout>
 
         <LinearLayout
@@ -1748,7 +1784,7 @@
             <ImageView
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                    android:contentDescription="@null"
+                android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_cuenta"
                 app:tint="@color/accent" />
@@ -1762,6 +1798,15 @@
                 android:textColor="@color/accent"
                 android:textSize="11sp"
                 android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/indicadorNavCuenta"
+                android:layout_width="26dp"
+                android:layout_height="7dp"
+                android:layout_marginTop="3dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:src="@drawable/corte_mini" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

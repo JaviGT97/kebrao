@@ -47,13 +47,13 @@ object ResumenCompartible {
     private const val ANCHO = 1080
     private const val ALTO = 1350
     private const val MARGEN = 72f
-    private val colorFondo = Color.parseColor("#070707")
-    private val colorSuperficie = Color.parseColor("#141414")
-    private val colorBorde = Color.parseColor("#2B2B2B")
+    private val colorFondo = Color.parseColor("#060605")
+    private val colorSuperficie = Color.parseColor("#161410")
+    private val colorBorde = Color.parseColor("#2C2921")
     private val colorTexto = Color.parseColor("#F4F1E8")
-    private val colorApagado = Color.parseColor("#9A998F")
+    private val colorApagado = Color.parseColor("#ABA596")
     private val colorAcento = Color.parseColor("#C8FF2E")
-    private val colorNegro = Color.parseColor("#0A0A0A")
+    private val colorNegro = Color.parseColor("#060605")
 
     fun mostrar(actividad: AppCompatActivity) {
         val densidad = actividad.resources.displayMetrics.density
@@ -75,7 +75,7 @@ object ResumenCompartible {
         val vistaPrevia = ImageView(actividad).apply {
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
-            background = fondoRedondeado(actividad, "#0E0E0E", 18, "#2B2B2B")
+            background = fondoRedondeado(actividad, "#100F0D", 18, "#2C2921")
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -307,10 +307,10 @@ object ResumenCompartible {
             iconPadding = dp(6)
             contentDescription = "Compartir mi resumen como imagen"
         }
-        val botonGuardar = botonContorno("Guardar imagen", colorAcento, "#33450F").apply {
+        val botonGuardar = botonContorno("Guardar imagen", colorAcento, "#3A4D10").apply {
             contentDescription = "Guardar mi resumen como imagen en el móvil"
         }
-        val botonVolver = botonContorno("Volver", colorApagado, "#2B2B2B")
+        val botonVolver = botonContorno("Volver", colorApagado, "#2C2921")
 
         fun fijarTrabajando(valor: Boolean) {
             trabajando = valor
@@ -449,7 +449,7 @@ object ResumenCompartible {
         val contenedor = MaterialCardView(actividad).apply {
             radius = dp(24).toFloat()
             cardElevation = 0f
-            setCardBackgroundColor(Color.parseColor("#0E0E0E"))
+            setCardBackgroundColor(Color.parseColor("#100F0D"))
             strokeColor = colorBorde
             strokeWidth = dp(1).coerceAtLeast(1)
             addView(desplazamiento)
@@ -614,7 +614,10 @@ object ResumenCompartible {
         val densidad = actividad.resources.displayMetrics.density
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = radioDp * densidad
+            val radio = radioDp * densidad
+            cornerRadii = floatArrayOf(
+                radio, radio, radio, radio, radio * 0.3f, radio * 0.3f, radio, radio
+            )
             setColor(Color.parseColor(colorFondo))
             if (colorBorde != null) {
                 setStroke((1 * densidad).toInt().coerceAtLeast(1), Color.parseColor(colorBorde))
@@ -665,6 +668,29 @@ object ResumenCompartible {
         return y + disposicion.height
     }
 
+    private fun dibujarBarrasRotas(
+        lienzo: Canvas, x: Float, y: Float, ancho: Float, alto: Float
+    ) {
+        val unidad = ancho / 120f
+        val grosor = alto * 5f / 14f
+        val segmentos = listOf(
+            Triple(0f, 4.5f, 30f) to colorTexto,
+            Triple(36f, 9f, 14f) to colorAcento,
+            Triple(56f, 4.5f, 22f) to colorTexto,
+            Triple(84f, 0f, 9f) to colorAcento,
+            Triple(99f, 4.5f, 21f) to colorTexto
+        )
+        for ((segmento, colorSegmento) in segmentos) {
+            lienzo.drawRect(
+                x + segmento.first * unidad,
+                y + segmento.second * alto / 14f,
+                x + (segmento.first + segmento.third) * unidad,
+                y + segmento.second * alto / 14f + grosor,
+                pintura(colorSegmento, 1f)
+            )
+        }
+    }
+
     private fun dibujar(
         datos: DatosResumen,
         nombre: String?,
@@ -676,11 +702,19 @@ object ResumenCompartible {
         val lienzo = Canvas(mapa)
         val anchoUtil = ANCHO - MARGEN * 2
         lienzo.drawColor(colorFondo)
-        lienzo.drawRect(0f, 0f, ANCHO.toFloat(), 14f, pintura(colorAcento, 1f))
+        dibujarBarrasRotas(lienzo, 0f, 0f, ANCHO.toFloat(), 26f)
 
         var y = 64f
         val pinturaMarca = pintura(colorTexto, 84f, true).apply { letterSpacing = 0.04f }
-        lienzo.drawText("KEBRAO", MARGEN, y + 76f, pinturaMarca)
+        var xMarca = MARGEN
+        for ((trozo, colorTrozo) in listOf(
+            "KEBR" to colorTexto, "A" to colorAcento, "O" to colorTexto
+        )) {
+            lienzo.drawText(trozo, xMarca, y + 76f, pintura(colorTrozo, 84f, true).apply {
+                letterSpacing = 0.04f
+            })
+            xMarca += pinturaMarca.measureText(trozo)
+        }
         val textoPildora = ReglasResumen.textoPeriodo(datos.periodo)
             .uppercase(Locale("es", "ES"))
         val pinturaPildora = pintura(colorAcento, 29f, true)
@@ -702,8 +736,8 @@ object ResumenCompartible {
         y += 96f
         lienzo.drawText(ReglasResumen.ESLOGAN, MARGEN, y + 40f, pintura(colorApagado, 38f))
         y += 52f
-        lienzo.drawRect(MARGEN, y + 6f, MARGEN + 120f, y + 12f, pintura(colorAcento, 1f))
-        y += 30f
+        dibujarBarrasRotas(lienzo, MARGEN, y + 2f, 240f, 22f)
+        y += 38f
 
         if (nombre != null || foto != null) {
             val lado = 112f

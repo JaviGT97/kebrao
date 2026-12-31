@@ -654,6 +654,19 @@ class MainActivity : AppCompatActivity() {
         }
         if (cambiada) {
             animarEntrada(vistaDestino)
+            if (!movimientoReducido()) {
+                val icono = findViewById<View>(
+                    when (nombre) {
+                        "biblioteca" -> R.id.iconoNavBiblioteca
+                        "identificar" -> R.id.iconoNavIdentificar
+                        else -> R.id.iconoNavInicio
+                    }
+                )
+                icono.scaleX = 0.88f
+                icono.scaleY = 0.88f
+                icono.animate().scaleX(1f).scaleY(1f).setDuration(170)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }
             vistaDestino.announceForAccessibility(
                 when (nombre) {
                     "biblioteca" -> "Biblioteca"
@@ -684,11 +697,20 @@ class MainActivity : AppCompatActivity() {
             R.id.navCuenta to "cuenta"
         )
         val colorActivo = Color.parseColor("#C8FF2E")
-        val colorInactivo = Color.parseColor("#9A998F")
+        val colorInactivo = Color.parseColor("#ABA596")
         destinos.forEach { (identificador, nombre) ->
             val destino = findViewById<android.widget.LinearLayout>(identificador)
             val activo = nombre == seccionActual
-            destino.background = if (activo) fondoRedondeado("#1A2408", 16) else null
+            destino.background = if (activo) fondoRedondeado("#1C260A", 16) else null
+            val indicador = findViewById<View>(
+                when (nombre) {
+                    "inicio" -> R.id.indicadorNavInicio
+                    "biblioteca" -> R.id.indicadorNavBiblioteca
+                    "identificar" -> R.id.indicadorNavIdentificar
+                    else -> R.id.indicadorNavCuenta
+                }
+            )
+            indicador.visibility = if (activo) View.VISIBLE else View.GONE
             destino.isSelected = activo
             destino.contentDescription = when (nombre) {
                 "inicio" -> "Inicio"
@@ -699,7 +721,9 @@ class MainActivity : AppCompatActivity() {
             for (indice in 0 until destino.childCount) {
                 when (val hijo = destino.getChildAt(indice)) {
                     is TextView -> hijo.setTextColor(if (activo) colorActivo else colorInactivo)
-                    is ImageView -> hijo.setColorFilter(if (activo) colorActivo else colorInactivo)
+                    is ImageView -> if (hijo.id != indicador.id) {
+                        hijo.setColorFilter(if (activo) colorActivo else colorInactivo)
+                    }
                 }
             }
         }
@@ -935,10 +959,17 @@ class MainActivity : AppCompatActivity() {
         fun dp(valor: Int): Int = (valor * densidad).toInt()
         lista.removeAllViews()
         if (temas.isEmpty()) {
+            lista.addView(ImageView(this).apply {
+                setImageResource(R.drawable.barras_rotas_tenue)
+                contentDescription = null
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                layoutParams = android.widget.LinearLayout.LayoutParams(dp(96), dp(11))
+                    .apply { topMargin = dp(8); bottomMargin = dp(4) }
+            })
             lista.addView(TextView(this).apply {
                 text = textoVacio
                 textSize = 13f
-                setTextColor(Color.parseColor("#9A998F"))
+                setTextColor(Color.parseColor("#ABA596"))
                 setPadding(0, dp(4), 0, dp(4))
             })
             return
@@ -961,7 +992,7 @@ class MainActivity : AppCompatActivity() {
                     text = tema.artista + "  ·  " + formatearMomento(tema.momento) +
                         if (tema.veces > 1) "  ·  \u00d7${tema.veces}" else ""
                     textSize = 13f
-                    setTextColor(Color.parseColor("#9A998F"))
+                    setTextColor(Color.parseColor("#ABA596"))
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 })
@@ -986,6 +1017,10 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = android.widget.LinearLayout.LayoutParams(dp(48), dp(48))
                         .apply { marginEnd = dp(12) }
                     scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = androidx.core.content.ContextCompat.getDrawable(
+                        this@MainActivity, R.drawable.card_bg
+                    )
+                    clipToOutline = true
                     contentDescription = null
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     CargadorCaratulas.mostrar(this@MainActivity, this, tema.caratula)
@@ -1002,7 +1037,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 addView(ImageView(this@MainActivity).apply {
                     setImageResource(R.drawable.ic_chevron)
-                    setColorFilter(Color.parseColor("#9A998F"))
+                    setColorFilter(Color.parseColor("#ABA596"))
                     contentDescription = null
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     layoutParams = android.widget.LinearLayout.LayoutParams(dp(22), dp(22))
@@ -1066,7 +1101,7 @@ class MainActivity : AppCompatActivity() {
         CargadorCaratulas.mostrar(this, caratulaInicio, "")
         val texto = findViewById<TextView>(R.id.temaReconocido)
         texto.text = "Identifica la canción que está sonando"
-        texto.setTextColor(Color.parseColor("#8C8B84"))
+        texto.setTextColor(Color.parseColor("#ABA596"))
         findViewById<ImageView>(R.id.caratulaTema).visibility = View.GONE
         findViewById<View>(R.id.infoTema).visibility = View.GONE
         findViewById<View>(R.id.enlacesTema).visibility = View.GONE
@@ -1287,7 +1322,10 @@ class MainActivity : AppCompatActivity() {
         val densidad = resources.displayMetrics.density
         return android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            cornerRadius = radioDp * densidad
+            val radio = radioDp * densidad
+            cornerRadii = floatArrayOf(
+                radio, radio, radio, radio, radio * 0.3f, radio * 0.3f, radio, radio
+            )
             setColor(Color.parseColor(colorFondo))
             if (colorBorde != null) setStroke((1 * densidad).toInt().coerceAtLeast(1), Color.parseColor(colorBorde))
         }
@@ -1297,11 +1335,11 @@ class MainActivity : AppCompatActivity() {
         val densidad = resources.displayMetrics.density
         fun dp(valor: Int): Int = (valor * densidad).toInt()
         val colorTexto = Color.parseColor("#F4F1E8")
-        val colorApagado = Color.parseColor("#9A998F")
+        val colorApagado = Color.parseColor("#ABA596")
         val colorAcento = Color.parseColor("#C8FF2E")
-        val colorFondo = Color.parseColor("#070707")
-        val colorSuperficie = Color.parseColor("#161616")
-        val colorBorde = Color.parseColor("#2B2B2B")
+        val colorFondo = Color.parseColor("#060605")
+        val colorSuperficie = Color.parseColor("#161410")
+        val colorBorde = Color.parseColor("#2C2921")
         var textoBusqueda = ""
         var vistaMeGusta = vistaMeGustaInicial
         var actualizarCabecera: () -> Unit = {}
@@ -1507,9 +1545,9 @@ class MainActivity : AppCompatActivity() {
                     addView(botonBorrar)
                 }
                 fun enlace(etiqueta: String, base: String, ultimo: Boolean): MaterialButton =
-                    botonContorno(etiqueta, colorAcento, "#33450F", 48).apply {
+                    botonContorno(etiqueta, colorAcento, "#3A4D10", 48).apply {
                         textSize = 12f
-                        backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#101408"))
+                        backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#141A08"))
                         layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(48), 1f)
                             .apply { if (!ultimo) marginEnd = dp(8) }
                         setOnClickListener { abrirBusqueda(tema, base) }
@@ -1547,7 +1585,9 @@ class MainActivity : AppCompatActivity() {
         val tituloHistorial = TextView(this).apply {
             text = "Biblioteca"
             textSize = 28f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            typeface = android.graphics.Typeface.create(
+                "sans-serif-black", android.graphics.Typeface.NORMAL
+            )
             setTextColor(colorTexto)
         }
         val estadisticas = TextView(this).apply {
@@ -1558,7 +1598,7 @@ class MainActivity : AppCompatActivity() {
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(2) }
         }
-        val botonEstadisticas = botonContorno("Estadísticas", colorAcento, "#33450F", 48).apply {
+        val botonEstadisticas = botonContorno("Estadísticas", colorAcento, "#3A4D10", 48).apply {
             textSize = 12f
             setOnClickListener { mostrarEstadisticas() }
         }
@@ -1583,7 +1623,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(colorTexto)
             textSize = 15f
             setSingleLine(true)
-            background = fondoRedondeado("#181818", 28, "#2B2B2B")
+            background = fondoRedondeado("#1B1914", 28, "#2C2921")
             val iconoBuscar = androidx.core.content.ContextCompat.getDrawable(
                 this@MainActivity, R.drawable.ic_buscar
             )?.mutate()
@@ -1623,7 +1663,7 @@ class MainActivity : AppCompatActivity() {
                 adaptador.refrescar()
             }
         }
-        val botonExportar = botonContorno("Exportar lista", colorAcento, "#33450F", 48).apply {
+        val botonExportar = botonContorno("Exportar lista", colorAcento, "#3A4D10", 48).apply {
             setOnClickListener {
                 val visibles = adaptador.visibles()
                 if (visibles.isEmpty()) {
@@ -1658,6 +1698,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         val vacio = TextView(this).apply {
+            setCompoundDrawablesWithIntrinsicBounds(0, R.drawable.barras_rotas, 0, 0)
+            compoundDrawablePadding = dp(16)
             textSize = 15f
             setTextColor(colorApagado)
             gravity = android.view.Gravity.CENTER
@@ -1763,11 +1805,11 @@ class MainActivity : AppCompatActivity() {
         val densidad = resources.displayMetrics.density
         fun dp(valor: Int): Int = (valor * densidad).toInt()
         val colorTexto = Color.parseColor("#F4F1E8")
-        val colorApagado = Color.parseColor("#9A998F")
+        val colorApagado = Color.parseColor("#ABA596")
         val colorAcento = Color.parseColor("#C8FF2E")
-        val colorFondo = Color.parseColor("#070707")
-        val colorSuperficie = Color.parseColor("#161616")
-        val colorBorde = Color.parseColor("#2B2B2B")
+        val colorFondo = Color.parseColor("#060605")
+        val colorSuperficie = Color.parseColor("#161410")
+        val colorBorde = Color.parseColor("#2C2921")
         val temas = HistorialTemas.leer(this)
         val datos = Estadisticas.leer(this)
 
@@ -1973,7 +2015,7 @@ class MainActivity : AppCompatActivity() {
             franjas.forEach { (etiqueta, total) ->
                 val proporcion = if (maximoFranja > 0L) total.toFloat() / maximoFranja else 0f
                 val pista = android.widget.FrameLayout(this).apply {
-                    background = fondoRedondeado("#242424", 7)
+                    background = fondoRedondeado("#2C2921", 7)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         0, dp(14), 1f
                     ).apply { marginStart = dp(8); marginEnd = dp(8) }
@@ -2083,7 +2125,7 @@ class MainActivity : AppCompatActivity() {
         val contenedor = com.google.android.material.card.MaterialCardView(this).apply {
             radius = dp(24).toFloat()
             cardElevation = 0f
-            setCardBackgroundColor(Color.parseColor("#0E0E0E"))
+            setCardBackgroundColor(Color.parseColor("#100F0D"))
             strokeColor = colorBorde
             strokeWidth = dp(1).coerceAtLeast(1)
             addView(desplazamiento)
@@ -2177,9 +2219,9 @@ class MainActivity : AppCompatActivity() {
             }
             error && c.playWhenReady -> { label = "RECONECTANDO"; dotColor = Color.parseColor("#FBBF24") }
             wants && c.playbackState == Player.STATE_BUFFERING -> { label = "CONECTANDO"; dotColor = Color.parseColor("#FBBF24") }
-            !c.playWhenReady && c.playbackState != Player.STATE_IDLE -> { label = "EN PAUSA"; dotColor = Color.parseColor("#8C8B84") }
+            !c.playWhenReady && c.playbackState != Player.STATE_IDLE -> { label = "EN PAUSA"; dotColor = Color.parseColor("#ABA596") }
             c.isPlaying -> { label = "EN DIRECTO"; dotColor = Color.parseColor("#C8FF2E") }
-            else -> { label = "EN ESPERA"; dotColor = Color.parseColor("#8C8B84") }
+            else -> { label = "EN ESPERA"; dotColor = Color.parseColor("#ABA596") }
         }
         if (label != ultimaEtiquetaEstado) {
             status.text = label
@@ -2206,7 +2248,7 @@ class MainActivity : AppCompatActivity() {
                 if (wants) R.drawable.ic_pause_negro else R.drawable.ic_play_negro
             )
         }
-        equalizerView.active = c.isPlaying
+        equalizerView.activo = c.isPlaying
 
         val title = c.mediaMetadata.title?.toString().orEmpty()
         val tituloMini = if (title.isBlank() || title == "KEBRAO") "Breakbeat 24/7" else title

@@ -469,8 +469,11 @@ class CuentaActivity : AppCompatActivity() {
         val destinoCuenta = findViewById<android.widget.LinearLayout>(R.id.navCuenta)
         destinoCuenta.background = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            cornerRadius = dp(16).toFloat()
-            setColor(Color.parseColor("#1A2408"))
+            cornerRadii = floatArrayOf(
+                dp(16).toFloat(), dp(16).toFloat(), dp(16).toFloat(), dp(16).toFloat(),
+                dp(5).toFloat(), dp(5).toFloat(), dp(16).toFloat(), dp(16).toFloat()
+            )
+            setColor(Color.parseColor("#1C260A"))
         }
         destinoCuenta.isSelected = true
         fun irASeccion(nombre: String) {
@@ -552,7 +555,7 @@ class CuentaActivity : AppCompatActivity() {
             !reproductor.playWhenReady &&
                 reproductor.playbackState != Player.STATE_IDLE -> {
                 etiqueta = "EN PAUSA"
-                colorPunto = Color.parseColor("#8C8B84")
+                colorPunto = Color.parseColor("#ABA596")
             }
             reproductor.isPlaying -> {
                 etiqueta = "EN DIRECTO"
@@ -560,7 +563,7 @@ class CuentaActivity : AppCompatActivity() {
             }
             else -> {
                 etiqueta = "EN ESPERA"
-                colorPunto = Color.parseColor("#8C8B84")
+                colorPunto = Color.parseColor("#ABA596")
             }
         }
         findViewById<TextView>(R.id.miniEstado).text = etiqueta
@@ -650,7 +653,7 @@ class CuentaActivity : AppCompatActivity() {
         val ayuda = TextView(this).apply {
             text = "Arrastra la foto para encuadrarla y ajusta la ampliación si lo necesitas."
             textSize = 13f
-            setTextColor(Color.parseColor("#9A998F"))
+            setTextColor(Color.parseColor("#ABA596"))
             setPadding(0, dp(10), 0, dp(4))
         }
         val contenido = android.widget.LinearLayout(this).apply {
@@ -2013,7 +2016,7 @@ class CuentaActivity : AppCompatActivity() {
     private fun mostrarEstadoCopia(mensaje: String, esError: Boolean = false) {
         textoEstadoCopia.text = mensaje
         textoEstadoCopia.setTextColor(
-            Color.parseColor(if (esError) "#FF8FA3" else "#9A998F")
+            Color.parseColor(if (esError) "#FF8FA3" else "#ABA596")
         )
         textoEstadoCopia.visibility = View.VISIBLE
         textoEstadoCopia.announceForAccessibility(mensaje)

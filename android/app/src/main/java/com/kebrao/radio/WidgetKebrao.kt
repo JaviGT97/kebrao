@@ -102,6 +102,14 @@ class WidgetKebrao : AppWidgetProvider() {
                 tema.ifBlank { "Breakbeat 24/7" }
             )
             vistas.setTextViewText(R.id.estadoWidget, textoEstado)
+            vistas.setTextColor(
+                R.id.estadoWidget,
+                if (sonando) 0xFFC8FF2E.toInt() else 0xFFABA596.toInt()
+            )
+            vistas.setContentDescription(
+                R.id.botonWidget,
+                if (quiereSonar) "Detener KEBRAO" else "Reproducir KEBRAO"
+            )
             vistas.setImageViewResource(
                 R.id.botonWidget,
                 if (quiereSonar) R.drawable.ic_pause_negro else R.drawable.ic_play_negro

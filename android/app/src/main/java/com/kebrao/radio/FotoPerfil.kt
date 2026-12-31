@@ -131,11 +131,11 @@ object FotoPerfil {
             gravity = Gravity.CENTER
             textSize = tamanoLetra
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(Color.parseColor("#0A0A0A"))
+            setTextColor(Color.parseColor("#060605"))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor("#C8FF2E"))
-                setStroke((densidad).toInt().coerceAtLeast(1), Color.parseColor("#33450F"))
+                setStroke((densidad).toInt().coerceAtLeast(1), Color.parseColor("#3A4D10"))
             }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }

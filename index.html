@@ -10,9 +10,10 @@
 <meta property="og:title" content="KEBRAO · Breakbeat 24/7">
 <meta property="og:description" content="El breakbeat no para. Tú tampoco. Radio en directo, 24/7.">
 <meta name="twitter:card" content="summary">
+<meta property="og:image" content="assets/icono-512.png">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="assets/cuenta-web.css?v=20261231-limpieza">
+<link rel="stylesheet" href="assets/cuenta-web.css?v=20261231-ritmo">
 <script>
 (() => {
   "use strict";
@@ -32,7 +33,8 @@
   }
 })();
 </script>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' fill='%23070707'/%3E%3Cpath fill='%23F4F1E8' d='M33,24h9v34h-9zM42,41L64,58L75,58L53,41z'/%3E%3Cpath fill='%23C8FF2E' d='M42,41L64,24L75,24L53,41z'/%3E%3Cpath fill='%23F4F1E8' d='M33,66h13v4h-13zM57,66h10v4h-10z'/%3E%3Cpath fill='%23C8FF2E' d='M48,69h7v4h-7zM69,63h6v4h-6z'/%3E%3C/svg%3E">
+<link rel="icon" href="assets/icon.svg?v=20261231-ritmo" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icono-180.png">
 <style>
   :root{
     --bg:#070707; --surface:#121212; --stroke:#262626; --stroke2:#3a3a3a;
@@ -44,13 +46,21 @@
   html{background:var(--bg)}
   body{
     min-height:100vh;color:var(--text);font-family:var(--sans);
-    background:radial-gradient(900px 480px at 50% -80px,rgba(200,255,46,.12),transparent 70%),var(--bg);
+    background:radial-gradient(900px 480px at 50% -80px,rgba(200,255,46,.12),transparent 70%),linear-gradient(180deg,rgba(244,241,232,.025),transparent 260px),var(--bg);
     padding:max(8px,env(safe-area-inset-top)) 18px max(32px,env(safe-area-inset-bottom));
   }
   .wrap{max-width:1040px;margin:0 auto}
   header{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px}
-  .brand{display:flex;flex:none;align-items:center;gap:10px;font:700 13px var(--mono);letter-spacing:.2em}
-  .brand i{width:10px;height:10px;background:var(--accent);display:block}
+  .brand{display:flex;flex:none;align-items:center;gap:10px;font:950 16px var(--sans);letter-spacing:.13em}
+  .brand .marca-radio{font:700 11px var(--mono);letter-spacing:.22em;color:var(--muted)}
+  .marca-a{color:var(--accent)}
+  .marca-ritmo{display:inline-flex;align-items:flex-start;gap:3px;height:9px;flex:none}
+  .marca-ritmo i{display:block;height:4px;border-radius:2px;background:var(--text)}
+  .marca-ritmo i:nth-child(1){width:11px}
+  .marca-ritmo i:nth-child(2){width:6px;margin-top:5px;background:var(--accent)}
+  .marca-ritmo i:nth-child(3){width:8px}
+  .marca-ritmo i:nth-child(4){width:4px;margin-top:2px;background:var(--accent)}
+  ::selection{background:var(--accent);color:var(--bg)}
   .grid{display:grid;gap:14px;margin-top:10px}
   @media(min-width:880px){.grid{grid-template-columns:1.15fr 1fr;align-items:start}}
   .card{background:var(--surface);border:1px solid var(--stroke);border-radius:20px;padding:20px;box-shadow:0 18px 44px rgba(0,0,0,.34)}
@@ -60,10 +70,14 @@
   .pill{display:inline-flex;flex:none;align-items:center;gap:8px;background:#1a1a1a;border-radius:999px;padding:6px 12px 6px 10px;font:700 11px var(--mono);letter-spacing:.15em}
   .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
   .pill[data-s=live] .dot{background:var(--accent);box-shadow:0 0 0 0 rgba(200,255,46,.6);animation:pulse 1.6s infinite}
-  .pill[data-s=wait] .dot{background:#FBBF24}
+  .pill[data-s=wait] .dot{width:15px;height:6px;border-radius:3px;background:#FBBF24;animation:pulse 1.1s infinite}
+  .pill[data-s=off] .dot{background:transparent;box-shadow:inset 0 0 0 2px var(--muted)}
   @keyframes pulse{70%{box-shadow:0 0 0 8px rgba(200,255,46,0)}100%{box-shadow:0 0 0 0 rgba(200,255,46,0)}}
   .label{font:700 11px var(--mono);letter-spacing:.18em;color:var(--muted);display:flex;align-items:center;gap:8px}
-  .label::before{content:"";width:6px;height:6px;background:var(--accent)}
+  .label::before{content:"";width:27px;height:8px;flex:none;
+    background-image:linear-gradient(var(--text),var(--text)),linear-gradient(var(--accent),var(--accent)),linear-gradient(var(--text),var(--text)),linear-gradient(var(--accent),var(--accent));
+    background-size:32% 46%,18% 46%,22% 46%,10% 46%;
+    background-position:0 0,46% 100%,80% 0,100% 50%;background-repeat:no-repeat}
   .np-l{font:10px var(--mono);letter-spacing:.15em;color:var(--muted);margin-top:18px}
   .np{font-weight:800;font-size:19px;margin-top:2px}
   canvas{display:block;width:100%;height:110px;margin-top:16px}
@@ -73,6 +87,11 @@
     transition:transform .08s,filter .15s;
   }
   .play:hover{filter:brightness(1.06)} .play:active{transform:scale(.985)}
+  .hero:has(.pill[data-s=live]) .play,.hero:has(.pill[data-s=wait]) .play{
+    background-image:repeating-linear-gradient(90deg,rgba(7,7,7,.55) 0 30px,transparent 30px 38px,rgba(244,241,232,.75) 38px 52px,transparent 52px 60px,rgba(7,7,7,.55) 60px 84px,transparent 84px 92px),repeating-linear-gradient(90deg,transparent 0 14px,rgba(7,7,7,.55) 14px 24px,transparent 24px 92px);
+    background-size:92px 4px,92px 4px;background-position:0 calc(100% - 11px),0 calc(100% - 5px);background-repeat:repeat-x}
+  .hero:has(.pill[data-s=live]) .play{animation:ritmo-avanza 1.15s linear infinite}
+  @keyframes ritmo-avanza{to{background-position:92px calc(100% - 11px),92px calc(100% - 5px)}}
   .play svg{width:26px;height:26px;fill:currentColor}
   :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   .stack{display:grid;gap:14px}
@@ -81,7 +100,7 @@
     font:700 14px var(--sans);color:var(--text);background:transparent;border:1px solid var(--stroke2);
     border-radius:999px;padding:10px 16px;min-height:48px;cursor:pointer;transition:background .12s,color .12s,border-color .12s;
   }
-  .chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+  .chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg);box-shadow:inset 0 -4px 0 rgba(7,7,7,.32)}
   .chip.act{border-color:var(--accent);color:var(--accent);padding:8px 14px;font-size:13px}
   .chip.act:hover{background:rgba(200,255,46,.1)}
   .row{display:flex;align-items:baseline;justify-content:space-between;margin-top:14px}
@@ -101,7 +120,12 @@
   .note b{color:var(--accent);font-weight:700}
   .iconbtn{background:none;border:0;color:var(--accent);width:48px;height:48px;border-radius:8px;cursor:pointer;display:grid;place-items:center}
   .iconbtn:hover{background:rgba(200,255,46,.1)} .iconbtn svg{width:22px;height:22px;fill:currentColor}
-  .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--text);color:var(--bg);font:700 13px var(--sans);
+  .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);color:var(--bg);font:700 13px var(--sans);
+    background-color:var(--text);
+    background-image:linear-gradient(#070707,#070707),linear-gradient(#C8FF2E,#C8FF2E),linear-gradient(#070707,#070707),linear-gradient(#C8FF2E,#C8FF2E);
+    background-size:14px 4px,8px 4px,10px 4px,5px 4px;
+    background-position:calc(50% - 22px) calc(100% - 8px),calc(50% - 5px) calc(100% - 4px),calc(50% + 6px) calc(100% - 8px),calc(50% + 18px) calc(100% - 6px);
+    background-repeat:no-repeat;padding-bottom:20px!important;
     max-width:calc(100vw - 32px);text-align:center;overflow-wrap:anywhere;
     padding:10px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:.25s}
   .toast.on{opacity:1;transform:translate(-50%,0)}
@@ -129,7 +153,7 @@
   <div class="bienvenida-contenido">
     <div class="bienvenida-presentacion">
       <p class="bienvenida-etiqueta"><span class="bienvenida-punto" aria-hidden="true"></span>En directo · Breakbeat 24/7</p>
-      <div class="bienvenida-marca" aria-hidden="true"><svg viewBox="0 0 108 108" focusable="false"><rect width="108" height="108" rx="18" fill="#F4F1E8"/><path fill="#070707" d="M33 24h10v34H33zM43 41l22 17h12L55 41z"/><path fill="#070707" d="M43 41l22-17h12L55 41z"/><path fill="#070707" d="M33 66h14v5H33zM58 66h11v5H58z"/><path fill="#C8FF2E" d="M49 69h8v5h-8zM71 63h7v5h-7z"/></svg><span>KEBRAO</span></div>
+      <div class="bienvenida-marca" aria-hidden="true"><svg viewBox="0 0 108 108" focusable="false"><rect width="108" height="108" rx="18" fill="#070707"/><path fill="#F4F1E8" d="M30 22h11v38H30z"/><path fill="#C8FF2E" d="M41 41l25-19h13L54 41z"/><path fill="#F4F1E8" d="M41 41l25 19h13L54 41z"/><path fill="#F4F1E8" d="M30 72h16v6H30zM61 72h13v6H61z"/><path fill="#C8FF2E" d="M49 76h9v6h-9zM77 68h7v6h-7z"/></svg><span>KEBR<span class="marca-a">A</span>O</span></div>
       <h2 class="bienvenida-titulo" id="bienvenidaTitulo" tabindex="-1">El breakbeat no para. <span>Tú tampoco.</span></h2>
       <p class="bienvenida-eslogan">Radio en directo para darle al play y olvidarte. Tu biblioteca, tus me gusta y tus estadísticas, siempre contigo.</p>
       <ul class="bienvenida-ventajas">
@@ -156,10 +180,10 @@
 <div class="wrap" id="aplicacion">
   <h1 class="sr">KEBRAO, radio de breakbeat 24/7</h1>
   <header>
-    <div class="brand"><i></i>KEBRAO RADIO</div>
+    <div class="brand"><span class="marca-ritmo" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>KEBR<span class="marca-a">A</span>O</span> <span class="marca-radio">RADIO</span></div>
     <nav class="navegacion-principal" id="navegacionPrincipal" aria-label="Navegación principal">
       <a class="navegacion-enlace" href="#inicio" data-navegacion="inicio" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>Inicio</span></a>
-      <a class="navegacion-enlace" href="#biblioteca" data-navegacion="biblioteca"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12zM10 9l5 3-5 3V9z"/></svg><span>Biblioteca</span></a>
+      <a class="navegacion-enlace" href="#biblioteca" data-navegacion="biblioteca"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 11h3.4v9H3zM8.1 4h3.4v16H8.1zM13.2 14h3.4v6h-3.4zM18.3 7h3.4v13h-3.4z"/></svg><span>Biblioteca</span></a>
       <a class="navegacion-enlace" href="#ranking" data-navegacion="ranking"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg><span>Ranking</span></a>
       <a class="navegacion-enlace" href="#cuenta" data-navegacion="cuenta"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg><span>Cuenta</span></a>
     </nav>
@@ -176,7 +200,7 @@
         <section class="card hero" aria-label="Reproductor">
           <div class="hero-cabecera">
             <div class="estado-directo"><div id="pill" class="pill" data-s="off"><span class="dot"></span><span id="status" aria-live="polite">EN ESPERA</span></div><span id="oyentes" class="oyentes"></span></div>
-            <span class="hero-marca"><i></i>KEBRAO</span>
+            <span class="hero-marca"><span class="marca-ritmo" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>KEBR<span class="marca-a">A</span>O</span></span>
           </div>
           <button class="hero-caratula" id="heroCancion" type="button" aria-label="Ver la última canción identificada">
             <span class="hero-caratula-interior" id="heroCaratula"><span class="hero-caratula-vacia"><strong>K</strong><small>BREAKBEAT 24/7</small></span></span>
@@ -233,7 +257,7 @@
             <button class="cuenta-boton peligro" id="bibliotecaBorrar" type="button">Borrar historial</button>
           </div>
         </div>
-        <p class="cuenta-texto biblioteca-nota">Busca entre tu Historial y Me gusta por artista, título, álbum o género. La identificación de canciones la hace la app.</p>
+        <p class="cuenta-texto biblioteca-nota">Busca por artista, título, álbum o género. La identificación de canciones la hace la app.</p>
         <input class="biblioteca-buscar" id="bibliotecaBuscar" type="search" placeholder="Buscar por artista, título, álbum o género" aria-label="Buscar en tu biblioteca por artista, título, álbum o género">
         <div class="biblioteca-filtros" role="group" aria-label="Filtrar por lista">
           <button class="chip" type="button" data-buscar-filtro="todos" aria-pressed="false">Todo</button>
@@ -253,7 +277,7 @@
       <article class="card ranking-tarjeta">
         <div class="label">RANKING DE LA COMUNIDAD</div>
         <h2 class="vista-titulo" id="rankingTitulo" tabindex="-1">La comunidad, en cifras</h2>
-        <p class="cuenta-texto vista-intro">Cuatro clasificaciones con la actividad de las cuentas KEBRAO: temas identificados, tiempo de escucha, favoritos guardados y variedad de canciones. Solo se muestra el nombre visible de cada persona, nunca su correo.</p>
+        <p class="cuenta-texto vista-intro">Cuatro clasificaciones de la comunidad KEBRAO. Solo se ve el nombre visible de cada persona, nunca su correo.</p>
         <div class="ranking-controles">
           <div class="ranking-periodos" role="group" aria-label="Periodo del ranking">
             <button class="ranking-periodo activa" id="rankingPeriodoSemana" type="button" aria-pressed="true">Últimos 7 días</button>
@@ -665,7 +689,7 @@
 <dialog class="acceso-dialogo" id="accesoDialogo" aria-labelledby="accesoTitulo">
   <div class="acceso-tarjeta">
     <button class="acceso-cerrar" id="accesoCerrar" type="button" aria-label="Cerrar acceso"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
-    <div class="acceso-marca" aria-hidden="true"><svg viewBox="0 0 108 108" focusable="false"><rect width="108" height="108" rx="18" fill="#F4F1E8"/><path fill="#070707" d="M33 24h10v34H33zM43 41l22 17h12L55 41z"/><path fill="#070707" d="M43 41l22-17h12L55 41z"/><path fill="#070707" d="M33 66h14v5H33zM58 66h11v5H58z"/><path fill="#C8FF2E" d="M49 69h8v5h-8zM71 63h7v5h-7z"/></svg><span>KEBRAO</span></div>
+    <div class="acceso-marca" aria-hidden="true"><svg viewBox="0 0 108 108" focusable="false"><rect width="108" height="108" rx="18" fill="#070707"/><path fill="#F4F1E8" d="M30 22h11v38H30z"/><path fill="#C8FF2E" d="M41 41l25-19h13L54 41z"/><path fill="#F4F1E8" d="M41 41l25 19h13L54 41z"/><path fill="#F4F1E8" d="M30 72h16v6H30zM61 72h13v6H61z"/><path fill="#C8FF2E" d="M49 76h9v6h-9zM77 68h7v6h-7z"/></svg><span>KEBR<span class="marca-a">A</span>O</span></div>
     <h2 class="acceso-titulo" id="accesoTitulo">Bienvenido de nuevo</h2>
     <p class="acceso-texto" id="accesoTexto">Inicia sesión para llevar tu biblioteca contigo.</p>
     <div class="acceso-pestanas" role="tablist" aria-label="Tipo de acceso">
@@ -907,7 +931,7 @@
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
         title:"Kebrao", artist:"Breakbeat 24/7",
-        artwork:[{ src: "assets/icon.svg", sizes:"any", type:"image/svg+xml" }]
+        artwork:[{ src: "assets/icono-512.png", sizes:"512x512", type:"image/png" }, { src: "assets/icon.svg", sizes:"any", type:"image/svg+xml" }]
       });
       navigator.mediaSession.playbackState = "playing";
       navigator.mediaSession.setActionHandler("play",  () => { if (!wantPlay){ wantPlay = true; start(true); } });
@@ -1006,6 +1030,6 @@
   });
 })();
 </script>
-<script src="assets/cuenta-web.js?v=20261231-limpieza"></script>
+<script src="assets/cuenta-web.js?v=20261231-ritmo"></script>
 </body>
 </html>

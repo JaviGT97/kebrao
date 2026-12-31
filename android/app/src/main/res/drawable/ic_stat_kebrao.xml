@@ -2,5 +2,5 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFF" android:pathData="M5,4h3.4v12h-3.4z M8.4,10L15.5,4L19.5,4L12,10z M8.4,10L15.5,16L19.5,16L12,10z M5,19h6v2h-6z M13,19h6v2h-6z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M4,3h3.2v13H4zM7.2,9.5L14.5,3h3.6L10.8,9.5zM7.2,9.5L14.5,16h3.6L10.8,9.5zM4,19h6v2.4H4zM11.5,20.6h4V23h-4zM17,19h4v2.4h-4z" />
 </vector>
