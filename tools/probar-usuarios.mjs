@@ -567,6 +567,36 @@ comprobar(Array.isArray(r.datos.serie) && r.datos.serie.length === 14 &&
   r.datos.serie[13].dia <= new Date().toISOString().slice(0, 10) &&
   r.datos.serie.reduce((suma, entrada) => suma + entrada.altas, 0) >= 12,
   "resumen admin con serie de 14 días hasta hoy");
+comprobar(Array.isArray(r.datos.alertas) && r.datos.patron &&
+  typeof r.datos.patron.valoracion === "string" &&
+  typeof r.datos.resumen.fallosPrevios24Horas === "number" &&
+  typeof r.datos.resumen.sesionesInactivas === "number" &&
+  Array.isArray(r.datos.cuentasPrueba) && r.datos.cuentasPrueba.length > 0 &&
+  r.datos.cuentasPrueba.every(cuenta => cuenta.correo.endsWith("@ejemplo.es")),
+  "resumen admin con alertas, patrón semanal, tendencias y cuentas de prueba");
+comprobar(_pruebas.esCuentaPrueba("alguien@ejemplo.es", "") &&
+  _pruebas.esCuentaPrueba("prueba-3@correo.es", "") &&
+  !_pruebas.esCuentaPrueba("javier@correo.es", "Javier"),
+  "detección prudente de cuentas de prueba");
+const idAdminPrueba = bd.prepare(
+  "SELECT identificador FROM usuarios WHERE rol = 'administrador'").get().identificador;
+const hace20Dias = new Date(Date.now() - 20 * diaMs).toISOString();
+const caducaPronto = new Date(Date.now() + 30 * diaMs).toISOString();
+bd.prepare("INSERT INTO sesiones (identificador, usuario, huella_token, dispositivo, " +
+  "creado_en, caduca_en, ip, ultimo_uso_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+  .run("a".repeat(32), idAdminPrueba, "b".repeat(64), "Viejo",
+    hace20Dias, caducaPronto, "203.0.113.99", hace20Dias);
+bd.prepare("INSERT INTO sesiones (identificador, usuario, huella_token, dispositivo, " +
+  "creado_en, caduca_en, ip, ultimo_uso_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+  .run("c".repeat(32), idAdminPrueba, "d".repeat(64), "Caducada",
+    hace20Dias, hace20Dias, "203.0.113.98", hace20Dias);
+r = await llamar("/api/admin/limpieza-sesiones", "POST", {}, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.inactivas >= 1 && r.datos.caducadas >= 1 &&
+  r.datos.revocadas === r.datos.inactivas + r.datos.caducadas,
+  "limpieza revoca sesiones inactivas y caducadas con resumen");
+r = await llamar("/api/admin/resumen", "GET", undefined, tokenAdmin);
+comprobar(r.estado === 200 && r.datos.resumen.sesionesCaducadas === 0,
+  "la sesión actual sobrevive a la limpieza y el resumen sigue accesible");
 comprobar(Array.isArray(r.datos.eventosRecientes) && r.datos.eventosRecientes.length > 0 &&
   r.datos.eventosRecientes.length <= 20 &&
   r.datos.eventosRecientes.every(evento => evento.identificador && evento.creadoEn &&

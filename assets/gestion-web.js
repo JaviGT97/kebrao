@@ -140,7 +140,8 @@
         sesionesActivas: numeroSeguro(usuario.sesionesActivas),
         canciones: numeroSeguro(usuario.canciones),
         meGusta: numeroSeguro(usuario.meGusta),
-        ultimaActividadEn: usuario.ultimaActividadEn ?? null
+        ultimaActividadEn: usuario.ultimaActividadEn ?? null,
+        esPrueba: usuario.esPrueba === true
       };
     }
 
@@ -175,8 +176,57 @@
         accesos7Dias: numeroSeguro(datos.accesos7Dias),
         fallos24Horas: numeroSeguro(datos.fallos24Horas),
         sesionesActivas: numeroSeguro(datos.sesionesActivas),
-        eventos24Horas: numeroSeguro(datos.eventos24Horas)
+        eventos24Horas: numeroSeguro(datos.eventos24Horas),
+        fallosPrevios24Horas: numeroSeguro(datos.fallosPrevios24Horas),
+        eventosPrevios24Horas: numeroSeguro(datos.eventosPrevios24Horas),
+        accesosPrevios24Horas: numeroSeguro(datos.accesosPrevios24Horas),
+        altasPrevias7Dias: numeroSeguro(datos.altasPrevias7Dias),
+        sesionesInactivas: numeroSeguro(datos.sesionesInactivas),
+        sesionesCaducadas: numeroSeguro(datos.sesionesCaducadas),
+        cuentasPrueba: numeroSeguro(datos.cuentasPrueba)
       };
+    }
+
+    function tendenciaTexto(actual, previo, referencia) {
+      const ahora = numeroSeguro(actual);
+      const antes = numeroSeguro(previo);
+      if (ahora === antes) return "Igual que " + referencia + " (" + numeroTexto(antes) + ")";
+      const diferencia = ahora - antes;
+      const flecha = diferencia > 0 ? "▲" : "▼";
+      return flecha + " " + numeroTexto(Math.abs(diferencia)) + " " +
+        (diferencia > 0 ? "más" : "menos") + " que " + referencia +
+        " (" + numeroTexto(antes) + ")";
+    }
+
+    function limpiarAlertas(alertas) {
+      return (Array.isArray(alertas) ? alertas : [])
+        .map(alerta => alerta && typeof alerta === "object" ? {
+          nivel: alerta.nivel === "aviso" ? "aviso" : "info",
+          titulo: String(alerta.titulo || ""),
+          explicacion: String(alerta.explicacion || ""),
+          seccion: ["resumen", "patron", "usuarios", "actividad"].includes(alerta.seccion)
+            ? alerta.seccion : "resumen",
+          usuario: /^[a-f0-9]{32}$/i.test(String(alerta.usuario || ""))
+            ? String(alerta.usuario) : ""
+        } : null)
+        .filter(alerta => alerta && alerta.titulo)
+        .slice(0, 8);
+    }
+
+    function lecturaResumen(resumen, alertas) {
+      const datos = limpiarResumen(resumen);
+      const avisos = limpiarAlertas(alertas).filter(alerta => alerta.nivel === "aviso").length;
+      const partes = [
+        numeroTexto(datos.usuarios) + (datos.usuarios === 1 ? " cuenta" : " cuentas"),
+        numeroTexto(datos.sesionesActivas) +
+          (datos.sesionesActivas === 1 ? " sesión activa" : " sesiones activas"),
+        numeroTexto(datos.fallos24Horas) +
+          (datos.fallos24Horas === 1 ? " fallo" : " fallos") + " en 24 horas"
+      ];
+      return partes.join(" · ") + ". " + (avisos
+        ? "Hay " + avisos + (avisos === 1 ? " aviso" : " avisos") +
+          " que conviene revisar abajo."
+        : "Sin avisos urgentes: todo en calma.");
     }
 
     function limpiarSerie(serie) {
@@ -577,7 +627,8 @@
       normalizarClave, esAdministrador, puedeGestionar, puedeGestionarUsuario: puedeGestionar,
       numeroSeguro, numeroTexto, fechaTexto, diaTexto, textoRelativo, inicialAvatar,
       limpiarUsuario, limpiarUsuarios, filtrarUsuarios, resumenUsuarios,
-      limpiarResumen, limpiarSerie, maximoSerie, alturaBarra,
+      limpiarResumen, tendenciaTexto, limpiarAlertas, lecturaResumen,
+      limpiarSerie, maximoSerie, alturaBarra,
       etiquetaEvento, tonoEvento, iconoEvento, detalleTexto,
       limpiarEvento, limpiarEventos, limpiarSesion, limpiarSesiones,
       enlaceAbsoluto, secretoDeRespuesta, correoValido, validarCrearUsuario,
@@ -608,6 +659,8 @@
   let secuenciaCarga = { resumen: 0, patron: 0, usuarios: 0, actividad: 0, ficha: 0 };
   let temporizadorBusqueda = 0;
   let temporizadorActividad = 0;
+  let temporizadorOyentes = 0;
+  let resumenEstado = null;
   let resolverConfirmacion = null;
   let zonaSecretoFicha = null;
 
@@ -646,14 +699,18 @@
       "gestionGrafica", "gestionGraficaTabla", "gestionFichaContenido",
       "gestionPatronComparacion", "gestionPatronAvisos", "gestionPatronCifras",
       "gestionPatronCanciones", "gestionPatronArtistas", "gestionPatronCalor",
-      "gestionPatronFranjas", "gestionPatronJuntas", "gestionPatronNovedades"]) {
+      "gestionPatronFranjas", "gestionPatronJuntas", "gestionPatronNovedades",
+      "gestionAlertas", "gestionPatronAccesoAvisos"]) {
       $(id).replaceChildren();
     }
-    for (const id of ["gestionTotal", "gestionAdministradores", "gestionBloqueados",
-      "gestionSesionesActivas", "gestionAltas7", "gestionAltas30", "gestionAccesos24",
-      "gestionAccesos7", "gestionFallos24", "gestionEventos24"]) {
+    for (const id of ["gestionTotal", "gestionSesionesActivas",
+      "gestionFallos24", "gestionEventos24"]) {
       $(id).textContent = "0";
     }
+    $("gestionOyentes").textContent = "—";
+    $("gestionLecturaResumen").textContent = "Cargando el estado de KEBRAO…";
+    resumenEstado = null;
+    detenerOyentes();
     $("gestionVisibles").textContent = "";
     $("gestionActividadVisibles").textContent = "";
     $("gestionPatronResumen").textContent = "";
@@ -816,6 +873,7 @@
     if (usuario.identificador === perfil?.identificador) fila.append(insignia("Tu cuenta", "fuerte"));
     if (usuario.bloqueado) fila.append(insignia("Bloqueado", "peligro"));
     if (usuario.debeCambiarContrasena) fila.append(insignia("Debe cambiar contraseña", "aviso"));
+    if (usuario.esPrueba) fila.append(insignia("Posible cuenta de prueba", "aviso"));
     return fila;
   }
 
@@ -921,18 +979,82 @@
     for (const evento of eventos) lista.append(pintarEvento(evento));
   }
 
+  function pintarAlertas(alertas) {
+    const zona = $("gestionAlertas");
+    zona.replaceChildren();
+    if (!alertas.length) {
+      zona.append(vacia("Sin alertas: fallos, sesiones y detecciones en calma."));
+      return;
+    }
+    for (const alerta of alertas) {
+      const tarjeta = crear("article", "gestion-alerta nivel-" + alerta.nivel);
+      const cuerpo = crear("div", "gestion-alerta-cuerpo");
+      cuerpo.append(crear("strong", "", alerta.titulo));
+      if (alerta.explicacion) cuerpo.append(crear("p", "", alerta.explicacion));
+      tarjeta.append(cuerpo);
+      const destino = { resumen: "Ir a limpieza", patron: "Ver patrón",
+        usuarios: "Ver usuarios", actividad: "Ver actividad" }[alerta.seccion];
+      tarjeta.append(botonAccion(destino, "pequeno ancho-auto", () => {
+        if (alerta.usuario) {
+          mostrarSeccion("usuarios");
+          abrirFicha(alerta.usuario);
+        } else if (alerta.seccion === "resumen") {
+          $("gestionLimpiarSesiones").scrollIntoView({ behavior: "smooth", block: "center" });
+          $("gestionLimpiarSesiones").focus();
+        } else {
+          mostrarSeccion(alerta.seccion);
+        }
+      }));
+      zona.append(tarjeta);
+    }
+  }
+
   function pintarResumen(datos) {
     const resumen = logica.limpiarResumen(datos.resumen);
+    resumenEstado = resumen;
+    const alertas = logica.limpiarAlertas(datos.alertas);
+    $("gestionLecturaResumen").textContent = logica.lecturaResumen(resumen, alertas);
     $("gestionTotal").textContent = logica.numeroTexto(resumen.usuarios);
-    $("gestionAdministradores").textContent = logica.numeroTexto(resumen.administradores);
-    $("gestionBloqueados").textContent = logica.numeroTexto(resumen.bloqueados);
+    $("gestionTotalNota").textContent = resumen.altas7Dias + " altas en 7 días · " +
+      resumen.administradores + (resumen.administradores === 1
+        ? " administrador" : " administradores") +
+      (resumen.bloqueados ? " · " + resumen.bloqueados + " bloqueados" : "");
     $("gestionSesionesActivas").textContent = logica.numeroTexto(resumen.sesionesActivas);
-    $("gestionAltas7").textContent = logica.numeroTexto(resumen.altas7Dias);
-    $("gestionAltas30").textContent = logica.numeroTexto(resumen.altas30Dias);
-    $("gestionAccesos24").textContent = logica.numeroTexto(resumen.accesos24Horas);
-    $("gestionAccesos7").textContent = logica.numeroTexto(resumen.accesos7Dias);
+    $("gestionSesionesNota").textContent = resumen.sesionesInactivas
+      ? resumen.sesionesInactivas + " sin uso desde hace 14 días o más"
+      : "En todos los dispositivos, sin sesiones viejas";
     $("gestionFallos24").textContent = logica.numeroTexto(resumen.fallos24Horas);
+    $("gestionFallosNota").textContent =
+      logica.tendenciaTexto(resumen.fallos24Horas, resumen.fallosPrevios24Horas, "ayer");
     $("gestionEventos24").textContent = logica.numeroTexto(resumen.eventos24Horas);
+    $("gestionEventosNota").textContent =
+      logica.tendenciaTexto(resumen.eventos24Horas, resumen.eventosPrevios24Horas, "ayer") +
+      " · " + resumen.accesos24Horas + " accesos";
+    pintarAlertas(alertas);
+    const patron = datos.patron && typeof datos.patron === "object" ? datos.patron : {};
+    $("gestionPatronAccesoTexto").textContent = String(patron.valoracion ||
+      "Todavía no hay valoración semanal del patrón.");
+    $("gestionPatronAccesoCifras").textContent =
+      logica.numeroTexto(patron.detecciones7Dias) + " detecciones esta semana · " +
+      logica.numeroTexto(patron.deteccionesPrevias7Dias) + " la anterior";
+    const avisosPatron = $("gestionPatronAccesoAvisos");
+    avisosPatron.replaceChildren();
+    for (const aviso of (Array.isArray(patron.avisos) ? patron.avisos : []).slice(0, 3)) {
+      if (!aviso || !aviso.titulo) continue;
+      avisosPatron.append(insignia(String(aviso.titulo),
+        aviso.nivel === "aviso" ? "aviso" : ""));
+    }
+    const viejas = resumen.sesionesInactivas + resumen.sesionesCaducadas;
+    $("gestionLimpiezaTexto").textContent = viejas
+      ? resumen.sesionesInactivas + " sesiones llevan 14 días o más sin usarse y " +
+        resumen.sesionesCaducadas + " ya caducaron. Tu sesión actual nunca se toca."
+      : "No hay sesiones caducadas ni sin uso desde hace 14 días. Nada que limpiar.";
+    $("gestionLimpiarSesiones").disabled = ocupado || !viejas;
+    $("gestionPruebaTexto").textContent = resumen.cuentasPrueba
+      ? resumen.cuentasPrueba + (resumen.cuentasPrueba === 1
+          ? " cuenta con aspecto de prueba, marcada en Usuarios."
+          : " cuentas con aspecto de prueba, marcadas en Usuarios.")
+      : "";
     const serie = logica.limpiarSerie(datos.serie);
     const maximo = logica.maximoSerie(serie);
     const grafica = $("gestionGrafica");
@@ -969,6 +1091,73 @@
     }
     pintarEventosEn("gestionEventosRecientes", logica.limpiarEventos(datos.eventosRecientes),
       "Todavía no hay eventos registrados.");
+  }
+
+  async function actualizarOyentes() {
+    if (!perfil || seccionActual !== "resumen" || document.hidden) return;
+    try {
+      const respuestaOyentes = await fetch("https://kebrao-stream.pages.dev/oyentes",
+        { cache: "no-store" });
+      if (!respuestaOyentes.ok) throw new Error("oyentes no disponibles");
+      const datos = await respuestaOyentes.json();
+      const oyentes = datos && typeof datos === "object" ? datos.oyentes : null;
+      if (Number.isInteger(oyentes) && oyentes >= 0) {
+        $("gestionOyentes").textContent = logica.numeroTexto(oyentes);
+        $("gestionOyentesNota").textContent = oyentes === 1
+          ? "Una persona escuchando ahora" : "Personas escuchando ahora";
+      } else {
+        $("gestionOyentes").textContent = "—";
+        $("gestionOyentesNota").textContent = "Oyentes no disponibles ahora";
+      }
+    } catch {
+      $("gestionOyentes").textContent = "—";
+      $("gestionOyentesNota").textContent = "Oyentes no disponibles ahora";
+    }
+  }
+
+  function iniciarOyentes() {
+    detenerOyentes();
+    actualizarOyentes();
+    temporizadorOyentes = setInterval(actualizarOyentes, 30000);
+  }
+
+  function detenerOyentes() {
+    if (temporizadorOyentes) clearInterval(temporizadorOyentes);
+    temporizadorOyentes = 0;
+  }
+
+  async function limpiarSesionesViejas() {
+    if (ocupado || !resumenEstado) return;
+    const viejas = resumenEstado.sesionesInactivas + resumenEstado.sesionesCaducadas;
+    if (!viejas) return;
+    const confirmado = await confirmar({
+      titulo: "Limpiar sesiones viejas",
+      texto: "Se revocarán " + viejas + " sesiones: " +
+        resumenEstado.sesionesInactivas + " sin uso desde hace 14 días o más y " +
+        resumenEstado.sesionesCaducadas + " caducadas. Tu sesión actual se conserva " +
+        "y nadie pierde su cuenta ni su biblioteca; solo tendrá que iniciar sesión " +
+        "de nuevo en esos dispositivos.",
+      boton: "Limpiar sesiones"
+    });
+    if (!confirmado) return;
+    marcarOcupado(true);
+    try {
+      const datos = await peticion("/admin/limpieza-sesiones",
+        { metodo: "POST", autenticada: true, cuerpo: {} });
+      cargadas.usuarios = false;
+      await cargarResumen(false);
+      mensajePanel("Limpieza hecha: " + logica.numeroTexto(datos.revocadas) +
+        " sesiones revocadas (" + logica.numeroTexto(datos.inactivas) + " inactivas y " +
+        logica.numeroTexto(datos.caducadas) + " caducadas).", "bien");
+    } catch (fallo) {
+      if (!manejarFalloAutenticado(fallo)) mensajePanel(fallo.message, "error");
+    } finally {
+      marcarOcupado(false);
+      if (resumenEstado) {
+        $("gestionLimpiarSesiones").disabled =
+          !(resumenEstado.sesionesInactivas + resumenEstado.sesionesCaducadas);
+      }
+    }
   }
 
   async function cargarResumen(avisar = true) {
@@ -1951,6 +2140,8 @@
     $("gestionSeccionPatron").classList.toggle("hidden", nombre !== "patron");
     $("gestionSeccionUsuarios").classList.toggle("hidden", nombre !== "usuarios");
     $("gestionSeccionActividad").classList.toggle("hidden", nombre !== "actividad");
+    if (nombre === "resumen" && perfil) iniciarOyentes();
+    else detenerOyentes();
     if (!cargar || !perfil) return;
     if (nombre === "resumen") cargarResumen(!cargadas.resumen);
     if (nombre === "patron") cargarPatron(!cargadas.patron);
@@ -2062,6 +2253,11 @@
     $("gestionActualizar").addEventListener("click", actualizar);
     $("gestionSalir").addEventListener("click", cerrarSesion);
     $("gestionVerActividad").addEventListener("click", () => mostrarSeccion("actividad"));
+    $("gestionVerPatron").addEventListener("click", () => mostrarSeccion("patron"));
+    $("gestionLimpiarSesiones").addEventListener("click", limpiarSesionesViejas);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && perfil && seccionActual === "resumen") actualizarOyentes();
+    });
     $("gestionPatronUsuario").addEventListener("change", evento => {
       patronEstado.usuario = evento.target.value;
       cargarPatron(false);

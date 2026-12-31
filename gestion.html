@@ -9,10 +9,10 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#070707">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
-<link rel="manifest" href="gestion.webmanifest?v=20261231-suave">
-<link rel="icon" href="assets/icon.svg?v=20261231-suave" type="image/svg+xml">
+<link rel="manifest" href="gestion.webmanifest?v=20261231-gestion2">
+<link rel="icon" href="assets/icon.svg?v=20261231-gestion2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="android/app/src/main/res/drawable-nodpi/kebrao_cover.png">
-<link rel="stylesheet" href="assets/gestion-web.css?v=20261231-suave">
+<link rel="stylesheet" href="assets/gestion-web.css?v=20261231-gestion2">
 </head>
 <body>
 <div class="gestion-marco">
@@ -69,17 +69,37 @@
         <p class="gestion-mensaje" id="gestionMensaje" role="status" aria-live="polite"></p>
 
         <section class="gestion-seccion" id="gestionSeccionResumen" role="tabpanel" aria-labelledby="gestionPestanaResumen">
-          <div class="gestion-cifras" id="gestionCifras">
-            <div class="gestion-dato destacada"><strong id="gestionTotal">0</strong><span>Usuarios en total</span><small>Cuentas registradas</small></div>
-            <div class="gestion-dato"><strong id="gestionAdministradores">0</strong><span>Administradores</span><small>Con acceso a esta consola</small></div>
-            <div class="gestion-dato"><strong id="gestionBloqueados">0</strong><span>Bloqueados</span><small>Cuentas sin acceso</small></div>
-            <div class="gestion-dato"><strong id="gestionSesionesActivas">0</strong><span>Sesiones activas</span><small>En todos los dispositivos</small></div>
-            <div class="gestion-dato"><strong id="gestionAltas7">0</strong><span>Altas en 7 días</span><small>Nuevas cuentas</small></div>
-            <div class="gestion-dato"><strong id="gestionAltas30">0</strong><span>Altas en 30 días</span><small>Nuevas cuentas</small></div>
-            <div class="gestion-dato"><strong id="gestionAccesos24">0</strong><span>Accesos en 24 horas</span><small>Inicios correctos</small></div>
-            <div class="gestion-dato"><strong id="gestionAccesos7">0</strong><span>Accesos en 7 días</span><small>Inicios correctos</small></div>
-            <div class="gestion-dato alerta"><strong id="gestionFallos24">0</strong><span>Fallos en 24 horas</span><small>Intentos rechazados</small></div>
-            <div class="gestion-dato"><strong id="gestionEventos24">0</strong><span>Eventos en 24 horas</span><small>Actividad registrada</small></div>
+          <p class="gestion-lectura" id="gestionLecturaResumen" aria-live="polite">Cargando el estado de KEBRAO…</p>
+          <div class="gestion-cifras gestion-cifras-resumen" id="gestionCifras">
+            <div class="gestion-dato destacada"><strong id="gestionOyentes">—</strong><span>Oyentes ahora</span><small id="gestionOyentesNota">En directo, se actualiza solo</small></div>
+            <div class="gestion-dato"><strong id="gestionTotal">0</strong><span>Usuarios</span><small id="gestionTotalNota">Cuentas registradas</small></div>
+            <div class="gestion-dato"><strong id="gestionSesionesActivas">0</strong><span>Sesiones activas</span><small id="gestionSesionesNota">En todos los dispositivos</small></div>
+            <div class="gestion-dato alerta"><strong id="gestionFallos24">0</strong><span>Fallos en 24 horas</span><small id="gestionFallosNota">Intentos rechazados</small></div>
+            <div class="gestion-dato"><strong id="gestionEventos24">0</strong><span>Eventos en 24 horas</span><small id="gestionEventosNota">Actividad registrada</small></div>
+          </div>
+
+          <div class="gestion-bloque" id="gestionAlertasBloque">
+            <div class="gestion-bloque-cabecera">
+              <h2 class="gestion-subtitulo">Qué conviene mirar</h2>
+            </div>
+            <div class="gestion-alertas" id="gestionAlertas"></div>
+          </div>
+
+          <div class="gestion-resumen-rejilla">
+            <div class="gestion-bloque gestion-tarjeta-resumen">
+              <div class="gestion-etiqueta">PATRÓN DE EMISIÓN · ÚLTIMOS 7 DÍAS</div>
+              <p class="gestion-patron-resumen-texto" id="gestionPatronAccesoTexto">Cargando la valoración semanal…</p>
+              <p class="gestion-texto gestion-texto-corto" id="gestionPatronAccesoCifras"></p>
+              <div class="gestion-patron-acceso-avisos" id="gestionPatronAccesoAvisos"></div>
+              <button class="gestion-boton principal ancho-auto" id="gestionVerPatron" type="button" data-gestion-ocupable>Ver el patrón completo</button>
+            </div>
+            <div class="gestion-bloque gestion-tarjeta-resumen">
+              <div class="gestion-etiqueta">LIMPIEZA</div>
+              <h2 class="gestion-subtitulo gestion-limpieza-titulo">Sesiones viejas</h2>
+              <p class="gestion-texto gestion-texto-corto" id="gestionLimpiezaTexto">Comprobando sesiones caducadas o sin uso…</p>
+              <button class="gestion-boton ancho-auto" id="gestionLimpiarSesiones" type="button" data-gestion-ocupable>Limpiar sesiones viejas</button>
+              <p class="gestion-texto gestion-texto-corto" id="gestionPruebaTexto"></p>
+            </div>
           </div>
 
           <div class="gestion-bloque">
@@ -372,6 +392,6 @@
   </div>
 </dialog>
 
-<script src="assets/gestion-web.js?v=20261231-suave"></script>
+<script src="assets/gestion-web.js?v=20261231-gestion2"></script>
 </body>
 </html>

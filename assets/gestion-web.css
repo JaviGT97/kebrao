@@ -360,3 +360,31 @@ html{scrollbar-gutter:stable}
 @media(max-width:380px){
   .gestion-marca{font-size:15px;gap:8px}
 }
+.gestion-lectura{margin-top:16px;font-size:16px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+.gestion-cifras-resumen{grid-template-columns:repeat(2,minmax(0,1fr))}
+.gestion-cifras-resumen .gestion-dato.destacada{grid-column:1/-1}
+@media(min-width:700px){
+  .gestion-cifras-resumen{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .gestion-cifras-resumen .gestion-dato.destacada{grid-column:auto}
+}
+@media(min-width:1020px){.gestion-cifras-resumen{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.gestion-alertas{display:grid;gap:10px;margin-top:14px}
+.gestion-alerta{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border:1px solid var(--stroke2);background:var(--surface3);border-radius:16px;padding:14px 16px;min-width:0}
+.gestion-alerta.nivel-aviso{border-color:var(--aviso);background:var(--aviso-suave)}
+.gestion-alerta-cuerpo{flex:1 1 240px;min-width:0}
+.gestion-alerta-cuerpo strong{display:block;font-size:15px;overflow-wrap:anywhere}
+.gestion-alerta-cuerpo p{color:var(--muted);font-size:14px;line-height:1.55;margin-top:4px;overflow-wrap:anywhere}
+.gestion-alerta .gestion-boton{flex:0 1 auto}
+.gestion-resumen-rejilla{display:grid;gap:0 22px}
+@media(min-width:900px){.gestion-resumen-rejilla{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+.gestion-tarjeta-resumen{border:1px solid var(--stroke);background:var(--surface3);border-radius:18px;padding:18px}
+.gestion-tarjeta-resumen .gestion-boton{margin-top:14px}
+.gestion-patron-resumen-texto{font-size:16px;line-height:1.6;margin-top:10px;overflow-wrap:anywhere}
+.gestion-patron-acceso-avisos{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.gestion-patron-acceso-avisos:empty{display:none}
+.gestion-limpieza-titulo{margin-top:10px}
+@media(max-width:380px){
+  .gestion-tarjeta-resumen{padding:15px 14px}
+  .gestion-alerta{padding:13px 14px}
+  .gestion-alerta .gestion-boton{flex:1 1 100%}
+}

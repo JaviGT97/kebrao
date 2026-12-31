@@ -33,6 +33,7 @@ const MAXIMO_CARACTERES_FOTO = 140000;
 const MINIMO_LADO_FOTO = 64;
 const MAXIMO_LADO_FOTO = 512;
 const MAXIMO_CAMBIOS_FOTO_HORA = 30;
+const DIAS_SESION_INACTIVA = 14;
 const peticionesRanking = new Map();
 const TIPOS_ACTIVIDAD = [
   "registro", "acceso_correcto", "acceso_fallido", "acceso_bloqueado",
@@ -171,7 +172,8 @@ function perfilEnriquecido(fila) {
     sesionesActivas: Number(fila.sesiones_activas) || 0,
     canciones: Number(fila.canciones_total) || 0,
     meGusta: Number(fila.me_gusta_total) || 0,
-    ultimaActividadEn: fila.ultima_actividad_en || null
+    ultimaActividadEn: fila.ultima_actividad_en || null,
+    esPrueba: esCuentaPrueba(fila.correo, fila.nombre_visible)
   };
 }
 
@@ -1236,7 +1238,18 @@ function generarContrasenaTemporal() {
   return contrasena;
 }
 
-async function resumenAdmin(contexto, base) {
+function esCuentaPrueba(correo, nombre) {
+  const texto = String(correo || "").toLowerCase();
+  const visible = String(nombre || "").toLowerCase();
+  const dominio = texto.split("@")[1] || "";
+  const local = texto.split("@")[0] || "";
+  return ["ejemplo.es", "ejemplo.com", "example.com", "example.org", "example.net"]
+      .includes(dominio) || dominio.endsWith(".test") ||
+    /(^|[._-])(prueba|test|desechable|depuracion|temporal)([._-]|\d*$)/.test(local) ||
+    /cuenta de prueba|usuario de prueba|desechable/.test(visible);
+}
+
+async function resumenAdmin(contexto, base, administrador) {
   const ahora = new Date();
   const limite = milisegundos => new Date(ahora.getTime() - milisegundos).toISOString();
   const diaMs = 24 * 60 * 60 * 1000;
@@ -1251,10 +1264,25 @@ async function resumenAdmin(contexto, base) {
     "(SELECT COUNT(*) FROM actividad WHERE tipo = 'acceso_correcto' AND creado_en >= ?) AS accesos_7_dias, " +
     "(SELECT COUNT(*) FROM actividad WHERE tipo = 'acceso_fallido' AND creado_en >= ?) AS fallos_24_horas, " +
     "(SELECT COUNT(*) FROM sesiones WHERE caduca_en > ?) AS sesiones_activas, " +
-    "(SELECT COUNT(*) FROM actividad WHERE creado_en >= ?) AS eventos_24_horas"
+    "(SELECT COUNT(*) FROM actividad WHERE creado_en >= ?) AS eventos_24_horas, " +
+    "(SELECT COUNT(*) FROM actividad WHERE tipo = 'acceso_fallido' " +
+    "AND creado_en >= ? AND creado_en < ?) AS fallos_previos_24_horas, " +
+    "(SELECT COUNT(*) FROM actividad WHERE creado_en >= ? AND creado_en < ?) " +
+    "AS eventos_previos_24_horas, " +
+    "(SELECT COUNT(*) FROM actividad WHERE tipo = 'acceso_correcto' " +
+    "AND creado_en >= ? AND creado_en < ?) AS accesos_previos_24_horas, " +
+    "(SELECT COUNT(*) FROM usuarios WHERE creado_en >= ? AND creado_en < ?) " +
+    "AS altas_previas_7_dias, " +
+    "(SELECT COUNT(*) FROM sesiones WHERE caduca_en <= ?) AS sesiones_caducadas, " +
+    "(SELECT COUNT(*) FROM sesiones WHERE caduca_en > ? AND identificador <> ? " +
+    "AND COALESCE(ultimo_uso_en, creado_en) < ?) AS sesiones_inactivas"
   ).bind(
     limite(7 * diaMs), limite(30 * diaMs), limite(diaMs), limite(7 * diaMs),
-    limite(diaMs), ahora.toISOString(), limite(diaMs)
+    limite(diaMs), ahora.toISOString(), limite(diaMs),
+    limite(2 * diaMs), limite(diaMs), limite(2 * diaMs), limite(diaMs),
+    limite(2 * diaMs), limite(diaMs), limite(14 * diaMs), limite(7 * diaMs),
+    ahora.toISOString(), ahora.toISOString(), administrador.sesion || "",
+    limite(DIAS_SESION_INACTIVA * diaMs)
   ).first();
   const inicioSerie = new Date(Date.UTC(
     ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate() - 13
@@ -1289,6 +1317,90 @@ async function resumenAdmin(contexto, base) {
   const eventosRecientes = (await base.prepare(
     "SELECT * FROM actividad ORDER BY creado_en DESC, rowid DESC LIMIT 20"
   ).all()).results || [];
+  const filasDetecciones = filasDeteccion((await base.prepare(
+    "SELECT usuario, titulo, artista, clave, detectado_en FROM detecciones " +
+    "WHERE detectado_en >= ? AND detectado_en <= ? ORDER BY detectado_en ASC LIMIT ?"
+  ).bind(limite(14 * diaMs),
+    new Date(ahora.getTime() + MINUTOS_FUTURO_DETECCION * 60000).toISOString(),
+    MAXIMO_DETECCIONES_PATRON).all()).results);
+  const deteccionesActual = filasDetecciones.filter(
+    filaDeteccion => filaDeteccion.momento >= ahora.getTime() - 7 * diaMs);
+  const deteccionesAnterior = filasDetecciones.filter(
+    filaDeteccion => filaDeteccion.momento < ahora.getTime() - 7 * diaMs);
+  const patronCalculado = calcularPatron(
+    deteccionesActual, deteccionesActual, deteccionesAnterior);
+  const cuentasPrueba = ((await base.prepare(
+    "SELECT identificador, correo, nombre_visible, creado_en FROM usuarios " +
+    "WHERE rol <> 'administrador' AND identificador <> ? ORDER BY creado_en DESC LIMIT 100"
+  ).bind(administrador.identificador).all()).results || [])
+    .filter(cuenta => esCuentaPrueba(cuenta.correo, cuenta.nombre_visible))
+    .slice(0, 20)
+    .map(cuenta => ({
+      identificador: cuenta.identificador, correo: cuenta.correo,
+      nombre: cuenta.nombre_visible || "", creadoEn: cuenta.creado_en
+    }));
+  const sesionesPorCuenta = (await base.prepare(
+    "SELECT u.identificador, u.correo, u.nombre_visible, COUNT(*) AS total, " +
+    "COUNT(DISTINCT CASE WHEN s.ip <> '' THEN s.ip END) AS ips, " +
+    "SUM(CASE WHEN COALESCE(s.ultimo_uso_en, s.creado_en) < ? THEN 1 ELSE 0 END) " +
+    "AS inactivas FROM sesiones s JOIN usuarios u ON u.identificador = s.usuario " +
+    "WHERE s.caduca_en > ? GROUP BY u.identificador ORDER BY total DESC LIMIT 20"
+  ).bind(limite(DIAS_SESION_INACTIVA * diaMs), ahora.toISOString()).all()).results || [];
+  const fallos24 = Number(fila.fallos_24_horas) || 0;
+  const fallosPrevios = Number(fila.fallos_previos_24_horas) || 0;
+  const sesionesInactivas = Number(fila.sesiones_inactivas) || 0;
+  const sesionesCaducadas = Number(fila.sesiones_caducadas) || 0;
+  const alertas = [];
+  if (fallos24 >= 5 && fallos24 >= Math.max(5, fallosPrevios * 2)) {
+    alertas.push({
+      nivel: "aviso", seccion: "actividad", titulo: "Fallos de acceso al alza",
+      explicacion: fallos24 + " intentos rechazados en 24 horas, frente a " +
+        fallosPrevios + " el día anterior. Revisa en Actividad si vienen de una " +
+        "misma cuenta o dirección."
+    });
+  }
+  for (const cuenta of sesionesPorCuenta) {
+    const totalSesiones = Number(cuenta.total) || 0;
+    const ips = Number(cuenta.ips) || 0;
+    if (totalSesiones >= 6 || ips >= 4) {
+      alertas.push({
+        nivel: "aviso", seccion: "usuarios", usuario: cuenta.identificador,
+        titulo: "Muchas sesiones en una cuenta",
+        explicacion: (cuenta.nombre_visible || cuenta.correo) + " tiene " +
+          totalSesiones + " sesiones activas" +
+          (ips ? " desde " + ips + (ips === 1 ? " dirección" : " direcciones") : "") +
+          ". Abre su ficha para revisar dispositivos y revocar las que sobren."
+      });
+    }
+  }
+  if (deteccionesAnterior.length >= 20 &&
+      deteccionesActual.length <= deteccionesAnterior.length * 0.6) {
+    alertas.push({
+      nivel: "aviso", seccion: "patron", titulo: "Caída de detecciones",
+      explicacion: "Esta semana van " + deteccionesActual.length +
+        " detecciones frente a " + deteccionesAnterior.length +
+        " la anterior. Puede ser menos escucha con cuenta o un problema al identificar."
+    });
+  }
+  if (sesionesInactivas + sesionesCaducadas > 0) {
+    alertas.push({
+      nivel: "info", seccion: "resumen", titulo: "Sesiones para limpiar",
+      explicacion: sesionesInactivas + " sesiones llevan " + DIAS_SESION_INACTIVA +
+        " días o más sin usarse y " + sesionesCaducadas +
+        " ya caducaron. Puedes retirarlas sin cerrar tu sesión actual."
+    });
+  }
+  if (cuentasPrueba.length) {
+    alertas.push({
+      nivel: "info", seccion: "usuarios", titulo: "Cuentas de prueba detectadas",
+      explicacion: cuentasPrueba.length === 1
+        ? "Hay una cuenta con aspecto de prueba: " + cuentasPrueba[0].correo +
+          ". Ábrela en Usuarios si quieres borrarla."
+        : "Hay " + cuentasPrueba.length +
+          " cuentas con aspecto de prueba. Están marcadas en Usuarios para revisarlas " +
+          "y borrarlas si ya no hacen falta."
+    });
+  }
   return respuesta(contexto.request, 200, {
     resumen: {
       usuarios: Number(fila.usuarios) || 0,
@@ -1300,7 +1412,22 @@ async function resumenAdmin(contexto, base) {
       accesos7Dias: Number(fila.accesos_7_dias) || 0,
       fallos24Horas: Number(fila.fallos_24_horas) || 0,
       sesionesActivas: Number(fila.sesiones_activas) || 0,
-      eventos24Horas: Number(fila.eventos_24_horas) || 0
+      eventos24Horas: Number(fila.eventos_24_horas) || 0,
+      fallosPrevios24Horas: fallosPrevios,
+      eventosPrevios24Horas: Number(fila.eventos_previos_24_horas) || 0,
+      accesosPrevios24Horas: Number(fila.accesos_previos_24_horas) || 0,
+      altasPrevias7Dias: Number(fila.altas_previas_7_dias) || 0,
+      sesionesInactivas,
+      sesionesCaducadas,
+      cuentasPrueba: cuentasPrueba.length
+    },
+    alertas: alertas.slice(0, 8),
+    cuentasPrueba,
+    patron: {
+      valoracion: patronCalculado.comparacion.textoValoracion,
+      detecciones7Dias: deteccionesActual.length,
+      deteccionesPrevias7Dias: deteccionesAnterior.length,
+      avisos: patronCalculado.avisos
     },
     serie,
     eventosRecientes: eventosRecientes.map(eventoPublico)
@@ -1626,6 +1753,36 @@ async function revocarSesionesAdmin(contexto, base, administrador, identificador
   return respuesta(contexto.request, 200, {
     estado: sesion ? "sesión revocada" : "sesiones revocadas",
     revocadas
+  });
+}
+
+async function limpiarSesionesAdmin(contexto, base, administrador) {
+  const ahora = new Date();
+  const limiteInactividad = new Date(
+    ahora.getTime() - DIAS_SESION_INACTIVA * 24 * 60 * 60 * 1000).toISOString();
+  const fila = await base.prepare(
+    "SELECT " +
+    "SUM(CASE WHEN caduca_en <= ? THEN 1 ELSE 0 END) AS caducadas, " +
+    "SUM(CASE WHEN caduca_en > ? AND COALESCE(ultimo_uso_en, creado_en) < ? " +
+    "THEN 1 ELSE 0 END) AS inactivas FROM sesiones WHERE identificador <> ?"
+  ).bind(ahora.toISOString(), ahora.toISOString(), limiteInactividad,
+    administrador.sesion || "").first();
+  const caducadas = Number(fila?.caducadas) || 0;
+  const inactivas = Number(fila?.inactivas) || 0;
+  await base.prepare(
+    "DELETE FROM sesiones WHERE identificador <> ? AND " +
+    "(caduca_en <= ? OR COALESCE(ultimo_uso_en, creado_en) < ?)"
+  ).bind(administrador.sesion || "", ahora.toISOString(), limiteInactividad).run();
+  await registrarActividad(base, contexto.request, {
+    tipo: "admin_revocar_sesiones", resultado: "correcto",
+    actor: administrador.identificador, actorCorreo: administrador.correo,
+    dispositivo: administrador.sesion_dispositivo,
+    detalle: { cantidad: caducadas + inactivas, caducadas, inactivas,
+      alcance: "limpieza", diasInactividad: DIAS_SESION_INACTIVA }
+  });
+  return respuesta(contexto.request, 200, {
+    estado: "sesiones limpiadas", revocadas: caducadas + inactivas,
+    caducadas, inactivas, diasInactividad: DIAS_SESION_INACTIVA
   });
 }
 
@@ -2688,7 +2845,7 @@ export async function onRequest(contexto) {
       return error(peticion, 403, "Sin permisos de administrador.");
     }
     if (ruta === "/api/admin/resumen" && peticion.method === "GET") {
-      return resumenAdmin(contexto, base);
+      return resumenAdmin(contexto, base, usuario);
     }
     if (ruta === "/api/admin/usuarios" && peticion.method === "GET") {
       return listaUsuariosAdmin(contexto, base);
@@ -2698,6 +2855,9 @@ export async function onRequest(contexto) {
     }
     if (ruta === "/api/admin/actividad" && peticion.method === "GET") {
       return actividadAdmin(contexto, base);
+    }
+    if (ruta === "/api/admin/limpieza-sesiones" && peticion.method === "POST") {
+      return limpiarSesionesAdmin(contexto, base, usuario);
     }
     if (ruta === "/api/admin/patron" && peticion.method === "GET") {
       return patronAdmin(contexto, base, usuario);
@@ -2731,6 +2891,6 @@ export const _pruebas = {
   normalizarClave, fusionarDetalleEstadisticas, validarSincronizacion,
   configuracionCorreoRecuperacion, MINUTOS_RECUPERACION, TIPOS_ACTIVIDAD,
   registrarActividad, generarContrasenaTemporal,
-  validarDeteccion, calcularPatron, partesMadrid, validarFotoPerfil,
+  validarDeteccion, calcularPatron, partesMadrid, validarFotoPerfil, esCuentaPrueba,
   MAXIMO_BYTES_FOTO, MINIMO_LADO_FOTO, MAXIMO_LADO_FOTO
 };

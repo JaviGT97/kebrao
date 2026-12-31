@@ -92,7 +92,7 @@ assert.equal(logicaGestion.filtrarUsuarios(usuariosGestion, "javier", "usuario")
 const usuarioLimpio = logicaGestion.limpiarUsuario(usuariosGestion[0]);
 assert.deepEqual(Object.keys(usuarioLimpio).sort(),
   ["bloqueado", "bloqueadoEn", "canciones", "correo", "creadoEn", "debeCambiarContrasena",
-    "identificador", "meGusta", "motivoBloqueo", "nombre", "rol", "sesionesActivas",
+    "esPrueba", "identificador", "meGusta", "motivoBloqueo", "nombre", "rol", "sesionesActivas",
     "ultimaActividadEn", "ultimoAccesoEn"]);
 assert.equal(usuarioLimpio.bloqueado, false);
 assert.equal(logicaGestion.limpiarUsuario({ identificador: "c".repeat(32), correo: "c@ejemplo.es",
@@ -107,6 +107,17 @@ const resumenAdmin = logicaGestion.limpiarResumen({ usuarios: 9, administradores
   bloqueados: "2", fallos24Horas: -3, sesionesActivas: 4.9 });
 assert.deepEqual([resumenAdmin.usuarios, resumenAdmin.bloqueados,
   resumenAdmin.fallos24Horas, resumenAdmin.sesionesActivas], [9, 2, 0, 4]);
+assert.equal(logicaGestion.tendenciaTexto(6, 0, "ayer"), "▲ 6 más que ayer (0)");
+assert.equal(logicaGestion.tendenciaTexto(2, 5, "ayer"), "▼ 3 menos que ayer (5)");
+assert.equal(logicaGestion.tendenciaTexto(4, 4, "ayer"), "Igual que ayer (4)");
+assert.equal(logicaGestion.limpiarAlertas([
+  { nivel: "aviso", titulo: "X", explicacion: "Y", seccion: "actividad", usuario: "zz" },
+  { titulo: "" }, null])[0].seccion, "actividad");
+assert.match(logicaGestion.lecturaResumen(
+  { usuarios: 3, sesionesActivas: 12, fallos24Horas: 6 }, []), /3 cuentas · 12 sesiones/);
+assert.match(logicaGestion.lecturaResumen(
+  { usuarios: 3, sesionesActivas: 12, fallos24Horas: 6 },
+  [{ nivel: "aviso", titulo: "X", seccion: "actividad" }]), /1 aviso/);
 const serieAdmin = logicaGestion.limpiarSerie([
   { dia: "2026-12-30", altas: 2, accesos: 9, fallos: 1 },
   { dia: "2026-12-29", altas: 1, accesos: 4, fallos: 0 }, null, { altas: 5 }]);
@@ -211,12 +222,14 @@ const estilosGestion = readFileSync(new URL("../assets/gestion-web.css", import.
 const estilosCuenta = readFileSync(new URL("../assets/cuenta-web.css", import.meta.url), "utf8");
 assert.ok(!estilosCuenta.includes(".admin-"), "cuenta-web.css sin estilos del panel retirado");
 assert.match(paginaGestion, /name="robots" content="noindex, nofollow"/);
-assert.ok(paginaGestion.includes('rel="manifest" href="gestion.webmanifest?v=20261231-suave"'));
-assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261231-suave/);
-assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261231-suave/);
+assert.ok(paginaGestion.includes('rel="manifest" href="gestion.webmanifest?v=20261231-gestion2"'));
+assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261231-gestion2/);
+assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261231-gestion2/);
 assert.ok(paginaGestion.includes("Añadir a pantalla de inicio"));
 for (const id of ["gestionAcceso", "gestionFormulario", "gestionCorreo", "gestionContrasena",
-  "gestionEntrar", "gestionPanel", "gestionTotal", "gestionAdministradores", "gestionBuscar",
+  "gestionEntrar", "gestionPanel", "gestionTotal", "gestionOyentes",
+  "gestionLecturaResumen", "gestionAlertas", "gestionVerPatron",
+  "gestionLimpiarSesiones", "gestionBuscar",
   "gestionFiltro", "gestionActualizar", "gestionSalir", "gestionLista", "gestionMensaje",
   "gestionPerfilNombre", "gestionPerfilCorreo", "gestionPerfilAvatar",
   "gestionSeccionResumen", "gestionSeccionPatron", "gestionSeccionUsuarios", "gestionSeccionActividad",
@@ -225,8 +238,9 @@ for (const id of ["gestionAcceso", "gestionFormulario", "gestionCorreo", "gestio
   "gestionPatronComparacion", "gestionPatronAvisos", "gestionPatronCifras",
   "gestionPatronCanciones", "gestionPatronArtistas", "gestionPatronCalor",
   "gestionPatronFranjas", "gestionPatronJuntas", "gestionPatronNovedades",
-  "gestionBloqueados", "gestionSesionesActivas", "gestionAltas7", "gestionAltas30",
-  "gestionAccesos24", "gestionAccesos7", "gestionFallos24", "gestionEventos24",
+  "gestionSesionesActivas", "gestionFallos24", "gestionEventos24",
+  "gestionTotalNota", "gestionSesionesNota", "gestionFallosNota", "gestionEventosNota",
+  "gestionPatronAccesoTexto", "gestionLimpiezaTexto", "gestionPruebaTexto",
   "gestionGrafica", "gestionGraficaTabla", "gestionEventosRecientes", "gestionVerActividad",
   "gestionEstado", "gestionOrden", "gestionPorPagina", "gestionVisibles",
   "gestionPaginaAnterior", "gestionPaginaSiguiente", "gestionPaginaInfo", "gestionCrearAbrir",
@@ -255,7 +269,8 @@ assert.ok(paginaGestion.includes("Crear usuario") &&
   paginaGestion.includes("Exportar CSV") &&
   paginaGestion.includes("Se muestra una sola vez"));
 for (const ruta of ['"/acceso"', '"/perfil"', '"/admin/resumen"', '"/admin/usuarios"',
-  '"/admin/usuarios/"', '"/admin/actividad"', '"/admin/patron"', '"/sesiones"', '"/salir"']) {
+  '"/admin/usuarios/"', '"/admin/actividad"', '"/admin/patron"',
+  '"/admin/limpieza-sesiones"', '"/sesiones"', '"/salir"']) {
   assert.ok(guionGestion.includes(ruta), "falta la ruta " + ruta + " en gestión");
 }
 assert.ok(guionGestion.includes('dispositivo: "Gestión web"'),
