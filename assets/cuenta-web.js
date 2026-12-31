@@ -4108,6 +4108,13 @@
     elemento.className = "cuenta-mensaje" + (tipo ? " " + tipo : "");
   }
 
+  function registrarCopia(accion, copia) {
+    if (!haySesion()) return;
+    peticion("/copia/registro", { metodo: "POST", autenticada: true, cuerpo: {
+      accion, canciones: copia.canciones.length,
+      formato: "v" + (copia.versionCopia || 1) } }).catch(() => {});
+  }
+
   function exportarCopia() {
     prepararAjustesParaSincronizar();
     const volumen = Math.max(0, Math.min(100,
@@ -4120,6 +4127,7 @@
     enlace.download = "kebrao-copia-" + copia.creadoEn.slice(0, 10) + ".json";
     enlace.click();
     setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+    registrarCopia("exportada", copia);
     const favoritos = copia.canciones.filter(cancion => cancion.favorito).length;
     mensajeCopia("Copia descargada: " + copia.canciones.length + " canciones (" +
       favoritos + " en Me gusta), " + copia.estadisticas.dias.length +
@@ -4168,6 +4176,7 @@
     }
     aplicarAjustesRemotos();
     pintarTodo();
+    registrarCopia("importada", copia);
     programarSincronizacion();
     const resumen = resultado.resumen;
     mensajeCopia("Copia importada y fusionada: " + resumen.cancionesNuevas +

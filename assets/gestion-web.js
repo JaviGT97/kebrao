@@ -28,6 +28,11 @@
       admin_enlace_recuperacion: "Admin: enlace de recuperación",
       admin_sesion_revocada: "Admin: sesión revocada",
       admin_sesiones_revocadas: "Admin: sesiones revocadas",
+      admin_ranking_oculto: "Admin: oculto en el ranking",
+      admin_ranking_visible: "Admin: visible en el ranking",
+      admin_foto_retirada: "Admin: foto retirada",
+      admin_nombre_neutral: "Admin: nombre neutral",
+      admin_exportacion: "Admin: exportación de usuarios y actividad",
       admin_acceso: "Admin: acceso a gestión"
     };
     const ETIQUETAS_DETALLE = {
@@ -38,7 +43,10 @@
       canciones: "canciones", meGusta: "me gusta", dispositivo: "dispositivo",
       resultado: "resultado", debeCambiarContrasena: "debe cambiar la contraseña",
       visible: "visible en el ranking", accion: "acción", tipo: "tipo de imagen",
-      bytes: "bytes", ancho: "ancho", alto: "alto"
+      bytes: "bytes", ancho: "ancho", alto: "alto",
+      ocultarRanking: "ocultar del ranking", retirarFoto: "retirar foto",
+      nombreNeutral: "nombre neutral", alcance: "alcance",
+      incluirActual: "incluye la sesión actual", revocadas: "sesiones cerradas"
     };
 
     function normalizarClave(texto) {
@@ -126,6 +134,17 @@
       const identificador = String(usuario.identificador || "");
       const correo = String(usuario.correo || "");
       if (!identificador || !correo) return null;
+      const ocultarRanking = usuario.ocultarRanking === true ||
+        usuario.ocultoEnRanking === true || usuario.rankingOculto === true ||
+        usuario.visibleEnRanking === false || usuario.visibleRanking === false ? true
+        : usuario.ocultarRanking === false || usuario.ocultoEnRanking === false ||
+          usuario.rankingOculto === false || usuario.visibleEnRanking === true ||
+          usuario.visibleRanking === true ? false : null;
+      const camposFoto = ["foto", "fotoPerfil", "fotoUrl", "avatar", "avatarUrl"];
+      const tieneFoto = usuario.tieneFoto === true ||
+        camposFoto.some(campo => Boolean(usuario[campo])) ? true
+        : usuario.tieneFoto === false ||
+          camposFoto.some(campo => campo in usuario) ? false : null;
       return {
         identificador,
         nombre: String(usuario.nombre || ""),
@@ -141,7 +160,9 @@
         canciones: numeroSeguro(usuario.canciones),
         meGusta: numeroSeguro(usuario.meGusta),
         ultimaActividadEn: usuario.ultimaActividadEn ?? null,
-        esPrueba: usuario.esPrueba === true
+        esPrueba: usuario.esPrueba === true,
+        ocultarRanking,
+        tieneFoto
       };
     }
 
@@ -198,19 +219,102 @@
         " (" + numeroTexto(antes) + ")";
     }
 
+    function nivelAviso(valor) {
+      const clave = normalizarClave(valor);
+      if (["error", "critico", "peligro", "grave", "caida"].includes(clave)) return "error";
+      if (["aviso", "alerta", "advertencia", "warn", "warning"].includes(clave)) return "aviso";
+      return "info";
+    }
+
+    function rangoNivel(nivel) {
+      return nivel === "error" ? 2 : nivel === "aviso" ? 1 : 0;
+    }
+
+    function medidaAviso(aviso) {
+      const datos = aviso && typeof aviso === "object" ? aviso : {};
+      for (const campo of ["medida", "cantidad", "valor", "total", "veces"]) {
+        const numero = Number(datos[campo]);
+        if (Number.isFinite(numero) && numero > 0) return Math.round(numero);
+      }
+      const fuente = String(datos.titulo || "") + " " +
+        String(datos.explicacion || datos.mensaje || datos.detalle || "");
+      const numeros = fuente.match(/\d+(?:[.,]\d+)?/g) || [];
+      return Math.min(1000000, numeros.reduce((suma, numero) =>
+        suma + Math.round(Number(numero.replace(",", ".")) || 0), 0));
+    }
+
+    function huellaAviso(aviso, contexto) {
+      const datos = aviso && typeof aviso === "object" ? aviso : {};
+      const condicion = normalizarClave(String(datos.titulo || "")
+        .replace(/\d+(?:[.,]\d+)?/g, "#"));
+      const base = [String(contexto || ""), String(datos.seccion || ""),
+        String(datos.usuario || ""), condicion].join("|");
+      let huella = 5381;
+      for (let indice = 0; indice < base.length; indice++) {
+        huella = ((huella << 5) + huella + base.charCodeAt(indice)) >>> 0;
+      }
+      return "aviso-" + huella.toString(16);
+    }
+
+    function consejoAviso(aviso) {
+      const datos = aviso && typeof aviso === "object" ? aviso : {};
+      const fuente = normalizarClave(String(datos.titulo || "") + " " +
+        String(datos.explicacion || datos.mensaje || ""));
+      if (/fallo|acceso.*rechaz|intento|contrasena incorrecta/.test(fuente)) {
+        return "Consejo: abre Actividad, filtra los accesos fallidos y mira si se repiten " +
+          "la misma IP o el mismo correo; si es un ataque, bloquea esa cuenta.";
+      }
+      if (/sesion/.test(fuente)) {
+        return "Consejo: entra en Control, revisa las sesiones en vivo y cierra las que " +
+          "no reconozcas o lleven mucho sin usarse; tu sesión actual se conserva.";
+      }
+      if (/caid|no responde|sin respuesta|error|no disponible|emision|radio/.test(fuente)) {
+        return "Consejo: comprueba si la radio suena, pulsa Actualizar control en unos " +
+          "minutos y, si sigue igual, revisa el aviso de salud completo antes de tocar cuentas.";
+      }
+      if (/limite|cuota|cerca del maximo|capacidad/.test(fuente)) {
+        return "Consejo: mira qué límite se está acercando en Salud y reduce ese uso " +
+          "antes de que empiece a rechazar peticiones.";
+      }
+      if (/bloquead/.test(fuente)) {
+        return "Consejo: abre la ficha de la cuenta en Usuarios y confirma si el bloqueo " +
+          "sigue teniendo sentido o toca desbloquearla.";
+      }
+      if (/prueba|temporal/.test(fuente)) {
+        return "Consejo: revisa esas cuentas en Usuarios y borra las de prueba que ya " +
+          "no necesites para que no ensucien las cifras.";
+      }
+      if (/deteccion|patron|rotacion|tema/.test(fuente)) {
+        return "Consejo: abre Patrón y compara esta semana con la anterior para ver si " +
+          "es un cambio real de la emisión o solo falta de detecciones.";
+      }
+      if (/retencion|antigu|viejo|limpieza/.test(fuente)) {
+        return "Consejo: valora si esos datos antiguos siguen haciendo falta; si no, " +
+          "la limpieza de sesiones viejas del Resumen deja el panel más claro.";
+      }
+      if (/ranking|foto|nombre/.test(fuente)) {
+        return "Consejo: abre la ficha del usuario en Usuarios y usa la moderación " +
+          "para ocultar su ranking, retirar su foto o ponerle un nombre neutral.";
+      }
+      return "Consejo: abre la sección indicada, comprueba el dato en origen y descarta " +
+        "este aviso solo cuando ya lo hayas revisado; si empeora, volverá a salir.";
+    }
+
     function limpiarAlertas(alertas) {
       return (Array.isArray(alertas) ? alertas : [])
         .map(alerta => alerta && typeof alerta === "object" ? {
-          nivel: alerta.nivel === "aviso" ? "aviso" : "info",
+          nivel: nivelAviso(alerta.nivel),
           titulo: String(alerta.titulo || ""),
-          explicacion: String(alerta.explicacion || ""),
-          seccion: ["resumen", "patron", "usuarios", "actividad"].includes(alerta.seccion)
-            ? alerta.seccion : "resumen",
+          explicacion: String(alerta.explicacion || alerta.mensaje || ""),
+          seccion: ["resumen", "patron", "usuarios", "actividad", "control"]
+            .includes(alerta.seccion) ? alerta.seccion : "resumen",
           usuario: /^[a-f0-9]{32}$/i.test(String(alerta.usuario || ""))
-            ? String(alerta.usuario) : ""
+            ? String(alerta.usuario) : "",
+          medida: medidaAviso(alerta),
+          consejo: String(alerta.consejo || "") || consejoAviso(alerta)
         } : null)
         .filter(alerta => alerta && alerta.titulo)
-        .slice(0, 8);
+        .slice(0, 12);
     }
 
     function lecturaResumen(resumen, alertas) {
@@ -340,14 +444,23 @@
 
     function limpiarSesion(sesion) {
       if (!sesion || typeof sesion !== "object" || !sesion.identificador) return null;
+      const usuarioCrudo = sesion.usuario && typeof sesion.usuario === "object"
+        ? sesion.usuario : {};
       return {
         identificador: String(sesion.identificador),
         dispositivo: String(sesion.dispositivo || ""),
-        ip: String(sesion.ip || ""),
-        creadoEn: sesion.creadoEn ?? null,
+        ip: String(sesion.direccionIp || sesion.ip || ""),
+        creadoEn: sesion.creadaEn ?? sesion.creadoEn ?? null,
         ultimoUsoEn: sesion.ultimoUsoEn ?? null,
         caducaEn: sesion.caducaEn ?? null,
-        actual: sesion.actual === true
+        actual: sesion.actual === true,
+        usuario: {
+          identificador: String(usuarioCrudo.identificador ||
+            (typeof sesion.usuario === "string" ? sesion.usuario : "") ||
+            sesion.usuarioId || ""),
+          correo: String(usuarioCrudo.correo || sesion.usuarioCorreo || sesion.correo || ""),
+          nombre: String(usuarioCrudo.nombre || sesion.usuarioNombre || sesion.nombre || "")
+        }
       };
     }
 
@@ -623,6 +736,296 @@
       return String(Math.min(23, numeroSeguro(hora))).padStart(2, "0") + ":00";
     }
 
+    const ETIQUETAS_CLAVE = {
+      api: "API", baseDatos: "Base de datos", emision: "Emisión", oyentes: "Oyentes",
+      limites: "Límites", retencionDias: "Retención", latenciaMs: "Latencia",
+      comprobadoEn: "Comprobado", actualizadoEn: "Actualizado", generadoEn: "Generado",
+      meGusta: "Me gusta", canciones: "Canciones", historial: "Historial",
+      detecciones: "Detecciones", ajustes: "Ajustes", estadisticas: "Estadísticas",
+      biblioteca: "Biblioteca", visibleEnRanking: "Visible en el ranking",
+      ocultarRanking: "Oculto en el ranking", tieneFoto: "Tiene foto",
+      temaOscuro: "Tema oscuro", calidad: "Calidad", volumen: "Volumen",
+      notificaciones: "Notificaciones", idioma: "Idioma", zonaHoraria: "Zona horaria",
+      ultimoAccesoEn: "Último acceso", creadoEn: "Alta", creadaEn: "Creada",
+      ultimoUsoEn: "Último uso", caducaEn: "Caduca", direccionIp: "IP",
+      sesionesActivas: "Sesiones activas", usuarios: "Usuarios", eventos: "Eventos"
+    };
+
+    function etiquetaClave(clave) {
+      const texto = String(clave || "");
+      if (ETIQUETAS_CLAVE[texto]) return ETIQUETAS_CLAVE[texto];
+      const separado = texto.replace(/_/g, " ")
+        .replace(/([a-záéíóúñ])([A-ZÁÉÍÓÚÑ])/g, "$1 $2").trim();
+      return separado ? separado.charAt(0).toUpperCase() + separado.slice(1) : "Dato";
+    }
+
+    function valorTextoDefensivo(valor) {
+      if (valor === true) return "Sí";
+      if (valor === false) return "No";
+      if (valor === null || valor === undefined || valor === "") return "";
+      if (typeof valor === "number") {
+        return Number.isFinite(valor) ? String(valor).replace(".", ",") : "";
+      }
+      if (Array.isArray(valor)) {
+        if (!valor.length) return "0 elementos";
+        const escalares = valor.filter(elemento =>
+          elemento === null || ["string", "number", "boolean"].includes(typeof elemento));
+        if (escalares.length === valor.length && valor.length <= 6) {
+          return escalares.map(valorTextoDefensivo).filter(Boolean).join(", ");
+        }
+        return valor.length + (valor.length === 1 ? " elemento" : " elementos");
+      }
+      if (typeof valor === "object") {
+        const pares = Object.entries(valor)
+          .map(([clave, interno]) => {
+            const texto = valorTextoDefensivo(interno);
+            return texto ? etiquetaClave(clave) + ": " + texto : "";
+          }).filter(Boolean);
+        return pares.slice(0, 6).join(" · ");
+      }
+      const texto = String(valor);
+      if (/^\d{4}-\d{2}-\d{2}T/.test(texto)) return fechaTexto(texto) || texto;
+      return texto;
+    }
+
+    function tonoEstado(valor) {
+      if (valor === true) return "bien";
+      if (valor === false) return "error";
+      const clave = normalizarClave(valorTextoDefensivo(valor));
+      if (/error|caid|fallo|no disponible|sin respuesta|detenid|inactiv|rechaz/.test(clave)) {
+        return "error";
+      }
+      if (/aviso|degrad|lent|cerca|parcial|warn|inestable/.test(clave)) return "aviso";
+      if (/ok|correct|bien|activ|en linea|operativ|disponible|funcionando|saludable/.test(clave)) {
+        return "bien";
+      }
+      return "info";
+    }
+
+    function limpiarComponenteSalud(etiqueta, valor) {
+      if (valor === null || valor === undefined || valor === "") return null;
+      if (typeof valor !== "object") {
+        const estado = valor === true ? "Correcto"
+          : valor === false ? "Con problemas" : valorTextoDefensivo(valor);
+        return { etiqueta, estado, detalle: "", tono: tonoEstado(valor) };
+      }
+      const estadoCrudo = valor.estado ?? valor.situacion ?? valor.resultado ??
+        (valor.ok !== undefined ? valor.ok : valor.disponible);
+      const estado = estadoCrudo === undefined ? "Sin estado indicado"
+        : valorTextoDefensivo(estadoCrudo);
+      const partes = [];
+      const detalle = valor.detalle || valor.mensaje || valor.descripcion || "";
+      if (detalle) partes.push(String(detalle));
+      for (const [clave, interno] of Object.entries(valor)) {
+        if (["estado", "situacion", "resultado", "ok", "disponible", "detalle",
+          "mensaje", "descripcion"].includes(clave)) continue;
+        const texto = valorTextoDefensivo(interno);
+        if (texto) {
+          partes.push(etiquetaClave(clave) + ": " + texto +
+            (clave === "latenciaMs" ? " ms" : ""));
+        }
+      }
+      return {
+        etiqueta, estado, detalle: partes.slice(0, 5).join(" · "),
+        tono: tonoEstado(estadoCrudo === undefined ? estado : estadoCrudo)
+      };
+    }
+
+    function limpiarAvisosSalud(avisos) {
+      return (Array.isArray(avisos) ? avisos : [])
+        .map(aviso => {
+          if (typeof aviso === "string" && aviso.trim()) {
+            const datos = { titulo: aviso.trim(), explicacion: "" };
+            return { nivel: "aviso", titulo: datos.titulo, explicacion: "",
+              medida: medidaAviso(datos), consejo: consejoAviso(datos) };
+          }
+          if (!aviso || typeof aviso !== "object") return null;
+          const titulo = String(aviso.titulo || aviso.mensaje || aviso.detalle || "");
+          if (!titulo) return null;
+          const datos = { titulo,
+            explicacion: String(aviso.titulo ? aviso.explicacion || aviso.mensaje || "" : "") };
+          return {
+            nivel: nivelAviso(aviso.nivel || aviso.severidad),
+            titulo, explicacion: datos.explicacion,
+            medida: medidaAviso({ ...aviso, ...datos }),
+            consejo: String(aviso.consejo || "") || consejoAviso(datos)
+          };
+        }).filter(Boolean).slice(0, 12);
+    }
+
+    function limpiarLimitesSalud(limites) {
+      if (Array.isArray(limites)) {
+        return limites.map(limite => {
+          if (typeof limite === "string") return { etiqueta: limite, valor: "" };
+          if (!limite || typeof limite !== "object") return null;
+          const etiqueta = String(limite.etiqueta || limite.nombre || limite.clave || "Límite");
+          const partes = [];
+          for (const campo of ["usado", "actual", "valor", "limite", "maximo", "restante"]) {
+            if (limite[campo] !== undefined) {
+              partes.push(etiquetaClave(campo) + ": " + valorTextoDefensivo(limite[campo]) +
+                (limite.unidad ? " " + limite.unidad : ""));
+            }
+          }
+          if (!partes.length) {
+            const texto = valorTextoDefensivo(limite);
+            if (texto) partes.push(texto);
+          }
+          return { etiqueta, valor: partes.join(" · ") };
+        }).filter(Boolean).slice(0, 20);
+      }
+      if (limites && typeof limites === "object") {
+        return Object.entries(limites).map(([clave, valor]) => ({
+          etiqueta: etiquetaClave(clave), valor: valorTextoDefensivo(valor)
+        })).filter(par => par.valor).slice(0, 20);
+      }
+      if (typeof limites === "string" && limites.trim()) {
+        return [{ etiqueta: "Límites", valor: limites.trim() }];
+      }
+      return [];
+    }
+
+    function limpiarSalud(datosCrudos) {
+      const datos = datosCrudos && typeof datosCrudos === "object" ? datosCrudos : {};
+      const fuente = datos.salud && typeof datos.salud === "object" ? datos.salud
+        : datos.estado && typeof datos.estado === "object" ? datos.estado : datos;
+      const componentes = [];
+      const conocidos = new Set(["avisos", "limites", "retencionDias", "retencion",
+        "generadoEn", "comprobadoEn", "actualizadoEn"]);
+      const definiciones = [
+        ["API", ["api"]],
+        ["Base de datos", ["baseDatos", "base_datos", "datos", "bd"]],
+        ["Emisión", ["emision", "stream", "radio", "audio"]]
+      ];
+      for (const [etiqueta, claves] of definiciones) {
+        for (const clave of claves) {
+          conocidos.add(clave);
+          const componente = limpiarComponenteSalud(etiqueta, fuente[clave]);
+          if (componente) {
+            componentes.push(componente);
+            break;
+          }
+        }
+      }
+      conocidos.add("oyentes");
+      if (fuente.oyentes !== null && fuente.oyentes !== undefined && fuente.oyentes !== "") {
+        const oyentes = fuente.oyentes;
+        if (typeof oyentes === "object") {
+          const cantidad = oyentes.actuales ?? oyentes.ahora ?? oyentes.total ?? oyentes.cantidad;
+          componentes.push({
+            etiqueta: "Oyentes",
+            estado: cantidad === undefined ? valorTextoDefensivo(oyentes)
+              : numeroTexto(cantidad),
+            detalle: cantidad === undefined ? "" : "Personas escuchando ahora",
+            tono: "info"
+          });
+        } else {
+          componentes.push({ etiqueta: "Oyentes", estado: numeroTexto(oyentes),
+            detalle: "Personas escuchando ahora", tono: "info" });
+        }
+      }
+      const retencionCruda = fuente.retencionDias ?? fuente.retencion;
+      if (retencionCruda !== null && retencionCruda !== undefined && retencionCruda !== "") {
+        const dias = typeof retencionCruda === "object"
+          ? retencionCruda.dias ?? retencionCruda.actividadDias : retencionCruda;
+        componentes.push({
+          etiqueta: "Retención de actividad",
+          estado: dias === undefined ? valorTextoDefensivo(retencionCruda)
+            : numeroTexto(dias) + (Number(dias) === 1 ? " día" : " días"),
+          detalle: typeof retencionCruda === "object"
+            ? valorTextoDefensivo(retencionCruda) : "Tiempo que se guarda el registro",
+          tono: "info"
+        });
+      }
+      for (const [clave, valor] of Object.entries(fuente)) {
+        if (conocidos.has(clave) || componentes.length >= 8) continue;
+        const componente = limpiarComponenteSalud(etiquetaClave(clave), valor);
+        if (componente) componentes.push(componente);
+      }
+      return {
+        componentes,
+        limites: limpiarLimitesSalud(fuente.limites),
+        avisos: limpiarAvisosSalud(fuente.avisos),
+        actualizadoEn: fuente.comprobadoEn ?? fuente.actualizadoEn ??
+          fuente.generadoEn ?? datos.generadoEn ?? null
+      };
+    }
+
+    function limpiarFichaFondo(datosCrudos) {
+      const datos = datosCrudos && typeof datosCrudos === "object" ? datosCrudos : {};
+      const fuente = datos.ficha && typeof datos.ficha === "object" ? datos.ficha : datos;
+      return {
+        usuario: limpiarUsuario(fuente.usuario),
+        biblioteca: fuente.biblioteca ?? fuente.coleccion ?? null,
+        detecciones: fuente.detecciones ?? fuente.identificaciones ?? null,
+        estadisticas: fuente.estadisticas ?? fuente.stats ?? null,
+        ajustes: fuente.ajustes ?? fuente.configuracion ?? fuente.preferencias ?? null
+      };
+    }
+
+    function temasDeSeccion(valor) {
+      let lista = [];
+      if (Array.isArray(valor)) lista = valor;
+      else if (valor && typeof valor === "object") {
+        const claves = ["canciones", "temas", "meGusta", "favoritos", "historial",
+          "recientes", "detecciones", "identificaciones", "lista", "elementos"]
+          .filter(clave => Array.isArray(valor[clave]) && valor[clave].length);
+        for (const clave of claves) {
+          for (const elemento of valor[clave]) {
+            lista.push(claves.length > 1 && elemento && typeof elemento === "object"
+              ? { ...elemento, grupoFicha: etiquetaClave(clave) } : elemento);
+          }
+        }
+      }
+      return lista.map(elemento => {
+        if (typeof elemento === "string") {
+          return { titulo: elemento, artista: "", detalle: "" };
+        }
+        if (!elemento || typeof elemento !== "object") return null;
+        const titulo = String(elemento.titulo || elemento.nombre ||
+          elemento.cancion || elemento.tema || "");
+        if (!titulo) return null;
+        const partes = [];
+        if (elemento.grupoFicha) partes.push(elemento.grupoFicha);
+        if (elemento.veces !== undefined) {
+          partes.push(numeroTexto(elemento.veces) +
+            (Number(elemento.veces) === 1 ? " vez" : " veces"));
+        }
+        if (elemento.meGusta === true) partes.push("Me gusta");
+        const fecha = elemento.detectadaEn ?? elemento.creadoEn ?? elemento.fecha ??
+          elemento.ultimaVezEn ?? elemento.actualizadoEn;
+        if (fecha) partes.push(fechaTexto(fecha) || String(fecha));
+        return {
+          titulo,
+          artista: String(elemento.artista || elemento.autor || ""),
+          detalle: partes.join(" · ")
+        };
+      }).filter(Boolean);
+    }
+
+    function paresDeSeccion(valor) {
+      if (!valor || typeof valor !== "object" || Array.isArray(valor)) return [];
+      const pares = [];
+      for (const [clave, interno] of Object.entries(valor)) {
+        if (interno && typeof interno === "object" && !Array.isArray(interno)) {
+          const subpares = Object.entries(interno)
+            .map(([subclave, subvalor]) => ({
+              etiqueta: etiquetaClave(clave) + " · " + etiquetaClave(subclave),
+              valor: valorTextoDefensivo(subvalor)
+            })).filter(par => par.valor);
+          if (subpares.length && subpares.length <= 8) pares.push(...subpares);
+          else {
+            const texto = valorTextoDefensivo(interno);
+            if (texto) pares.push({ etiqueta: etiquetaClave(clave), valor: texto });
+          }
+        } else {
+          const texto = valorTextoDefensivo(interno);
+          if (texto) pares.push({ etiqueta: etiquetaClave(clave), valor: texto });
+        }
+        if (pares.length >= 40) break;
+      }
+      return pares.slice(0, 40);
+    }
+
     return {
       normalizarClave, esAdministrador, puedeGestionar, puedeGestionarUsuario: puedeGestionar,
       numeroSeguro, numeroTexto, fechaTexto, diaTexto, textoRelativo, inicialAvatar,
@@ -633,7 +1036,10 @@
       limpiarEvento, limpiarEventos, limpiarSesion, limpiarSesiones,
       enlaceAbsoluto, secretoDeRespuesta, correoValido, validarCrearUsuario,
       parametrosUsuarios, parametrosActividad, escaparCsv, csvActividad, paginacionTexto,
-      parametrosPatron, limpiarPatron, intensidadCalor, textoIntervalo, textoHoraPatron
+      parametrosPatron, limpiarPatron, intensidadCalor, textoIntervalo, textoHoraPatron,
+      nivelAviso, rangoNivel, medidaAviso, huellaAviso, consejoAviso,
+      etiquetaClave, valorTextoDefensivo, tonoEstado, limpiarSalud,
+      limpiarFichaFondo, temasDeSeccion, paresDeSeccion
     };
   })();
 
@@ -651,12 +1057,18 @@
   let perfil = null;
   let ocupado = false;
   let seccionActual = "resumen";
-  let cargadas = { resumen: false, patron: false, usuarios: false, actividad: false };
+  let cargadas = { resumen: false, patron: false, usuarios: false, actividad: false, control: false };
   let patronEstado = { datos: null, usuario: "todos", dias: 30 };
   let usuariosEstado = { lista: [], total: 0, pagina: 1, paginas: 1, porPagina: 20 };
   let actividadEstado = { lista: [], total: 0, pagina: 1, paginas: 1, porPagina: 20 };
-  let fichaEstado = { usuario: null, sesiones: [], actividad: [] };
-  let secuenciaCarga = { resumen: 0, patron: 0, usuarios: 0, actividad: 0, ficha: 0 };
+  let fichaEstado = { usuario: null, sesiones: [], actividad: [], fondo: null, fondoError: "" };
+  let secuenciaCarga = { resumen: 0, patron: 0, usuarios: 0, actividad: 0, ficha: 0,
+    salud: 0, sesionesVivas: 0 };
+  let saludEstado = { datos: null, error: "" };
+  let sesionesVivasEstado = { lista: [], error: "", cargado: false };
+  let alertasResumenEstado = [];
+  let mostrarDescartadosResumen = false;
+  let mostrarDescartadosSalud = false;
   let temporizadorBusqueda = 0;
   let temporizadorActividad = 0;
   let temporizadorOyentes = 0;
@@ -692,15 +1104,19 @@
   function limpiarDatosPanel() {
     usuariosEstado = { lista: [], total: 0, pagina: 1, paginas: 1, porPagina: 20 };
     actividadEstado = { lista: [], total: 0, pagina: 1, paginas: 1, porPagina: 20 };
-    fichaEstado = { usuario: null, sesiones: [], actividad: [] };
-    cargadas = { resumen: false, patron: false, usuarios: false, actividad: false };
+    fichaEstado = { usuario: null, sesiones: [], actividad: [], fondo: null, fondoError: "" };
+    cargadas = { resumen: false, patron: false, usuarios: false, actividad: false, control: false };
+    saludEstado = { datos: null, error: "" };
+    sesionesVivasEstado = { lista: [], error: "", cargado: false };
+    alertasResumenEstado = [];
     patronEstado = { datos: null, usuario: "todos", dias: 30 };
     for (const id of ["gestionLista", "gestionActividadLista", "gestionEventosRecientes",
       "gestionGrafica", "gestionGraficaTabla", "gestionFichaContenido",
       "gestionPatronComparacion", "gestionPatronAvisos", "gestionPatronCifras",
       "gestionPatronCanciones", "gestionPatronArtistas", "gestionPatronCalor",
       "gestionPatronFranjas", "gestionPatronJuntas", "gestionPatronNovedades",
-      "gestionAlertas", "gestionPatronAccesoAvisos"]) {
+      "gestionAlertas", "gestionPatronAccesoAvisos", "gestionSaludAvisos",
+      "gestionSaludRejilla", "gestionSaludLimites", "gestionSesionesVivas"]) {
       $(id).replaceChildren();
     }
     for (const id of ["gestionTotal", "gestionSesionesActivas",
@@ -714,6 +1130,10 @@
     $("gestionVisibles").textContent = "";
     $("gestionActividadVisibles").textContent = "";
     $("gestionPatronResumen").textContent = "";
+    $("gestionSaludActualizado").textContent = "Comprobando el estado…";
+    $("gestionSesionesVisibles").textContent = "";
+    $("gestionBuscarSesion").value = "";
+    actualizarInsigniaControl();
     $("gestionPatronValoracion").textContent = "";
     $("gestionPatronVacio").classList.add("hidden");
     const selectorPatron = $("gestionPatronUsuario");
@@ -783,8 +1203,13 @@
   function marcarOcupado(valor) {
     ocupado = valor;
     document.querySelectorAll("[data-gestion-ocupable], .gestion-accion-boton, #gestionEntrar")
-      .forEach(boton => { boton.disabled = valor; });
-    if (!valor) refrescarPaginacion();
+      .forEach(boton => {
+        boton.disabled = valor || boton.dataset.bloqueado === "si";
+      });
+    if (!valor) {
+      refrescarPaginacion();
+      refrescarBotonesControl();
+    }
   }
 
   async function peticion(ruta, opciones = {}) {
@@ -874,6 +1299,7 @@
     if (usuario.bloqueado) fila.append(insignia("Bloqueado", "peligro"));
     if (usuario.debeCambiarContrasena) fila.append(insignia("Debe cambiar contraseña", "aviso"));
     if (usuario.esPrueba) fila.append(insignia("Posible cuenta de prueba", "aviso"));
+    if (usuario.ocultarRanking === true) fila.append(insignia("Oculto en el ranking", "aviso"));
     return fila;
   }
 
@@ -938,6 +1364,108 @@
     cerrarConfirmacion({ campo: campo.value.trim() });
   }
 
+
+  const CLAVE_AVISOS_DESCARTADOS = "kebrao_gestion_avisos_descartados_v1";
+
+  function leerDescartados() {
+    try {
+      const guardados = JSON.parse(localStorage.getItem(CLAVE_AVISOS_DESCARTADOS) || "{}");
+      return guardados && typeof guardados === "object" && !Array.isArray(guardados)
+        ? guardados : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function guardarDescartados(descartados) {
+    try {
+      const entradas = Object.entries(descartados).slice(-100);
+      localStorage.setItem(CLAVE_AVISOS_DESCARTADOS,
+        JSON.stringify(Object.fromEntries(entradas)));
+    } catch {}
+  }
+
+  function estadoAviso(aviso, contexto) {
+    const huella = logica.huellaAviso(aviso, contexto);
+    const descartado = leerDescartados()[huella];
+    if (!descartado) return { huella, visible: true, empeorado: false };
+    const empeorado = logica.rangoNivel(aviso.nivel) > logica.rangoNivel(descartado.nivel) ||
+      (aviso.medida > 0 && aviso.medida > (Number(descartado.medida) || 0));
+    return { huella, visible: empeorado, empeorado };
+  }
+
+  function descartarAviso(aviso, contexto, alCambiar) {
+    const descartados = leerDescartados();
+    descartados[logica.huellaAviso(aviso, contexto)] = {
+      nivel: aviso.nivel, medida: aviso.medida || 0, descartadoEn: Date.now(),
+      contexto: String(contexto || "")
+    };
+    guardarDescartados(descartados);
+    alCambiar();
+    mensajePanel("Aviso descartado. Solo volverá a salir si empeora.", "bien");
+  }
+
+  function restaurarAviso(huella, alCambiar) {
+    const descartados = leerDescartados();
+    delete descartados[huella];
+    guardarDescartados(descartados);
+    alCambiar();
+  }
+
+  function restaurarTodosDescartados(contexto, alCambiar) {
+    const descartados = leerDescartados();
+    for (const [huella, datos] of Object.entries(descartados)) {
+      if (!datos.contexto || datos.contexto === contexto) delete descartados[huella];
+    }
+    guardarDescartados(descartados);
+    alCambiar();
+    mensajePanel("Avisos descartados restaurados.", "bien");
+  }
+
+  function botonDescartar(aviso, contexto, alCambiar) {
+    return botonAccion("Descartar", "pequeno ancho-auto",
+      () => descartarAviso(aviso, contexto, alCambiar),
+      "Descartar el aviso «" + aviso.titulo + "»");
+  }
+
+  function bloqueDescartados(avisos, contexto, mostrar, alAlternar, alCambiar) {
+    const descartados = leerDescartados();
+    const huellas = Object.keys(descartados).filter(huella =>
+      !descartados[huella].contexto || descartados[huella].contexto === contexto);
+    if (!huellas.length) return null;
+    const bloque = crear("div", "gestion-descartados");
+    const cabecera = crear("div", "gestion-descartados-cabecera");
+    const alternar = botonAccion(
+      (mostrar ? "Ocultar descartados" : "Ver descartados") + " (" + huellas.length + ")",
+      "pequeno ancho-auto", alAlternar);
+    alternar.setAttribute("aria-expanded", mostrar ? "true" : "false");
+    cabecera.append(alternar);
+    cabecera.append(botonAccion("Restaurar todos", "pequeno ancho-auto",
+      () => restaurarTodosDescartados(contexto, alCambiar),
+      "Restaurar todos los avisos descartados"));
+    bloque.append(cabecera);
+    if (mostrar) {
+      const lista = crear("div", "gestion-descartados-lista");
+      for (const huella of huellas) {
+        const actual = avisos.find(aviso =>
+          logica.huellaAviso(aviso, contexto) === huella);
+        const fila = crear("div", "gestion-descartado");
+        const datos = descartados[huella] || {};
+        const textoFila = actual ? actual.titulo
+          : "Aviso descartado" + (datos.descartadoEn
+              ? " el " + logica.fechaTexto(datos.descartadoEn) : "") +
+            " · nivel " + (datos.nivel || "info");
+        fila.append(crear("span", "gestion-descartado-texto", textoFila));
+        fila.append(botonAccion("Restaurar", "pequeno ancho-auto",
+          () => restaurarAviso(huella, alCambiar),
+          "Restaurar el aviso «" + textoFila + "»"));
+        lista.append(fila);
+      }
+      bloque.append(lista);
+    }
+    return bloque;
+  }
+
   function pintarEvento(evento) {
     const tono = logica.tonoEvento(evento.tipo, evento.resultado);
     const fila = crear("article", "gestion-evento tono-" + tono);
@@ -980,21 +1508,33 @@
   }
 
   function pintarAlertas(alertas) {
+    alertasResumenEstado = alertas;
     const zona = $("gestionAlertas");
     zona.replaceChildren();
-    if (!alertas.length) {
-      zona.append(vacia("Sin alertas: fallos, sesiones y detecciones en calma."));
-      return;
+    const visibles = alertas
+      .map(alerta => ({ alerta, estado: estadoAviso(alerta, "resumen") }))
+      .filter(elemento => elemento.estado.visible);
+    if (!visibles.length) {
+      zona.append(vacia(alertas.length
+        ? "Sin avisos a la vista: los que había están descartados y no han empeorado."
+        : "Sin alertas: fallos, sesiones y detecciones en calma."));
     }
-    for (const alerta of alertas) {
+    for (const { alerta, estado } of visibles) {
       const tarjeta = crear("article", "gestion-alerta nivel-" + alerta.nivel);
       const cuerpo = crear("div", "gestion-alerta-cuerpo");
       cuerpo.append(crear("strong", "", alerta.titulo));
       if (alerta.explicacion) cuerpo.append(crear("p", "", alerta.explicacion));
+      if (estado.empeorado) {
+        cuerpo.append(crear("p", "gestion-alerta-empeorado",
+          "Ha empeorado desde que lo descartaste, por eso vuelve a salir."));
+      }
+      cuerpo.append(crear("p", "gestion-alerta-consejo", alerta.consejo));
       tarjeta.append(cuerpo);
+      const botones = crear("div", "gestion-alerta-botones");
       const destino = { resumen: "Ir a limpieza", patron: "Ver patrón",
-        usuarios: "Ver usuarios", actividad: "Ver actividad" }[alerta.seccion];
-      tarjeta.append(botonAccion(destino, "pequeno ancho-auto", () => {
+        usuarios: "Ver usuarios", actividad: "Ver actividad",
+        control: "Ver control" }[alerta.seccion];
+      botones.append(botonAccion(destino, "pequeno ancho-auto", () => {
         if (alerta.usuario) {
           mostrarSeccion("usuarios");
           abrirFicha(alerta.usuario);
@@ -1005,8 +1545,18 @@
           mostrarSeccion(alerta.seccion);
         }
       }));
+      botones.append(botonDescartar(alerta, "resumen",
+        () => pintarAlertas(alertasResumenEstado)));
+      tarjeta.append(botones);
       zona.append(tarjeta);
     }
+    const descartados = bloqueDescartados(alertas, "resumen", mostrarDescartadosResumen,
+      () => {
+        mostrarDescartadosResumen = !mostrarDescartadosResumen;
+        pintarAlertas(alertasResumenEstado);
+      },
+      () => pintarAlertas(alertasResumenEstado));
+    if (descartados) zona.append(descartados);
   }
 
   function pintarResumen(datos) {
@@ -1157,6 +1707,395 @@
         $("gestionLimpiarSesiones").disabled =
           !(resumenEstado.sesionesInactivas + resumenEstado.sesionesCaducadas);
       }
+    }
+  }
+
+
+  function actualizarInsigniaControl() {
+    const insigniaControl = $("gestionControlInsignia");
+    const pestana = $("gestionPestanaControl");
+    if (!insigniaControl || !pestana) return;
+    const avisos = saludEstado.datos ? saludEstado.datos.avisos : [];
+    const visibles = avisos.filter(aviso => estadoAviso(aviso, "salud").visible).length;
+    insigniaControl.textContent = visibles ? String(visibles) : "";
+    insigniaControl.classList.toggle("hidden", !visibles);
+    pestana.setAttribute("aria-label", visibles
+      ? "Control, " + visibles + (visibles === 1 ? " aviso" : " avisos") + " de salud"
+      : "Control");
+  }
+
+  function pintarSalud() {
+    const avisosZona = $("gestionSaludAvisos");
+    const rejilla = $("gestionSaludRejilla");
+    const limitesZona = $("gestionSaludLimites");
+    avisosZona.replaceChildren();
+    rejilla.replaceChildren();
+    limitesZona.replaceChildren();
+    actualizarInsigniaControl();
+    if (saludEstado.error) {
+      $("gestionSaludActualizado").textContent =
+        "No se ha podido leer la salud de KEBRAO.";
+      avisosZona.append(vacia(saludEstado.error +
+        " Pulsa Actualizar control para intentarlo de nuevo."));
+      return;
+    }
+    if (!saludEstado.datos) {
+      $("gestionSaludActualizado").textContent = "Comprobando el estado…";
+      return;
+    }
+    const salud = saludEstado.datos;
+    $("gestionSaludActualizado").textContent = salud.actualizadoEn
+      ? "Comprobado el " + (logica.fechaTexto(salud.actualizadoEn) || "sin fecha") + "."
+      : "Estado leído del servidor al abrir Control.";
+    const visibles = salud.avisos
+      .map(aviso => ({ aviso, estado: estadoAviso(aviso, "salud") }))
+      .filter(elemento => elemento.estado.visible);
+    for (const { aviso, estado } of visibles) {
+      const tarjeta = crear("article", "gestion-alerta nivel-" + aviso.nivel);
+      tarjeta.setAttribute("role", "alert");
+      const cuerpo = crear("div", "gestion-alerta-cuerpo");
+      cuerpo.append(crear("strong", "", aviso.titulo));
+      if (aviso.explicacion) cuerpo.append(crear("p", "", aviso.explicacion));
+      if (estado.empeorado) {
+        cuerpo.append(crear("p", "gestion-alerta-empeorado",
+          "Ha empeorado desde que lo descartaste, por eso vuelve a salir."));
+      }
+      cuerpo.append(crear("p", "gestion-alerta-consejo", aviso.consejo));
+      tarjeta.append(cuerpo);
+      const botones = crear("div", "gestion-alerta-botones");
+      botones.append(botonAccion("Actualizar salud", "pequeno ancho-auto",
+        () => cargarSalud(true)));
+      botones.append(botonDescartar(aviso, "salud", pintarSalud));
+      tarjeta.append(botones);
+      avisosZona.append(tarjeta);
+    }
+    if (!visibles.length) {
+      avisosZona.append(crear("p", "gestion-salud-calma", salud.avisos.length
+        ? "Avisos de salud descartados y sin empeorar."
+        : "Sin avisos de salud: todo en calma."));
+    }
+    const descartados = bloqueDescartados(salud.avisos, "salud", mostrarDescartadosSalud,
+      () => {
+        mostrarDescartadosSalud = !mostrarDescartadosSalud;
+        pintarSalud();
+      },
+      pintarSalud);
+    if (descartados) avisosZona.append(descartados);
+    if (!salud.componentes.length) {
+      rejilla.append(vacia("El servidor no ha devuelto datos de salud todavía."));
+    }
+    for (const componente of salud.componentes) {
+      const tarjeta = crear("div", "gestion-salud-tarjeta tono-" + componente.tono);
+      tarjeta.append(crear("span", "gestion-salud-etiqueta", componente.etiqueta));
+      tarjeta.append(crear("strong", "gestion-salud-estado", componente.estado));
+      if (componente.detalle) {
+        tarjeta.append(crear("small", "gestion-salud-detalle", componente.detalle));
+      }
+      rejilla.append(tarjeta);
+    }
+    if (salud.limites.length) {
+      limitesZona.append(crear("h4", "gestion-ficha-subtitulo", "Límites"));
+      const lista = crear("div", "gestion-ficha-rejilla gestion-salud-limites-rejilla");
+      for (const limite of salud.limites) {
+        lista.append(filaDato(limite.etiqueta, limite.valor || "Sin dato"));
+      }
+      limitesZona.append(lista);
+    }
+  }
+
+  async function cargarSalud(avisar = true, silencioso = false) {
+    const secuencia = ++secuenciaCarga.salud;
+    try {
+      const datos = await peticion("/admin/salud", { autenticada: true });
+      if (secuencia !== secuenciaCarga.salud || !perfil) return false;
+      saludEstado = { datos: logica.limpiarSalud(datos), error: "" };
+      pintarSalud();
+      if (avisar && !silencioso) mensajePanel("");
+      return true;
+    } catch (fallo) {
+      if (secuencia !== secuenciaCarga.salud) return false;
+      if (!silencioso && manejarFalloAutenticado(fallo)) return false;
+      saludEstado = { datos: null,
+        error: fallo.codigo === 404
+          ? "La lectura de salud todavía no está disponible en el servidor."
+          : fallo.message };
+      pintarSalud();
+      if (avisar && !silencioso) mensajePanel(saludEstado.error, "error");
+      return false;
+    }
+  }
+
+  function refrescarBotonesControl() {
+    const otras = sesionesVivasEstado.lista.filter(sesion => !sesion.actual).length;
+    const hayActual = sesionesVivasEstado.lista.some(sesion => sesion.actual);
+    const cerrarOtras = $("gestionCerrarTodasSesiones");
+    const cerrarIncluida = $("gestionCerrarTodasIncluida");
+    if (cerrarOtras) cerrarOtras.disabled = ocupado || !otras;
+    if (cerrarIncluida) cerrarIncluida.disabled = ocupado || !hayActual;
+  }
+
+  function pintarSesionesVivas() {
+    const zona = $("gestionSesionesVivas");
+    zona.replaceChildren();
+    refrescarBotonesControl();
+    if (sesionesVivasEstado.error) {
+      $("gestionSesionesVisibles").textContent = "";
+      zona.append(vacia(sesionesVivasEstado.error +
+        " Pulsa Actualizar control para intentarlo de nuevo."));
+      return;
+    }
+    if (!sesionesVivasEstado.cargado) {
+      $("gestionSesionesVisibles").textContent = "Cargando las sesiones en vivo…";
+      return;
+    }
+    const clave = logica.normalizarClave($("gestionBuscarSesion").value);
+    const ordenadas = [...sesionesVivasEstado.lista].sort((a, b) =>
+      Number(b.actual) - Number(a.actual) ||
+      String(b.ultimoUsoEn || "").localeCompare(String(a.ultimoUsoEn || "")));
+    const visibles = ordenadas.filter(sesion => !clave ||
+      logica.normalizarClave([sesion.usuario.nombre, sesion.usuario.correo,
+        sesion.dispositivo, sesion.ip].join(" ")).includes(clave));
+    const cuentas = new Set(sesionesVivasEstado.lista
+      .map(sesion => sesion.usuario.identificador || sesion.usuario.correo)).size;
+    $("gestionSesionesVisibles").textContent =
+      logica.numeroTexto(sesionesVivasEstado.lista.length) +
+      (sesionesVivasEstado.lista.length === 1 ? " sesión abierta" : " sesiones abiertas") +
+      " · " + logica.numeroTexto(cuentas) +
+      (cuentas === 1 ? " cuenta" : " cuentas") +
+      (clave ? " · mostrando " + visibles.length + " con ese filtro" : "");
+    if (!visibles.length) {
+      zona.append(vacia(sesionesVivasEstado.lista.length
+        ? "Ninguna sesión coincide con esa búsqueda."
+        : "No hay sesiones abiertas ahora mismo."));
+      return;
+    }
+    const porCuenta = new Map();
+    for (const sesion of sesionesVivasEstado.lista) {
+      const claveCuenta = sesion.usuario.identificador || sesion.usuario.correo;
+      porCuenta.set(claveCuenta, (porCuenta.get(claveCuenta) || 0) + 1);
+    }
+    for (const sesion of visibles) {
+      const fila = crear("article", "gestion-sesion gestion-sesion-viva");
+      const cuerpo = crear("div", "gestion-sesion-cuerpo");
+      const titulo = crear("div", "gestion-sesion-titulo");
+      titulo.append(crear("strong", "",
+        sesion.usuario.nombre || sesion.usuario.correo || "Cuenta sin nombre"));
+      if (sesion.actual) titulo.append(insignia("Tu sesión actual", "fuerte"));
+      if (sesion.usuario.identificador === perfil?.identificador && !sesion.actual) {
+        titulo.append(insignia("Tu cuenta", "fuerte"));
+      }
+      cuerpo.append(titulo);
+      if (sesion.usuario.correo) {
+        cuerpo.append(crear("p", "gestion-correo", sesion.usuario.correo));
+      }
+      cuerpo.append(crear("p", "gestion-evento-meta",
+        (sesion.dispositivo || "Dispositivo sin nombre") +
+        (sesion.ip ? " · IP " + sesion.ip : "") +
+        " · Creada: " + (logica.fechaTexto(sesion.creadoEn) || "sin fecha") +
+        " · Último uso: " + (logica.fechaTexto(sesion.ultimoUsoEn) || "sin uso") +
+        (logica.textoRelativo(sesion.ultimoUsoEn)
+          ? " (" + logica.textoRelativo(sesion.ultimoUsoEn) + ")" : "") +
+        " · Caduca: " + (logica.fechaTexto(sesion.caducaEn) || "sin fecha")));
+      fila.append(cuerpo);
+      const botones = crear("div", "gestion-sesion-botones");
+      botones.append(botonAccion("Cerrar sesión", "peligro pequeno",
+        () => cerrarSesionViva(sesion),
+        "Cerrar la sesión de " + (sesion.usuario.correo || "esta cuenta") +
+        " en " + (sesion.dispositivo || "este dispositivo")));
+      const claveCuenta = sesion.usuario.identificador || sesion.usuario.correo;
+      if (sesion.usuario.identificador && porCuenta.get(claveCuenta) > 1) {
+        botones.append(botonAccion("Cerrar las de esta cuenta", "peligro pequeno",
+          () => cerrarSesionesCuenta(sesion, porCuenta.get(claveCuenta)),
+          "Cerrar todas las sesiones de " + sesion.usuario.correo +
+          " conservando tu sesión actual"));
+      }
+      if (sesion.usuario.identificador) {
+        botones.append(botonAccion("Ver ficha", "pequeno",
+          () => abrirFicha(sesion.usuario.identificador),
+          "Abrir la ficha de " + (sesion.usuario.correo || "esta cuenta")));
+      }
+      fila.append(botones);
+      zona.append(fila);
+    }
+  }
+
+  async function cargarSesionesVivas(avisar = true) {
+    const secuencia = ++secuenciaCarga.sesionesVivas;
+    try {
+      const datos = await peticion("/admin/sesiones", { autenticada: true });
+      if (secuencia !== secuenciaCarga.sesionesVivas || !perfil) return false;
+      sesionesVivasEstado = {
+        lista: logica.limpiarSesiones(datos.sesiones || datos.lista || datos),
+        error: "", cargado: true
+      };
+      pintarSesionesVivas();
+      if (avisar) mensajePanel("");
+      return true;
+    } catch (fallo) {
+      if (secuencia !== secuenciaCarga.sesionesVivas) return false;
+      if (manejarFalloAutenticado(fallo)) return false;
+      sesionesVivasEstado = { lista: [], cargado: true,
+        error: fallo.codigo === 404
+          ? "El listado de sesiones en vivo todavía no está disponible en el servidor."
+          : fallo.message };
+      pintarSesionesVivas();
+      if (avisar) mensajePanel(sesionesVivasEstado.error, "error");
+      return false;
+    }
+  }
+
+  async function cargarControl(avisar = true) {
+    if (avisar) mensajePanel("Cargando salud y sesiones en vivo…");
+    const resultados = await Promise.all([
+      cargarSalud(false), cargarSesionesVivas(false)
+    ]);
+    cargadas.control = true;
+    if (avisar && resultados.some(Boolean)) mensajePanel("");
+    return resultados.some(Boolean);
+  }
+
+  async function revocarSesionesVivas(cuerpo, textoBien) {
+    if (ocupado) return;
+    marcarOcupado(true);
+    try {
+      const datos = await peticion("/admin/sesiones/revocar",
+        { metodo: "POST", autenticada: true, cuerpo });
+      cargadas.resumen = false;
+      cargadas.usuarios = false;
+      if (cuerpo.incluirActual) {
+        limpiarSesion();
+        mostrarAcceso("Has cerrado también tu sesión actual de gestión. " +
+          "Inicia sesión de nuevo para seguir.", "bien");
+        return;
+      }
+      await cargarSesionesVivas(false);
+      const cerradas = datos.revocadas ?? datos.cerradas ?? datos.total;
+      mensajePanel(textoBien + (cerradas !== undefined
+        ? " Sesiones cerradas: " + logica.numeroTexto(cerradas) + "." : ""), "bien");
+    } catch (fallo) {
+      if (!manejarFalloAutenticado(fallo)) mensajePanel(fallo.message, "error");
+    } finally {
+      marcarOcupado(false);
+      if (perfil) pintarSesionesVivas();
+    }
+  }
+
+  async function cerrarSesionViva(sesion) {
+    const quien = sesion.usuario.correo || "esta cuenta";
+    const respuesta = await confirmar(sesion.actual ? {
+      titulo: "Cerrar tu sesión actual",
+      texto: "Es la sesión con la que estás en gestión ahora mismo. Al cerrarla " +
+        "saldrás del panel y tendrás que iniciar sesión de nuevo.",
+      boton: "Cerrar mi sesión", peligro: true,
+      campoEtiqueta: "Escribe CERRAR para confirmar que cierras la tuya",
+      campoAyuda: "CERRAR", valorEsperado: "CERRAR"
+    } : {
+      titulo: "Cerrar sesión",
+      texto: "Se cerrará la sesión de " + quien + " en " +
+        (sesion.dispositivo || "ese dispositivo") +
+        (sesion.ip ? " (IP " + sesion.ip + ")" : "") +
+        ". Tendrá que iniciar sesión de nuevo en ese dispositivo.",
+      boton: "Cerrar sesión", peligro: true
+    });
+    if (!respuesta) return;
+    await revocarSesionesVivas({
+      alcance: "una", sesion: sesion.identificador,
+      usuario: sesion.usuario.identificador || undefined,
+      incluirActual: sesion.actual
+    }, "Sesión de " + quien + " cerrada.");
+  }
+
+  async function cerrarSesionesCuenta(sesion, cantidad) {
+    const quien = sesion.usuario.correo || "esta cuenta";
+    const esPropia = sesion.usuario.identificador === perfil?.identificador;
+    const respuesta = await confirmar({
+      titulo: "Cerrar las sesiones de una cuenta",
+      texto: "Se cerrarán las " + cantidad + " sesiones abiertas de " + quien +
+        " en todos sus dispositivos." +
+        (esPropia ? " Tu sesión actual se conserva, así que seguirás dentro del panel." : "") +
+        " Tendrá que iniciar sesión de nuevo donde las usara.",
+      boton: "Cerrar las de esta cuenta", peligro: true
+    });
+    if (!respuesta) return;
+    await revocarSesionesVivas({
+      alcance: "cuenta", usuario: sesion.usuario.identificador,
+      incluirActual: false
+    }, "Sesiones de " + quien + " cerradas.");
+  }
+
+  async function cerrarTodasSesionesVivas(incluirActual) {
+    const total = sesionesVivasEstado.lista.length;
+    const otras = sesionesVivasEstado.lista.filter(sesion => !sesion.actual).length;
+    if (incluirActual ? !total : !otras) return;
+    const respuesta = await confirmar(incluirActual ? {
+      titulo: "Cerrar todas, incluida la tuya",
+      texto: "Se cerrarán las " + total + " sesiones abiertas, incluida la tuya " +
+        "de gestión. Todo el mundo tendrá que iniciar sesión de nuevo y tú saldrás " +
+        "del panel en cuanto se confirme.",
+      boton: "Cerrar todas y salir", peligro: true,
+      campoEtiqueta: "Escribe CERRAR para confirmar que también cierras la tuya",
+      campoAyuda: "CERRAR", valorEsperado: "CERRAR"
+    } : {
+      titulo: "Cerrar todas las demás sesiones",
+      texto: "Se cerrarán " + otras + " sesiones abiertas de todas las cuentas. " +
+        "Tu sesión actual se conserva y seguirás dentro del panel. Cada persona " +
+        "tendrá que iniciar sesión de nuevo en sus dispositivos.",
+      boton: "Cerrar todas las demás", peligro: true
+    });
+    if (!respuesta) return;
+    await revocarSesionesVivas(
+      { alcance: "todas", incluirActual },
+      "Todas las demás sesiones han sido cerradas.");
+  }
+
+  async function exportarUsuariosActividad() {
+    if (ocupado) return;
+    const respuesta = await confirmar({
+      titulo: "Exportar usuarios y actividad",
+      texto: "Se descargará un archivo JSON con las cuentas y su actividad registrada. " +
+        "Contiene datos personales, así que guárdalo en un sitio seguro y no lo " +
+        "compartas fuera de tu control.",
+      boton: "Descargar exportación"
+    });
+    if (!respuesta) return;
+    marcarOcupado(true);
+    mensajePanel("Preparando la exportación…");
+    try {
+      const respuestaServidor = await fetch(BASE_API + "/admin/exportacion", {
+        headers: { Authorization: "Bearer " + tokenActual() }, cache: "no-store"
+      });
+      if (!respuestaServidor.ok) {
+        let detalle = "";
+        try {
+          detalle = (await respuestaServidor.json()).error || "";
+        } catch {}
+        const fallo = new Error(detalle || (respuestaServidor.status === 404
+          ? "La exportación todavía no está disponible en el servidor."
+          : "No se ha podido preparar la exportación."));
+        fallo.codigo = respuestaServidor.status;
+        throw fallo;
+      }
+      const contenido = await respuestaServidor.blob();
+      const disposicion = respuestaServidor.headers.get("Content-Disposition") || "";
+      const coincidencia = disposicion.match(/filename="?([^";]+)"?/i);
+      const ahora = new Date();
+      const marca = ahora.getFullYear() + String(ahora.getMonth() + 1).padStart(2, "0") +
+        String(ahora.getDate()).padStart(2, "0") + "-" +
+        String(ahora.getHours()).padStart(2, "0") +
+        String(ahora.getMinutes()).padStart(2, "0");
+      const enlace = document.createElement("a");
+      enlace.href = URL.createObjectURL(contenido);
+      enlace.download = coincidencia ? coincidencia[1]
+        : "kebrao-usuarios-actividad-" + marca + ".json";
+      document.body.append(enlace);
+      enlace.click();
+      enlace.remove();
+      setTimeout(() => URL.revokeObjectURL(enlace.href), 4000);
+      mensajePanel("Exportación descargada. Guárdala en un sitio seguro.", "bien");
+    } catch (fallo) {
+      if (!manejarFalloAutenticado(fallo)) mensajePanel(fallo.message, "error");
+    } finally {
+      marcarOcupado(false);
     }
   }
 
@@ -1406,6 +2345,12 @@
     rejilla.append(filaDato("Sesiones activas", logica.numeroTexto(fichaEstado.sesiones.length)));
     rejilla.append(filaDato("Canciones", logica.numeroTexto(usuario.canciones)));
     rejilla.append(filaDato("Me gusta", logica.numeroTexto(usuario.meGusta)));
+    rejilla.append(filaDato("Ranking", usuario.ocultarRanking === true
+      ? "Oculto" : usuario.ocultarRanking === false
+        ? "Visible" : "Sin dato del servidor"));
+    rejilla.append(filaDato("Foto de perfil", usuario.tieneFoto === true
+      ? "Tiene foto" : usuario.tieneFoto === false
+        ? "Sin foto" : "Sin dato del servidor"));
     if (usuario.bloqueado) {
       rejilla.append(filaDato("Bloqueado desde",
         logica.fechaTexto(usuario.bloqueadoEn) || "Sin fecha"));
@@ -1416,6 +2361,8 @@
 
     zonaSecretoFicha = crear("div", "gestion-secreto hidden");
     contenido.append(zonaSecretoFicha);
+
+    contenido.append(bloqueFondoFicha());
 
     if (propio) {
       contenido.append(crear("p", "gestion-protegida",
@@ -1476,6 +2423,77 @@
     contenido.append(actividad);
   }
 
+
+  function bloqueSeccionFondo(titulo, valor, textoVacio, conTemas) {
+    const bloque = bloqueFicha(titulo);
+    if (valor === null || valor === undefined) {
+      bloque.append(vacia(textoVacio));
+      return bloque;
+    }
+    const pares = logica.paresDeSeccion(valor);
+    if (pares.length) {
+      const rejilla = crear("div", "gestion-ficha-rejilla");
+      for (const par of pares) rejilla.append(filaDato(par.etiqueta, par.valor));
+      bloque.append(rejilla);
+    }
+    if (conTemas) {
+      const temas = logica.temasDeSeccion(valor);
+      if (temas.length) {
+        const lista = crear("div", "gestion-ficha-temas");
+        for (const tema of temas.slice(0, 30)) {
+          const fila = crear("article", "gestion-ficha-tema");
+          const nombres = crear("span", "gestion-patron-nombres");
+          nombres.append(crear("span", "gestion-patron-titulo", tema.titulo));
+          if (tema.artista) {
+            nombres.append(crear("span", "gestion-patron-artista", tema.artista));
+          }
+          fila.append(nombres);
+          if (tema.detalle) {
+            fila.append(crear("span", "gestion-ficha-tema-detalle", tema.detalle));
+          }
+          lista.append(fila);
+        }
+        bloque.append(lista);
+        if (temas.length > 30) {
+          bloque.append(crear("p", "gestion-texto gestion-texto-corto",
+            "Mostrando 30 de " + logica.numeroTexto(temas.length) +
+            " temas. La exportación de Control trae el detalle completo."));
+        }
+      } else if (!pares.length) {
+        bloque.append(vacia(textoVacio));
+      }
+    } else if (!pares.length) {
+      const textoValor = logica.valorTextoDefensivo(valor);
+      bloque.append(textoValor
+        ? crear("p", "gestion-texto gestion-texto-corto", textoValor)
+        : vacia(textoVacio));
+    }
+    return bloque;
+  }
+
+  function bloqueFondoFicha() {
+    const zona = crear("div", "gestion-ficha-fondo");
+    zona.append(crear("p", "gestion-texto gestion-texto-corto",
+      "Ficha a fondo, solo lectura: lo que la cuenta tiene guardado y cómo lo usa."));
+    if (fichaEstado.fondoError) {
+      zona.append(vacia(fichaEstado.fondoError));
+      return zona;
+    }
+    if (!fichaEstado.fondo) {
+      zona.append(vacia("El servidor no ha devuelto la ficha a fondo de esta cuenta."));
+      return zona;
+    }
+    zona.append(bloqueSeccionFondo("Biblioteca", fichaEstado.fondo.biblioteca,
+      "Sin biblioteca guardada todavía.", true));
+    zona.append(bloqueSeccionFondo("Detecciones", fichaEstado.fondo.detecciones,
+      "Sin detecciones registradas todavía.", true));
+    zona.append(bloqueSeccionFondo("Estadísticas", fichaEstado.fondo.estadisticas,
+      "Sin estadísticas todavía.", false));
+    zona.append(bloqueSeccionFondo("Ajustes", fichaEstado.fondo.ajustes,
+      "Sin ajustes guardados todavía.", false));
+    return zona;
+  }
+
   function bloqueAccionesFicha(usuario) {
     const bloque = bloqueFicha("Acciones");
     const formularioNombre = crear("form", "gestion-ficha-formulario");
@@ -1531,6 +2549,32 @@
     bloque.append(botones);
     bloque.append(crear("p", "gestion-texto gestion-texto-corto",
       "Al restablecer, la contraseña temporal o el enlace se muestran una sola vez en esta ficha."));
+
+    bloque.append(crear("h4", "gestion-ficha-subtitulo gestion-moderacion-titulo",
+      "Moderación"));
+    bloque.append(crear("p", "gestion-texto gestion-texto-corto",
+      "Ranking: " + (usuario.ocultarRanking === true ? "oculto ahora mismo."
+        : usuario.ocultarRanking === false ? "visible ahora mismo."
+          : "el servidor no indica si está visible.") +
+      " Foto: " + (usuario.tieneFoto === true ? "tiene foto de perfil."
+        : usuario.tieneFoto === false ? "sin foto de perfil."
+          : "el servidor no indica si tiene foto.")));
+    const botonesModeracion = crear("div", "gestion-botones gestion-ficha-acciones");
+    botonesModeracion.append(botonAccion(
+      usuario.ocultarRanking === true ? "Mostrar en el ranking" : "Ocultar del ranking",
+      "ancho-auto", () => moderarRankingFicha(usuario)));
+    const retirarFoto = botonAccion("Retirar foto de perfil", "peligro ancho-auto",
+      () => moderarFotoFicha(usuario));
+    if (usuario.tieneFoto === false) {
+      retirarFoto.disabled = true;
+      retirarFoto.dataset.bloqueado = "si";
+      retirarFoto.setAttribute("aria-label",
+        "Retirar foto de perfil, no disponible porque no tiene foto");
+    }
+    botonesModeracion.append(retirarFoto);
+    botonesModeracion.append(botonAccion("Poner nombre neutral", "ancho-auto",
+      () => moderarNombreFicha(usuario)));
+    bloque.append(botonesModeracion);
     return bloque;
   }
 
@@ -1586,28 +2630,51 @@
   async function cargarFicha(identificador, avisar = true) {
     const secuencia = ++secuenciaCarga.ficha;
     if (avisar) mensajeEn("gestionFichaMensaje", "Cargando la ficha…");
-    try {
-      const datos = await peticion("/admin/usuarios/" + encodeURIComponent(identificador),
-        { autenticada: true });
-      if (secuencia !== secuenciaCarga.ficha || !perfil) return false;
-      fichaEstado = {
-        usuario: logica.limpiarUsuario(datos.usuario),
-        sesiones: logica.limpiarSesiones(datos.sesiones),
-        actividad: logica.limpiarEventos(datos.actividad)
-      };
-      pintarFicha();
-      if (avisar) mensajeEn("gestionFichaMensaje", "");
-      return true;
-    } catch (fallo) {
-      if (secuencia !== secuenciaCarga.ficha) return false;
-      if (!manejarFalloAutenticado(fallo)) mensajeEn("gestionFichaMensaje", fallo.message, "error");
+    const resultados = await Promise.allSettled([
+      peticion("/admin/usuarios/" + encodeURIComponent(identificador),
+        { autenticada: true }),
+      peticion("/admin/usuarios/" + encodeURIComponent(identificador) + "/ficha",
+        { autenticada: true })
+    ]);
+    if (secuencia !== secuenciaCarga.ficha || !perfil) return false;
+    const [principal, fondo] = resultados;
+    if (principal.status === "rejected") {
+      if (!manejarFalloAutenticado(principal.reason)) {
+        mensajeEn("gestionFichaMensaje", principal.reason.message, "error");
+      }
       return false;
     }
+    const datos = principal.value;
+    let fondoLimpio = null;
+    let fondoError = "";
+    if (fondo.status === "fulfilled") {
+      fondoLimpio = logica.limpiarFichaFondo(fondo.value);
+    } else if (fondo.reason?.codigo === 401 || fondo.reason?.codigo === 403) {
+      manejarFalloAutenticado(fondo.reason);
+      return false;
+    } else {
+      fondoError = fondo.reason?.codigo === 404
+        ? "La ficha a fondo todavía no está disponible en el servidor; " +
+          "el resto de la ficha sí es real."
+        : "No se ha podido leer la ficha a fondo: " +
+          (fondo.reason?.message || "fallo sin detalle") +
+          " El resto de la ficha sí es real.";
+    }
+    fichaEstado = {
+      usuario: logica.limpiarUsuario(datos.usuario) || fondoLimpio?.usuario || null,
+      sesiones: logica.limpiarSesiones(datos.sesiones),
+      actividad: logica.limpiarEventos(datos.actividad),
+      fondo: fondoLimpio,
+      fondoError
+    };
+    pintarFicha();
+    if (avisar) mensajeEn("gestionFichaMensaje", "");
+    return true;
   }
 
   async function abrirFicha(identificador) {
     if (ocupado || !identificador) return;
-    fichaEstado = { usuario: null, sesiones: [], actividad: [] };
+    fichaEstado = { usuario: null, sesiones: [], actividad: [], fondo: null, fondoError: "" };
     $("gestionFichaTitulo").textContent = "Usuario";
     $("gestionFichaContenido").replaceChildren(vacia("Cargando la ficha…"));
     const dialogo = $("gestionFichaDialogo");
@@ -1619,7 +2686,7 @@
   function cerrarFicha() {
     zonaSecretoFicha = null;
     secuenciaCarga.ficha++;
-    fichaEstado = { usuario: null, sesiones: [], actividad: [] };
+    fichaEstado = { usuario: null, sesiones: [], actividad: [], fondo: null, fondoError: "" };
     $("gestionFichaContenido").replaceChildren();
     mensajeEn("gestionFichaMensaje", "");
     const dialogo = $("gestionFichaDialogo");
@@ -1651,7 +2718,9 @@
 
   function pintarFichaBotones() {
     document.querySelectorAll("#gestionFichaContenido .gestion-accion-boton")
-      .forEach(boton => { boton.disabled = ocupado; });
+      .forEach(boton => {
+        boton.disabled = ocupado || boton.dataset.bloqueado === "si";
+      });
   }
 
   function parcheUsuario(usuario, cuerpo) {
@@ -1756,6 +2825,48 @@
       marcarOcupado(false);
       if (perfil && cargadas.usuarios) pintarUsuarios();
     }
+  }
+
+
+  async function moderarRankingFicha(usuario) {
+    const ocultar = usuario.ocultarRanking !== true;
+    const respuesta = await confirmar({
+      titulo: ocultar ? "Ocultar del ranking" : "Mostrar en el ranking",
+      texto: ocultar
+        ? usuario.correo + " dejará de aparecer en el ranking para el resto. " +
+          "Su cuenta, su biblioteca y sus sesiones no cambian."
+        : usuario.correo + " volverá a aparecer en el ranking para el resto.",
+      boton: ocultar ? "Ocultar del ranking" : "Mostrar en el ranking"
+    });
+    if (!respuesta) return;
+    await accionFicha(usuario, () => parcheUsuario(usuario, { ocultarRanking: ocultar }),
+      ocultar ? usuario.correo + " ya no aparece en el ranking."
+        : usuario.correo + " vuelve a aparecer en el ranking.");
+  }
+
+  async function moderarFotoFicha(usuario) {
+    const respuesta = await confirmar({
+      titulo: "Retirar foto de perfil",
+      texto: "Se quitará la foto de perfil de " + usuario.correo +
+        " y se verá su inicial en su lugar. Podrá subir otra cuando quiera.",
+      boton: "Retirar foto", peligro: true
+    });
+    if (!respuesta) return;
+    await accionFicha(usuario, () => parcheUsuario(usuario, { retirarFoto: true }),
+      "Foto de perfil de " + usuario.correo + " retirada.");
+  }
+
+  async function moderarNombreFicha(usuario) {
+    const respuesta = await confirmar({
+      titulo: "Poner nombre neutral",
+      texto: "El nombre visible de " + usuario.correo +
+        " se cambiará por uno neutral elegido por el servidor. Su correo no cambia " +
+        "y podrá ponerse otro nombre desde su cuenta.",
+      boton: "Poner nombre neutral"
+    });
+    if (!respuesta) return;
+    await accionFicha(usuario, () => parcheUsuario(usuario, { nombreNeutral: true }),
+      "Nombre neutral aplicado a " + usuario.correo + ".");
   }
 
   async function revocarSesion(usuario, sesion) {
@@ -2140,6 +3251,7 @@
     $("gestionSeccionPatron").classList.toggle("hidden", nombre !== "patron");
     $("gestionSeccionUsuarios").classList.toggle("hidden", nombre !== "usuarios");
     $("gestionSeccionActividad").classList.toggle("hidden", nombre !== "actividad");
+    $("gestionSeccionControl").classList.toggle("hidden", nombre !== "control");
     if (nombre === "resumen" && perfil) iniciarOyentes();
     else detenerOyentes();
     if (!cargar || !perfil) return;
@@ -2147,12 +3259,14 @@
     if (nombre === "patron") cargarPatron(!cargadas.patron);
     if (nombre === "usuarios") cargarUsuarios(!cargadas.usuarios);
     if (nombre === "actividad") cargarActividad(!cargadas.actividad);
+    if (nombre === "control") cargarControl(!cargadas.control);
   }
 
   function cargarSeccionActual() {
     if (seccionActual === "resumen") return cargarResumen();
     if (seccionActual === "patron") return cargarPatron();
     if (seccionActual === "usuarios") return cargarUsuarios();
+    if (seccionActual === "control") return cargarControl();
     return cargarActividad();
   }
 
@@ -2178,6 +3292,7 @@
     guardarSesion(token, perfilRemoto);
     mostrarPanel();
     mostrarSeccion("resumen");
+    cargarSalud(false, true);
     return true;
   }
 
@@ -2310,7 +3425,7 @@
     $("gestionFichaCerrar").addEventListener("click", cerrarFicha);
     $("gestionFichaDialogo").addEventListener("close", () => {
       secuenciaCarga.ficha++;
-      fichaEstado = { usuario: null, sesiones: [], actividad: [] };
+      fichaEstado = { usuario: null, sesiones: [], actividad: [], fondo: null, fondoError: "" };
       $("gestionFichaContenido").replaceChildren();
     });
     $("gestionConfirmarCancelar").addEventListener("click", () => cerrarConfirmacion(null));
@@ -2342,6 +3457,13 @@
     $("gestionActividadAplicar").addEventListener("click", reiniciarActividad);
     $("gestionActividadLimpiar").addEventListener("click", limpiarFiltrosActividad);
     $("gestionExportarCsv").addEventListener("click", exportarCsv);
+    $("gestionControlActualizar").addEventListener("click", () => cargarControl());
+    $("gestionExportarTodo").addEventListener("click", exportarUsuariosActividad);
+    $("gestionCerrarTodasSesiones").addEventListener("click",
+      () => cerrarTodasSesionesVivas(false));
+    $("gestionCerrarTodasIncluida").addEventListener("click",
+      () => cerrarTodasSesionesVivas(true));
+    $("gestionBuscarSesion").addEventListener("input", pintarSesionesVivas);
     $("gestionActividadAnterior").addEventListener("click", () => {
       if (actividadEstado.pagina > 1) {
         actividadEstado.pagina--;

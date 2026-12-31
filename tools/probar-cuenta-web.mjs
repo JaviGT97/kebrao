@@ -92,8 +92,8 @@ assert.equal(logicaGestion.filtrarUsuarios(usuariosGestion, "javier", "usuario")
 const usuarioLimpio = logicaGestion.limpiarUsuario(usuariosGestion[0]);
 assert.deepEqual(Object.keys(usuarioLimpio).sort(),
   ["bloqueado", "bloqueadoEn", "canciones", "correo", "creadoEn", "debeCambiarContrasena",
-    "esPrueba", "identificador", "meGusta", "motivoBloqueo", "nombre", "rol", "sesionesActivas",
-    "ultimaActividadEn", "ultimoAccesoEn"]);
+    "esPrueba", "identificador", "meGusta", "motivoBloqueo", "nombre", "ocultarRanking", "rol",
+    "sesionesActivas", "tieneFoto", "ultimaActividadEn", "ultimoAccesoEn"]);
 assert.equal(usuarioLimpio.bloqueado, false);
 assert.equal(logicaGestion.limpiarUsuario({ identificador: "c".repeat(32), correo: "c@ejemplo.es",
   bloqueado: true, motivoBloqueo: "Abuso", debeCambiarContrasena: true,
@@ -222,9 +222,9 @@ const estilosGestion = readFileSync(new URL("../assets/gestion-web.css", import.
 const estilosCuenta = readFileSync(new URL("../assets/cuenta-web.css", import.meta.url), "utf8");
 assert.ok(!estilosCuenta.includes(".admin-"), "cuenta-web.css sin estilos del panel retirado");
 assert.match(paginaGestion, /name="robots" content="noindex, nofollow"/);
-assert.ok(paginaGestion.includes('rel="manifest" href="gestion.webmanifest?v=20261231-gestion2"'));
-assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261231-gestion2/);
-assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261231-gestion2/);
+assert.ok(paginaGestion.includes('rel="manifest" href="gestion.webmanifest?v=20261231-gestion3"'));
+assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261231-gestion3/);
+assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261231-gestion3/);
 assert.ok(paginaGestion.includes("Añadir a pantalla de inicio"));
 for (const id of ["gestionAcceso", "gestionFormulario", "gestionCorreo", "gestionContrasena",
   "gestionEntrar", "gestionPanel", "gestionTotal", "gestionOyentes",
@@ -285,7 +285,9 @@ assert.ok(estilosGestion.includes("@media(max-width:380px)") &&
   estilosGestion.includes(":focus-visible"));
 assert.ok(guionGestion.includes("kebrao_gestion_token_sesion") &&
   guionGestion.includes("kebrao_gestion_perfil_sesion"));
-assert.ok(!guionGestion.includes("localStorage"), "el token de gestión solo vive en sessionStorage");
+assert.ok((guionGestion.match(/localStorage/g) || []).length === 2 &&
+  guionGestion.includes("CLAVE_AVISOS_DESCARTADOS"),
+  "en gestión localStorage solo guarda avisos descartados, nunca el token");
 assert.ok(!guionGestion.includes("innerHTML"), "gestión pinta datos remotos con textContent");
 assert.ok(guionGestion.includes("textContent"));
 assert.ok(guionGestion.includes("no tiene rol de administrador"));

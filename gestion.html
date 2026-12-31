@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>KEBRAO Gestión</title>
-<meta name="description" content="Consola de administración de KEBRAO: resumen, patrón de emisión, usuarios y actividad. Acceso solo para administradores.">
+<meta name="description" content="Consola de administración de KEBRAO: resumen, patrón de emisión, usuarios, actividad y control de salud y sesiones. Acceso solo para administradores.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#070707">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
-<link rel="manifest" href="gestion.webmanifest?v=20261231-gestion2">
-<link rel="icon" href="assets/icon.svg?v=20261231-gestion2" type="image/svg+xml">
+<link rel="manifest" href="gestion.webmanifest?v=20261231-gestion3">
+<link rel="icon" href="assets/icon.svg?v=20261231-gestion3" type="image/svg+xml">
 <link rel="apple-touch-icon" href="android/app/src/main/res/drawable-nodpi/kebrao_cover.png">
-<link rel="stylesheet" href="assets/gestion-web.css?v=20261231-gestion2">
+<link rel="stylesheet" href="assets/gestion-web.css?v=20261231-gestion3">
 </head>
 <body>
 <div class="gestion-marco">
@@ -64,6 +64,7 @@
           <button class="gestion-pestana" id="gestionPestanaPatron" type="button" role="tab" aria-selected="false" aria-controls="gestionSeccionPatron" data-seccion="patron" tabindex="-1">Patrón</button>
           <button class="gestion-pestana" id="gestionPestanaUsuarios" type="button" role="tab" aria-selected="false" aria-controls="gestionSeccionUsuarios" data-seccion="usuarios" tabindex="-1">Usuarios</button>
           <button class="gestion-pestana" id="gestionPestanaActividad" type="button" role="tab" aria-selected="false" aria-controls="gestionSeccionActividad" data-seccion="actividad" tabindex="-1">Actividad</button>
+          <button class="gestion-pestana" id="gestionPestanaControl" type="button" role="tab" aria-selected="false" aria-controls="gestionSeccionControl" data-seccion="control" tabindex="-1">Control<span class="gestion-pestana-insignia hidden" id="gestionControlInsignia" aria-hidden="true"></span></button>
         </nav>
 
         <p class="gestion-mensaje" id="gestionMensaje" role="status" aria-live="polite"></p>
@@ -309,6 +310,51 @@
             <button class="gestion-boton" id="gestionActividadSiguiente" type="button" data-gestion-ocupable>Siguiente</button>
           </div>
         </section>
+        <section class="gestion-seccion hidden" id="gestionSeccionControl" role="tabpanel" aria-labelledby="gestionPestanaControl">
+          <div class="gestion-bloque-cabecera">
+            <div>
+              <h2 class="gestion-subtitulo">Control</h2>
+              <p class="gestion-texto gestion-texto-corto">Salud de KEBRAO, sesiones abiertas ahora mismo y copia de usuarios con su actividad. Todo se lee del servidor al abrir esta pestaña.</p>
+            </div>
+            <div class="gestion-botones gestion-control-botones">
+              <button class="gestion-boton ancho-auto" id="gestionControlActualizar" type="button" data-gestion-ocupable>Actualizar control</button>
+              <button class="gestion-boton principal ancho-auto" id="gestionExportarTodo" type="button" data-gestion-ocupable>Exportar usuarios y actividad</button>
+            </div>
+          </div>
+
+          <div class="gestion-bloque">
+            <div class="gestion-bloque-cabecera">
+              <div>
+                <h3 class="gestion-subtitulo">Salud de KEBRAO</h3>
+                <p class="gestion-texto gestion-texto-corto" id="gestionSaludActualizado" aria-live="polite">Comprobando el estado…</p>
+              </div>
+            </div>
+            <div class="gestion-salud-avisos" id="gestionSaludAvisos" aria-live="polite"></div>
+            <div class="gestion-salud-rejilla" id="gestionSaludRejilla"></div>
+            <div class="gestion-salud-limites" id="gestionSaludLimites"></div>
+          </div>
+
+          <div class="gestion-bloque">
+            <div class="gestion-bloque-cabecera">
+              <div>
+                <h3 class="gestion-subtitulo">Sesiones en vivo</h3>
+                <p class="gestion-texto gestion-texto-corto">Cierra una sesión, todas las de una cuenta o todas a la vez. Tu sesión actual se conserva salvo que confirmes expresamente cerrarla también.</p>
+              </div>
+              <div class="gestion-botones gestion-control-botones">
+                <button class="gestion-boton peligro ancho-auto" id="gestionCerrarTodasSesiones" type="button" data-gestion-ocupable>Cerrar todas las demás</button>
+                <button class="gestion-boton peligro ancho-auto" id="gestionCerrarTodasIncluida" type="button" data-gestion-ocupable>Cerrar todas, incluida la mía</button>
+              </div>
+            </div>
+            <div class="gestion-herramientas gestion-herramientas-sesiones">
+              <label class="gestion-campo gestion-campo-buscar">Buscar sesión
+                <input id="gestionBuscarSesion" type="search" autocomplete="off" placeholder="Nombre, correo, dispositivo o IP">
+              </label>
+            </div>
+            <p class="gestion-visibles" id="gestionSesionesVisibles" aria-live="polite"></p>
+            <div class="gestion-sesiones-vivas" id="gestionSesionesVivas"></div>
+          </div>
+        </section>
+
       </div>
     </section>
 
@@ -392,6 +438,6 @@
   </div>
 </dialog>
 
-<script src="assets/gestion-web.js?v=20261231-gestion2"></script>
+<script src="assets/gestion-web.js?v=20261231-gestion3"></script>
 </body>
 </html>

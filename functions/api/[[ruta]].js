@@ -34,6 +34,16 @@ const MINIMO_LADO_FOTO = 64;
 const MAXIMO_LADO_FOTO = 512;
 const MAXIMO_CAMBIOS_FOTO_HORA = 30;
 const DIAS_SESION_INACTIVA = 14;
+const MAXIMO_SESIONES_ADMIN = 1000;
+const MAXIMO_CANCIONES_FICHA = 500;
+const MAXIMO_DETECCIONES_FICHA = 100;
+const MAXIMO_ESTADISTICAS_FICHA = 366;
+const MAXIMO_AJUSTES_FICHA = 100;
+const MAXIMO_CARACTERES_AJUSTE_FICHA = 2000;
+const MAXIMO_USUARIOS_EXPORTACION = 1000;
+const MAXIMO_ACTIVIDAD_EXPORTACION = 10000;
+const MINUTOS_AUDITORIA_SALUD = 60;
+const NOMBRE_NEUTRAL = "Oyente KEBRAO";
 const peticionesRanking = new Map();
 const TIPOS_ACTIVIDAD = [
   "registro", "acceso_correcto", "acceso_fallido", "acceso_bloqueado",
@@ -42,7 +52,10 @@ const TIPOS_ACTIVIDAD = [
   "sincronizacion", "recuperacion_solicitada", "recuperacion_completada",
   "cuenta_borrada", "admin_crear_usuario", "admin_bloquear", "admin_desbloquear",
   "admin_cambiar_rol", "admin_borrar_usuario", "admin_revocar_sesiones",
-  "admin_restablecer_contrasena", "admin_editar_usuario"
+  "admin_restablecer_contrasena", "admin_editar_usuario",
+  "admin_consultar_ficha", "admin_moderar_ranking", "admin_moderar_foto",
+  "admin_moderar_nombre", "admin_exportar", "admin_consultar_salud",
+  "copia_exportada", "copia_importada"
 ];
 const basesMigradas = new WeakSet();
 const ORIGENES_PERMITIDOS = new Set([
@@ -159,6 +172,8 @@ function perfilPublico(usuario, incluirFoto = false) {
       usuario.debe_cambiar_contrasena === true,
     apareceEnRanking: !(usuario.aparece_en_ranking === 0 ||
       usuario.aparece_en_ranking === false),
+    ocultarRanking: usuario.aparece_en_ranking === 0 ||
+      usuario.aparece_en_ranking === false,
     foto: incluirFoto && typeof usuario.foto_perfil === "string" && usuario.foto_perfil
       ? usuario.foto_perfil : null,
     tieneFoto: Boolean(usuario.foto_perfil),
@@ -246,6 +261,13 @@ function eventoPublico(fila) {
     ip: fila.ip || "",
     dispositivo: fila.dispositivo || "",
     detalle
+  };
+}
+
+function retencionActividad(ahora = new Date()) {
+  return {
+    dias: DIAS_ACTIVIDAD,
+    desde: new Date(ahora.getTime() - DIAS_ACTIVIDAD * 24 * 60 * 60 * 1000).toISOString()
   };
 }
 
@@ -1346,60 +1368,122 @@ async function resumenAdmin(contexto, base, administrador) {
     "AS inactivas FROM sesiones s JOIN usuarios u ON u.identificador = s.usuario " +
     "WHERE s.caduca_en > ? GROUP BY u.identificador ORDER BY total DESC LIMIT 20"
   ).bind(limite(DIAS_SESION_INACTIVA * diaMs), ahora.toISOString()).all()).results || [];
+  const filaBloqueos = await base.prepare(
+    "SELECT " +
+    "(SELECT COUNT(*) FROM actividad WHERE tipo = 'admin_bloquear' AND creado_en >= ?) AS bloqueos_24_horas, " +
+    "(SELECT COUNT(*) FROM actividad WHERE tipo = 'admin_bloquear' AND creado_en >= ?) AS bloqueos_7_dias, " +
+    "(SELECT COUNT(*) FROM actividad WHERE tipo = 'acceso_bloqueado' AND creado_en >= ?) AS accesos_bloqueados_24_horas, " +
+    "(SELECT MAX(detectado_en) FROM detecciones) AS ultima_deteccion_en"
+  ).bind(limite(diaMs), limite(7 * diaMs), limite(diaMs)).first();
+  const bloqueos24 = Number(filaBloqueos?.bloqueos_24_horas) || 0;
+  const bloqueos7 = Number(filaBloqueos?.bloqueos_7_dias) || 0;
+  const accesosBloqueados24 = Number(filaBloqueos?.accesos_bloqueados_24_horas) || 0;
+  const detecciones24 = filasDetecciones.filter(
+    filaDeteccion => filaDeteccion.momento >= ahora.getTime() - diaMs).length;
+  const deteccionesPrevias24 = filasDetecciones.filter(
+    filaDeteccion => filaDeteccion.momento >= ahora.getTime() - 2 * diaMs &&
+      filaDeteccion.momento < ahora.getTime() - diaMs).length;
+  const emisionResumen = {
+    estado: "desconocido", comprobada: false, oyentes: null,
+    ultimaDeteccionEn: filaBloqueos?.ultima_deteccion_en || null,
+    detecciones24Horas: detecciones24,
+    deteccionesPrevias24Horas: deteccionesPrevias24
+  };
   const fallos24 = Number(fila.fallos_24_horas) || 0;
   const fallosPrevios = Number(fila.fallos_previos_24_horas) || 0;
   const sesionesInactivas = Number(fila.sesiones_inactivas) || 0;
   const sesionesCaducadas = Number(fila.sesiones_caducadas) || 0;
   const alertas = [];
+  if (bloqueos24 > 0 || accesosBloqueados24 > 0) {
+    alertas.push(conHuellaAviso({
+      nivel: "aviso", seccion: "usuarios", clave: "bloqueos_recientes_24h",
+      magnitud: bloqueos24 + accesosBloqueados24, titulo: "Bloqueos recientes",
+      explicacion: bloqueos24 + " cuentas bloqueadas en 24 horas (" + bloqueos7 +
+        " en 7 días) y " + accesosBloqueados24 +
+        " intentos de acceso de cuentas bloqueadas en 24 horas. Revisa Actividad.",
+      consejo: "Revisa en Actividad quién bloqueó qué cuenta y si el motivo " +
+        "sigue vigente antes de desbloquear a nadie."
+    }));
+  }
+  if (deteccionesPrevias24 >= 20 && detecciones24 <= deteccionesPrevias24 * 0.4) {
+    alertas.push(conHuellaAviso({
+      nivel: "aviso", seccion: "salud", clave: "caida_detecciones_24h",
+      magnitud: deteccionesPrevias24 - detecciones24,
+      titulo: "Posible caída de la emisión",
+      explicacion: "Las detecciones caen de " + deteccionesPrevias24 + " a " +
+        detecciones24 + " en 24 horas. La emisión no se comprueba desde esta API: " +
+        "revisa Salud y escucha la radio.",
+      consejo: "Escucha la radio ahora mismo; si no suena, revisa el servidor " +
+        "de emisión antes de tocar cuentas o datos."
+    }));
+  }
   if (fallos24 >= 5 && fallos24 >= Math.max(5, fallosPrevios * 2)) {
-    alertas.push({
-      nivel: "aviso", seccion: "actividad", titulo: "Fallos de acceso al alza",
+    alertas.push(conHuellaAviso({
+      nivel: "aviso", seccion: "actividad", clave: "fallos_acceso_alza_24h",
+      magnitud: fallos24, titulo: "Fallos de acceso al alza",
       explicacion: fallos24 + " intentos rechazados en 24 horas, frente a " +
         fallosPrevios + " el día anterior. Revisa en Actividad si vienen de una " +
-        "misma cuenta o dirección."
-    });
+        "misma cuenta o dirección.",
+      consejo: "Filtra Actividad por acceso_fallido; si se concentran en una " +
+        "cuenta o dirección, bloquea esa cuenta y avisa a su dueño."
+    }));
   }
   for (const cuenta of sesionesPorCuenta) {
     const totalSesiones = Number(cuenta.total) || 0;
     const ips = Number(cuenta.ips) || 0;
     if (totalSesiones >= 6 || ips >= 4) {
-      alertas.push({
+      alertas.push(conHuellaAviso({
         nivel: "aviso", seccion: "usuarios", usuario: cuenta.identificador,
+        clave: "muchas_sesiones:" + cuenta.identificador,
+        magnitud: Math.max(totalSesiones, ips),
         titulo: "Muchas sesiones en una cuenta",
         explicacion: (cuenta.nombre_visible || cuenta.correo) + " tiene " +
           totalSesiones + " sesiones activas" +
           (ips ? " desde " + ips + (ips === 1 ? " dirección" : " direcciones") : "") +
-          ". Abre su ficha para revisar dispositivos y revocar las que sobren."
-      });
+          ". Abre su ficha para revisar dispositivos y revocar las que sobren.",
+        consejo: "Abre Sesiones, filtra por esta cuenta y revoca las sesiones " +
+          "de dispositivos o direcciones que no reconozcas."
+      }));
     }
   }
   if (deteccionesAnterior.length >= 20 &&
       deteccionesActual.length <= deteccionesAnterior.length * 0.6) {
-    alertas.push({
-      nivel: "aviso", seccion: "patron", titulo: "Caída de detecciones",
+    alertas.push(conHuellaAviso({
+      nivel: "aviso", seccion: "patron", clave: "caida_detecciones_7d",
+      magnitud: deteccionesAnterior.length - deteccionesActual.length,
+      titulo: "Caída de detecciones",
       explicacion: "Esta semana van " + deteccionesActual.length +
         " detecciones frente a " + deteccionesAnterior.length +
-        " la anterior. Puede ser menos escucha con cuenta o un problema al identificar."
-    });
+        " la anterior. Puede ser menos escucha con cuenta o un problema al identificar.",
+      consejo: "Comprueba que la radio suena y que identificar un tema guarda " +
+        "la detección; si ambas cosas van, es solo menos escucha."
+    }));
   }
   if (sesionesInactivas + sesionesCaducadas > 0) {
-    alertas.push({
-      nivel: "info", seccion: "resumen", titulo: "Sesiones para limpiar",
+    alertas.push(conHuellaAviso({
+      nivel: "info", seccion: "resumen", clave: "sesiones_para_limpiar",
+      magnitud: sesionesInactivas + sesionesCaducadas,
+      titulo: "Sesiones para limpiar",
       explicacion: sesionesInactivas + " sesiones llevan " + DIAS_SESION_INACTIVA +
         " días o más sin usarse y " + sesionesCaducadas +
-        " ya caducaron. Puedes retirarlas sin cerrar tu sesión actual."
-    });
+        " ya caducaron. Puedes retirarlas sin cerrar tu sesión actual.",
+      consejo: "Usa la limpieza de sesiones del resumen; conserva tu sesión " +
+        "actual y obliga a volver a entrar en dispositivos olvidados."
+    }));
   }
   if (cuentasPrueba.length) {
-    alertas.push({
-      nivel: "info", seccion: "usuarios", titulo: "Cuentas de prueba detectadas",
+    alertas.push(conHuellaAviso({
+      nivel: "info", seccion: "usuarios", clave: "cuentas_prueba_detectadas",
+      magnitud: cuentasPrueba.length, titulo: "Cuentas de prueba detectadas",
       explicacion: cuentasPrueba.length === 1
         ? "Hay una cuenta con aspecto de prueba: " + cuentasPrueba[0].correo +
           ". Ábrela en Usuarios si quieres borrarla."
         : "Hay " + cuentasPrueba.length +
           " cuentas con aspecto de prueba. Están marcadas en Usuarios para revisarlas " +
-          "y borrarlas si ya no hacen falta."
-    });
+          "y borrarlas si ya no hacen falta.",
+      consejo: "Abre cada cuenta marcada en Usuarios y borra solo las que " +
+        "confirmes que son de prueba y ya no hacen falta."
+    }));
   }
   return respuesta(contexto.request, 200, {
     resumen: {
@@ -1419,9 +1503,14 @@ async function resumenAdmin(contexto, base, administrador) {
       altasPrevias7Dias: Number(fila.altas_previas_7_dias) || 0,
       sesionesInactivas,
       sesionesCaducadas,
-      cuentasPrueba: cuentasPrueba.length
+      cuentasPrueba: cuentasPrueba.length,
+      bloqueos24Horas: bloqueos24,
+      bloqueos7Dias: bloqueos7,
+      accesosBloqueados24Horas: accesosBloqueados24
     },
-    alertas: alertas.slice(0, 8),
+    emision: emisionResumen,
+    retencionActividad: retencionActividad(ahora),
+    alertas: alertas.slice(0, 10),
     cuentasPrueba,
     patron: {
       valoracion: patronCalculado.comparacion.textoValoracion,
@@ -1482,6 +1571,7 @@ async function listaUsuariosAdmin(contexto, base) {
   ).bind(new Date().toISOString(), ...valores, porPagina, desplazamiento).all()).results || [];
   return respuesta(contexto.request, 200, {
     usuarios: lista.map(perfilEnriquecido),
+    retencionActividad: retencionActividad(),
     total,
     pagina,
     porPagina,
@@ -1545,7 +1635,7 @@ async function crearUsuarioAdmin(contexto, base, administrador) {
     objetivo: usuario.identificador, objetivoCorreo: correo,
     dispositivo: administrador.sesion_dispositivo, detalle: { rol, modo }
   });
-  const salida = { usuario: perfilPublico(usuario) };
+  const salida = { usuario: perfilPublico(usuario), retencionActividad: retencionActividad() };
   if (contrasenaTemporal) salida.contrasenaTemporal = contrasenaTemporal;
   if (enlace) {
     salida.enlaceRecuperacion = "/?recuperacion=" + enlace.token;
@@ -1577,12 +1667,13 @@ async function detalleUsuarioAdmin(contexto, base, administrador, identificador)
       caducaEn: sesion.caduca_en,
       actual: sesion.identificador === administrador.sesion
     })),
-    actividad: actividad.map(eventoPublico)
+    actividad: actividad.map(eventoPublico),
+    retencionActividad: retencionActividad()
   });
 }
 
-async function editarUsuarioAdmin(contexto, base, administrador, identificador) {
-  const datos = await leerJson(contexto.request);
+async function editarUsuarioAdmin(contexto, base, administrador, identificador, datosPrecargados = null) {
+  const datos = datosPrecargados || await leerJson(contexto.request);
   if (!datos) return error(contexto.request, 400, "Datos no válidos.");
   if (identificador === administrador.identificador) {
     if ("rol" in datos) {
@@ -1596,10 +1687,15 @@ async function editarUsuarioAdmin(contexto, base, administrador, identificador) 
       return error(contexto.request, 403,
         "No puedes restablecer tu propia contraseña desde el panel.");
     }
+    if ("nombre" in datos || datos.nombreNeutral === true) {
+      return error(contexto.request, 403,
+        "Tu propio nombre se cambia desde tu perfil, no desde el panel.");
+    }
   }
   const objetivo = await obtenerObjetivoAdmin(base, identificador);
   if (!objetivo) return error(contexto.request, 404, "Usuario no encontrado.");
-  const campos = ["rol", "bloqueado", "motivoBloqueo", "nombre", "restablecer"];
+  const campos = ["rol", "bloqueado", "motivoBloqueo", "nombre", "restablecer",
+    "apareceEnRanking", "ocultarRanking", "retirarFoto", "nombreNeutral"];
   if (!campos.some(campo => campo in datos)) {
     return error(contexto.request, 400, "No hay ningún cambio que aplicar.");
   }
@@ -1620,13 +1716,33 @@ async function editarUsuarioAdmin(contexto, base, administrador, identificador) 
   if ("restablecer" in datos && datos.restablecer !== "temporal" && datos.restablecer !== "enlace") {
     return error(contexto.request, 400, "El restablecimiento debe ser «temporal» o «enlace».");
   }
+  if ("ocultarRanking" in datos && typeof datos.ocultarRanking !== "boolean") {
+    return error(contexto.request, 400, "La visibilidad en el ranking debe ser verdadera o falsa.");
+  }
+  if ("apareceEnRanking" in datos && typeof datos.apareceEnRanking !== "boolean") {
+    return error(contexto.request, 400, "La visibilidad en el ranking debe ser verdadera o falsa.");
+  }
+  if ("retirarFoto" in datos && typeof datos.retirarFoto !== "boolean") {
+    return error(contexto.request, 400, "Retirar la foto debe ser verdadero o falso.");
+  }
+  if ("nombreNeutral" in datos && typeof datos.nombreNeutral !== "boolean") {
+    return error(contexto.request, 400, "El nombre neutral debe ser verdadero o falso.");
+  }
   const estabaBloqueado = objetivo.bloqueado === 1 || objetivo.bloqueado === true;
   const bloqueadoFinal = "bloqueado" in datos ? datos.bloqueado : estabaBloqueado;
   if ("motivoBloqueo" in datos && !bloqueadoFinal && datos.bloqueado !== false) {
     return error(contexto.request, 400,
       "El motivo de bloqueo solo se puede guardar en una cuenta bloqueada.");
   }
-  const nombreFinal = "nombre" in datos ? datos.nombre.trim() : objetivo.nombre_visible;
+  const nombreFinal = datos.nombreNeutral === true ? NOMBRE_NEUTRAL
+    : ("nombre" in datos ? datos.nombre.trim() : objetivo.nombre_visible);
+  const rankingAnterior = !(objetivo.aparece_en_ranking === 0 ||
+    objetivo.aparece_en_ranking === false);
+  const rankingFinal = "apareceEnRanking" in datos ? datos.apareceEnRanking
+    : ("ocultarRanking" in datos ? !datos.ocultarRanking : rankingAnterior);
+  const fotoRetirada = datos.retirarFoto === true && Boolean(objetivo.foto_perfil);
+  const nombreNeutralAplicado = datos.nombreNeutral === true &&
+    nombreFinal !== objetivo.nombre_visible;
   const rolFinal = "rol" in datos ? datos.rol : objetivo.rol;
   const motivoFinal = bloqueadoFinal
     ? ("motivoBloqueo" in datos ? datos.motivoBloqueo.trim() : (objetivo.motivo_bloqueo || ""))
@@ -1637,9 +1753,14 @@ async function editarUsuarioAdmin(contexto, base, administrador, identificador) 
     : null;
   const contrasenaTemporal = datos.restablecer === "temporal" ? generarContrasenaTemporal() : null;
   const asignaciones = [
-    "nombre_visible = ?", "rol = ?", "bloqueado = ?", "bloqueado_en = ?", "motivo_bloqueo = ?"
+    "nombre_visible = ?", "rol = ?", "bloqueado = ?", "bloqueado_en = ?", "motivo_bloqueo = ?",
+    "aparece_en_ranking = ?"
   ];
-  const valores = [nombreFinal, rolFinal, bloqueadoFinal ? 1 : 0, bloqueadoEnFinal, motivoFinal];
+  const valores = [nombreFinal, rolFinal, bloqueadoFinal ? 1 : 0, bloqueadoEnFinal, motivoFinal,
+    rankingFinal ? 1 : 0];
+  if (datos.retirarFoto === true) {
+    asignaciones.push("foto_perfil = NULL", "foto_actualizado_en = NULL");
+  }
   if ("restablecer" in datos) {
     const sal = aleatorioHex(16);
     const contrasenaParaHuella = contrasenaTemporal || aleatorioHex(48);
@@ -1672,7 +1793,7 @@ async function editarUsuarioAdmin(contexto, base, administrador, identificador) 
     await registrarAdmin("admin_cambiar_rol", { rolAnterior: objetivo.rol, rolNuevo: rolFinal });
   }
   const detalleEdicion = {};
-  if (nombreFinal !== objetivo.nombre_visible) {
+  if (nombreFinal !== objetivo.nombre_visible && !nombreNeutralAplicado) {
     detalleEdicion.nombreAnterior = objetivo.nombre_visible;
     detalleEdicion.nombreNuevo = nombreFinal;
   }
@@ -1691,13 +1812,39 @@ async function editarUsuarioAdmin(contexto, base, administrador, identificador) 
   if ("restablecer" in datos) {
     await registrarAdmin("admin_restablecer_contrasena", { modo: datos.restablecer });
   }
+  if (rankingFinal !== rankingAnterior) {
+    await registrarAdmin("admin_moderar_ranking", {
+      visibleAnterior: rankingAnterior, visibleNuevo: rankingFinal
+    });
+  }
+  if (fotoRetirada) {
+    await registrarAdmin("admin_moderar_foto", { accion: "retirada" });
+  }
+  if (nombreNeutralAplicado) {
+    await registrarAdmin("admin_moderar_nombre", {
+      nombreAnterior: objetivo.nombre_visible, nombreNuevo: nombreFinal
+    });
+  }
   objetivo.nombre_visible = nombreFinal;
   objetivo.rol = rolFinal;
   objetivo.bloqueado = bloqueadoFinal ? 1 : 0;
   objetivo.bloqueado_en = bloqueadoEnFinal;
   objetivo.motivo_bloqueo = motivoFinal;
+  objetivo.aparece_en_ranking = rankingFinal ? 1 : 0;
+  if (datos.retirarFoto === true) {
+    objetivo.foto_perfil = null;
+    objetivo.foto_actualizado_en = null;
+  }
   if ("restablecer" in datos) objetivo.debe_cambiar_contrasena = 1;
-  const salida = { usuario: perfilPublico(objetivo) };
+  const salida = {
+    usuario: perfilPublico(objetivo),
+    moderacion: {
+      apareceEnRanking: rankingFinal,
+      fotoRetirada,
+      nombreNeutralAplicado
+    },
+    retencionActividad: retencionActividad()
+  };
   if (contrasenaTemporal) salida.contrasenaTemporal = contrasenaTemporal;
   if (enlace) {
     salida.enlaceRecuperacion = "/?recuperacion=" + enlace.token;
@@ -1719,7 +1866,9 @@ async function borrarUsuarioAdmin(contexto, base, administrador, identificador) 
     dispositivo: administrador.sesion_dispositivo, detalle: { rol: objetivo.rol }
   });
   await borrarDatosUsuario(base, identificador);
-  return respuesta(contexto.request, 200, { estado: "usuario borrado", identificador });
+  return respuesta(contexto.request, 200, {
+    estado: "usuario borrado", identificador, retencionActividad: retencionActividad()
+  });
 }
 
 async function revocarSesionesAdmin(contexto, base, administrador, identificador, sesion) {
@@ -1748,11 +1897,12 @@ async function revocarSesionesAdmin(contexto, base, administrador, identificador
     actor: administrador.identificador, actorCorreo: administrador.correo,
     objetivo: identificador, objetivoCorreo: objetivo.correo,
     dispositivo: administrador.sesion_dispositivo,
-    detalle: { cantidad: revocadas, alcance: sesion ? "una" : "todas" }
+    detalle: { cantidad: revocadas, alcance: sesion ? "una" : "cuenta", sesion: sesion || null }
   });
   return respuesta(contexto.request, 200, {
     estado: sesion ? "sesión revocada" : "sesiones revocadas",
-    revocadas
+    revocadas, alcance: sesion ? "una" : "cuenta",
+    retencionActividad: retencionActividad()
   });
 }
 
@@ -1782,8 +1932,587 @@ async function limpiarSesionesAdmin(contexto, base, administrador) {
   });
   return respuesta(contexto.request, 200, {
     estado: "sesiones limpiadas", revocadas: caducadas + inactivas,
-    caducadas, inactivas, diasInactividad: DIAS_SESION_INACTIVA
+    caducadas, inactivas, diasInactividad: DIAS_SESION_INACTIVA,
+    retencionActividad: retencionActividad()
   });
+}
+
+function conHuellaAviso(aviso) {
+  const magnitud = Number(aviso.magnitud) || 0;
+  return {
+    ...aviso,
+    magnitud,
+    huella: aviso.clave + ":" + aviso.nivel + ":" + magnitud
+  };
+}
+
+async function estadoEmisionAdmin(base, ahora = new Date()) {
+  const diaMs = 24 * 60 * 60 * 1000;
+  const fila = await base.prepare(
+    "SELECT " +
+    "(SELECT COUNT(*) FROM detecciones WHERE detectado_en >= ?) AS detecciones_24_horas, " +
+    "(SELECT COUNT(*) FROM detecciones WHERE detectado_en >= ? AND detectado_en < ?) " +
+    "AS detecciones_previas_24_horas, " +
+    "(SELECT MAX(detectado_en) FROM detecciones) AS ultima_deteccion_en"
+  ).bind(
+    new Date(ahora.getTime() - diaMs).toISOString(),
+    new Date(ahora.getTime() - 2 * diaMs).toISOString(),
+    new Date(ahora.getTime() - diaMs).toISOString()
+  ).first();
+  return {
+    estado: "desconocido",
+    comprobada: false,
+    motivo: "Esta API no tiene acceso server-side a la emisión ni a su origen, " +
+      "así que no puede comprobarla sin exponerlo.",
+    oyentes: null,
+    ultimaDeteccionEn: fila?.ultima_deteccion_en || null,
+    detecciones24Horas: Number(fila?.detecciones_24_horas) || 0,
+    deteccionesPrevias24Horas: Number(fila?.detecciones_previas_24_horas) || 0
+  };
+}
+
+async function saludAdmin(contexto, base, administrador) {
+  const inicio = Date.now();
+  const ahora = new Date();
+  const diaMs = 24 * 60 * 60 * 1000;
+  const desde24 = new Date(ahora.getTime() - diaMs).toISOString();
+  const desdeAuditoria = new Date(
+    ahora.getTime() - MINUTOS_AUDITORIA_SALUD * 60 * 1000).toISOString();
+  const saludReciente = await base.prepare(
+    "SELECT identificador FROM actividad WHERE tipo = 'admin_consultar_salud' " +
+    "AND actor = ? AND creado_en > ? LIMIT 1"
+  ).bind(administrador.identificador, desdeAuditoria).first();
+  if (!saludReciente) {
+    await registrarActividad(base, contexto.request, {
+      tipo: "admin_consultar_salud", resultado: "correcto",
+      actor: administrador.identificador, actorCorreo: administrador.correo,
+      objetivo: administrador.identificador, objetivoCorreo: administrador.correo,
+      dispositivo: administrador.sesion_dispositivo, detalle: {}
+    });
+  }
+  const fila = await base.prepare(
+    "SELECT " +
+    "(SELECT COUNT(*) FROM usuarios) AS usuarios, " +
+    "(SELECT COUNT(*) FROM usuarios WHERE bloqueado = 1) AS bloqueados, " +
+    "(SELECT COUNT(*) FROM sesiones WHERE caduca_en > ?) AS sesiones_activas, " +
+    "(SELECT COUNT(*) FROM sesiones) AS sesiones, " +
+    "(SELECT COUNT(*) FROM canciones) AS canciones, " +
+    "(SELECT COUNT(*) FROM canciones_borradas) AS canciones_borradas, " +
+    "(SELECT COUNT(*) FROM estadisticas) AS estadisticas, " +
+    "(SELECT COUNT(*) FROM ajustes) AS ajustes, " +
+    "(SELECT COUNT(*) FROM detecciones) AS detecciones, " +
+    "(SELECT COUNT(*) FROM actividad) AS actividad, " +
+    "(SELECT COUNT(*) FROM recuperaciones) AS recuperaciones, " +
+    "(SELECT COUNT(*) FROM intentos_acceso) AS intentos_acceso, " +
+    "(SELECT COUNT(*) FROM actividad WHERE creado_en >= ?) AS eventos_24_horas, " +
+    "(SELECT COUNT(*) FROM actividad WHERE tipo = 'acceso_fallido' AND creado_en >= ?) AS fallos_24_horas, " +
+    "(SELECT COUNT(*) FROM actividad WHERE tipo = 'admin_bloquear' AND creado_en >= ?) AS bloqueos_24_horas, " +
+    "(SELECT COUNT(*) FROM actividad WHERE tipo = 'acceso_bloqueado' AND creado_en >= ?) AS accesos_bloqueados_24_horas, " +
+    "(SELECT COALESCE(SUM(LENGTH(correo) + LENGTH(nombre_visible) + " +
+    "COALESCE(LENGTH(foto_perfil), 0) + 120), 0) FROM usuarios) + " +
+    "(SELECT COALESCE(SUM(LENGTH(dispositivo) + LENGTH(ip) + 120), 0) FROM sesiones) + " +
+    "(SELECT COALESCE(SUM(LENGTH(artista) + LENGTH(titulo) + LENGTH(portada) + " +
+    "LENGTH(genero) + LENGTH(album) + LENGTH(sello) + LENGTH(anio) + LENGTH(letra) + 160), 0) FROM canciones) + " +
+    "(SELECT COALESCE(SUM(LENGTH(artista) + LENGTH(titulo) + 100), 0) FROM canciones_borradas) + " +
+    "(SELECT COALESCE(SUM(80), 0) FROM estadisticas) + " +
+    "(SELECT COALESCE(SUM(LENGTH(clave) + LENGTH(valor) + 80), 0) FROM ajustes) + " +
+    "(SELECT COALESCE(SUM(LENGTH(titulo) + LENGTH(artista) + LENGTH(genero) + " +
+    "LENGTH(album) + LENGTH(sello) + LENGTH(lanzamiento) + 160), 0) FROM detecciones) + " +
+    "(SELECT COALESCE(SUM(LENGTH(detalle) + LENGTH(dispositivo) + LENGTH(actor_correo) + " +
+    "LENGTH(objetivo_correo) + LENGTH(ip) + 160), 0) FROM actividad) + " +
+    "(SELECT COALESCE(SUM(120), 0) FROM recuperaciones) + " +
+    "(SELECT COALESCE(SUM(80), 0) FROM intentos_acceso) AS bytes_estimados"
+  ).bind(ahora.toISOString(), desde24, desde24, desde24, desde24).first();
+  let tamanoBytes = null;
+  try {
+    const filaTamano = await base.prepare(
+      "SELECT (SELECT page_count FROM pragma_page_count()) AS paginas, " +
+      "(SELECT page_size FROM pragma_page_size()) AS tamano_pagina"
+    ).first();
+    const paginas = Number(filaTamano?.paginas) || 0;
+    const tamanoPagina = Number(filaTamano?.tamano_pagina) || 0;
+    if (paginas > 0 && tamanoPagina > 0) tamanoBytes = paginas * tamanoPagina;
+  } catch {
+    tamanoBytes = null;
+  }
+  const bytesEstimados = Number(fila?.bytes_estimados) || 0;
+  const tamanoUsado = tamanoBytes === null ? bytesEstimados : tamanoBytes;
+  const emision = await estadoEmisionAdmin(base, ahora);
+  const fallos24 = Number(fila?.fallos_24_horas) || 0;
+  const bloqueos24 = Number(fila?.bloqueos_24_horas) || 0;
+  const accesosBloqueados24 = Number(fila?.accesos_bloqueados_24_horas) || 0;
+  const eventos24 = Number(fila?.eventos_24_horas) || 0;
+  const avisos = [];
+  if (fallos24 >= 5) {
+    avisos.push(conHuellaAviso({
+      nivel: "aviso", seccion: "actividad", clave: "fallos_acceso_24h",
+      magnitud: fallos24, titulo: "Fallos de acceso en 24 horas",
+      explicacion: fallos24 + " intentos rechazados en las últimas 24 horas.",
+      consejo: "Abre Actividad, filtra por acceso_fallido y comprueba si se " +
+        "concentran en una cuenta o dirección; bloquea la cuenta si es un ataque."
+    }));
+  }
+  if (bloqueos24 > 0 || accesosBloqueados24 > 0) {
+    avisos.push(conHuellaAviso({
+      nivel: "aviso", seccion: "usuarios", clave: "bloqueos_recientes_24h",
+      magnitud: bloqueos24 + accesosBloqueados24, titulo: "Bloqueos recientes",
+      explicacion: bloqueos24 + " cuentas bloqueadas y " + accesosBloqueados24 +
+        " intentos de acceso bloqueados en 24 horas.",
+      consejo: "Revisa en Actividad quién bloqueó qué cuenta y si el motivo " +
+        "sigue vigente antes de desbloquear a nadie."
+    }));
+  }
+  if (emision.deteccionesPrevias24Horas >= 20 &&
+      emision.detecciones24Horas <= emision.deteccionesPrevias24Horas * 0.4) {
+    avisos.push(conHuellaAviso({
+      nivel: "aviso", seccion: "salud", clave: "caida_detecciones_24h",
+      magnitud: emision.deteccionesPrevias24Horas - emision.detecciones24Horas,
+      titulo: "Posible caída de la emisión",
+      explicacion: "Las detecciones caen de " + emision.deteccionesPrevias24Horas +
+        " a " + emision.detecciones24Horas + " en 24 horas.",
+      consejo: "Escucha la radio ahora mismo; si no suena, revisa el servidor " +
+        "de emisión antes de tocar cuentas o datos."
+    }));
+  }
+  avisos.push(conHuellaAviso({
+    nivel: "info", seccion: "salud", clave: "emision_no_comprobable", magnitud: 1,
+    titulo: "Emisión no comprobable desde la API",
+    explicacion: emision.motivo,
+    consejo: "Comprueba la emisión escuchando la radio; las detecciones " +
+      "recientes son solo una señal indirecta de que alguien identifica temas."
+  }));
+  const limiteAlmacenamiento = 5 * 1000 * 1000 * 1000;
+  return respuesta(contexto.request, 200, {
+    estado: avisos.some(aviso => aviso.nivel !== "info") ? "con_avisos" : "ok",
+    generadoEn: ahora.toISOString(),
+    api: { estado: "ok", tiempoRespuestaMs: Date.now() - inicio },
+    baseDatos: {
+      estado: "ok",
+      conteos: {
+        usuarios: Number(fila?.usuarios) || 0,
+        bloqueados: Number(fila?.bloqueados) || 0,
+        sesiones: Number(fila?.sesiones) || 0,
+        sesionesActivas: Number(fila?.sesiones_activas) || 0,
+        canciones: Number(fila?.canciones) || 0,
+        cancionesBorradas: Number(fila?.canciones_borradas) || 0,
+        estadisticas: Number(fila?.estadisticas) || 0,
+        ajustes: Number(fila?.ajustes) || 0,
+        detecciones: Number(fila?.detecciones) || 0,
+        actividad: Number(fila?.actividad) || 0,
+        recuperaciones: Number(fila?.recuperaciones) || 0,
+        intentosAcceso: Number(fila?.intentos_acceso) || 0
+      },
+      tamanoBytes,
+      tamanoEstimadoBytes: bytesEstimados,
+      fuenteTamano: tamanoBytes === null ? "estimacion" : "pragma",
+      metodoEstimacion: "Suma de longitudes de texto guardadas más un margen " +
+        "fijo por fila; no incluye índices ni espacio libre interno de D1."
+    },
+    emision,
+    correoRecuperacion: configuracionCorreoRecuperacion(contexto.env).activa,
+    actividad24Horas: {
+      eventos: eventos24, fallosAcceso: fallos24,
+      bloqueos: bloqueos24, accesosBloqueados: accesosBloqueados24
+    },
+    limites: {
+      referencia: "Plan gratuito de Cloudflare, como referencia; esta API no " +
+        "puede leer el uso facturado real de la cuenta.",
+      trabajadores: {
+        peticionesDia: 100000,
+        usoEstimadoDia: eventos24,
+        esCotaInferior: true,
+        porcentajeEstimado: Math.round(eventos24 / 100000 * 10000) / 100,
+        nota: "El uso estimado cuenta solo eventos de actividad de 24 horas; " +
+          "las peticiones reales son más."
+      },
+      baseDatos: {
+        almacenamientoBytes: limiteAlmacenamiento,
+        usoBytes: tamanoUsado,
+        porcentaje: Math.round(tamanoUsado / limiteAlmacenamiento * 10000) / 100,
+        filasLeidasDia: 5000000,
+        filasEscritasDia: 100000,
+        usoFilasLeidasDia: null,
+        usoFilasEscritasDia: null,
+        nota: "D1 no expone aquí filas leídas o escritas del día; quedan como " +
+          "desconocidas, no como cero."
+      }
+    },
+    avisos,
+    retencionActividad: retencionActividad(ahora)
+  });
+}
+
+function sesionPublicaAdmin(fila, administrador, ahora = new Date()) {
+  const ultimoUso = fila.ultimo_uso_en || fila.creado_en;
+  return {
+    identificador: fila.identificador,
+    usuario: {
+      identificador: fila.usuario,
+      correo: fila.correo,
+      nombre: fila.nombre_visible || "",
+      rol: fila.rol,
+      bloqueado: fila.bloqueado === 1 || fila.bloqueado === true
+    },
+    dispositivo: fila.dispositivo || "",
+    ip: fila.ip || "",
+    creadoEn: fila.creado_en,
+    ultimoUsoEn: fila.ultimo_uso_en || null,
+    caducaEn: fila.caduca_en,
+    actual: fila.identificador === administrador.sesion,
+    inactiva: Date.parse(ultimoUso) <
+      ahora.getTime() - DIAS_SESION_INACTIVA * 24 * 60 * 60 * 1000
+  };
+}
+
+async function listaSesionesAdmin(contexto, base, administrador) {
+  const ahora = new Date();
+  const filaTotal = await base.prepare(
+    "SELECT COUNT(*) AS total FROM sesiones WHERE caduca_en > ?"
+  ).bind(ahora.toISOString()).first();
+  const total = Number(filaTotal?.total) || 0;
+  const filas = (await base.prepare(
+    "SELECT s.identificador, s.usuario, s.dispositivo, s.ip, s.creado_en, " +
+    "s.ultimo_uso_en, s.caduca_en, u.correo, u.nombre_visible, u.rol, u.bloqueado " +
+    "FROM sesiones s JOIN usuarios u ON u.identificador = s.usuario " +
+    "WHERE s.caduca_en > ? " +
+    "ORDER BY COALESCE(s.ultimo_uso_en, s.creado_en) DESC, s.creado_en DESC LIMIT ?"
+  ).bind(ahora.toISOString(), MAXIMO_SESIONES_ADMIN).all()).results || [];
+  return respuesta(contexto.request, 200, {
+    sesiones: filas.map(fila => sesionPublicaAdmin(fila, administrador, ahora)),
+    total,
+    limite: MAXIMO_SESIONES_ADMIN,
+    truncado: total > filas.length,
+    sesionActual: administrador.sesion || null,
+    retencionActividad: retencionActividad(ahora)
+  });
+}
+
+async function revocarSesionesAdminGeneral(contexto, base, administrador, datos) {
+  const alcance = datos?.alcance;
+  if (!["una", "todas_menos_actual", "cuenta"].includes(alcance)) {
+    return error(contexto.request, 400,
+      "El alcance debe ser «una», «todas_menos_actual» o «cuenta».");
+  }
+  const incluirActual = datos.incluirActual === true;
+  let objetivo = null;
+  let condicion = "";
+  const valores = [];
+  if (alcance === "una") {
+    const sesion = typeof datos.sesion === "string" ? datos.sesion.trim().toLowerCase() : "";
+    if (!/^[a-f0-9]{32}$/.test(sesion)) {
+      return error(contexto.request, 400, "Indica la sesión a revocar.");
+    }
+    if (sesion === administrador.sesion && !incluirActual) {
+      return errorConCodigo(contexto.request, 409,
+        "Esa es tu sesión actual. Confirma con incluirActual para revocarla.",
+        "confirmacion_requerida");
+    }
+    const fila = await base.prepare(
+      "SELECT s.identificador, u.identificador AS usuario, u.correo FROM sesiones s " +
+      "JOIN usuarios u ON u.identificador = s.usuario WHERE s.identificador = ?"
+    ).bind(sesion).first();
+    if (!fila) return error(contexto.request, 404, "Sesión no encontrada.");
+    objetivo = { identificador: fila.usuario, correo: fila.correo };
+    condicion = "identificador = ?";
+    valores.push(sesion);
+  } else if (alcance === "cuenta") {
+    const usuarioObjetivo = typeof datos.usuario === "string"
+      ? datos.usuario.trim().toLowerCase() : "";
+    if (!/^[a-f0-9]{32}$/.test(usuarioObjetivo)) {
+      return error(contexto.request, 400, "Indica la cuenta cuyas sesiones revocar.");
+    }
+    objetivo = await obtenerObjetivoAdmin(base, usuarioObjetivo);
+    if (!objetivo) return error(contexto.request, 404, "Usuario no encontrado.");
+    condicion = incluirActual ? "usuario = ?" : "usuario = ? AND identificador <> ?";
+    valores.push(usuarioObjetivo);
+    if (!incluirActual) valores.push(administrador.sesion || "");
+  } else {
+    condicion = incluirActual ? "1 = 1" : "identificador <> ?";
+    if (!incluirActual) valores.push(administrador.sesion || "");
+  }
+  const filaTotal = await base.prepare(
+    "SELECT COUNT(*) AS total, " +
+    "SUM(CASE WHEN identificador = ? THEN 1 ELSE 0 END) AS incluye_actual " +
+    "FROM sesiones WHERE " + condicion
+  ).bind(administrador.sesion || "", ...valores).first();
+  const revocadas = Number(filaTotal?.total) || 0;
+  const sesionActualRevocada = Number(filaTotal?.incluye_actual) > 0;
+  await base.prepare("DELETE FROM sesiones WHERE " + condicion).bind(...valores).run();
+  await registrarActividad(base, contexto.request, {
+    tipo: "admin_revocar_sesiones", resultado: "correcto",
+    actor: administrador.identificador, actorCorreo: administrador.correo,
+    objetivo: objetivo ? objetivo.identificador : "",
+    objetivoCorreo: objetivo ? objetivo.correo : "",
+    dispositivo: administrador.sesion_dispositivo,
+    detalle: {
+      cantidad: revocadas, alcance,
+      sesion: alcance === "una" ? datos.sesion.trim().toLowerCase() : null,
+      incluyoActual: sesionActualRevocada
+    }
+  });
+  return respuesta(contexto.request, 200, {
+    estado: "sesiones revocadas", revocadas, alcance,
+    sesionActualRevocada, retencionActividad: retencionActividad()
+  });
+}
+
+async function fichaUsuarioAdmin(contexto, base, administrador, identificador) {
+  const fila = await filaUsuarioEnriquecido(base, identificador);
+  if (!fila) return error(contexto.request, 404, "Usuario no encontrado.");
+  const ahora = new Date();
+  const diaMs = 24 * 60 * 60 * 1000;
+  const canciones = (await base.prepare(
+    "SELECT artista, titulo, portada, genero, album, sello, anio, me_gusta, " +
+    "reproducciones, primera_vez_en, ultima_vez_en, actualizado_en, " +
+    "LENGTH(letra) AS caracteres_letra FROM canciones WHERE usuario = ? " +
+    "ORDER BY ultima_vez_en DESC LIMIT ?"
+  ).bind(identificador, MAXIMO_CANCIONES_FICHA).all()).results || [];
+  const filaBiblioteca = await base.prepare(
+    "SELECT (SELECT COUNT(*) FROM canciones WHERE usuario = ?) AS canciones, " +
+    "(SELECT COUNT(*) FROM canciones WHERE usuario = ? AND me_gusta = 1) AS me_gusta, " +
+    "(SELECT COALESCE(SUM(reproducciones), 0) FROM canciones WHERE usuario = ?) AS reproducciones, " +
+    "(SELECT COUNT(*) FROM canciones_borradas WHERE usuario = ?) AS borradas"
+  ).bind(identificador, identificador, identificador, identificador).first();
+  const detecciones = (await base.prepare(
+    "SELECT identificador, titulo, artista, genero, album, sello, lanzamiento, " +
+    "detectado_en FROM detecciones WHERE usuario = ? " +
+    "ORDER BY detectado_en DESC, rowid DESC LIMIT ?"
+  ).bind(identificador, MAXIMO_DETECCIONES_FICHA).all()).results || [];
+  const filaDetecciones = await base.prepare(
+    "SELECT COUNT(*) AS total, COUNT(DISTINCT clave) AS distintas, " +
+    "SUM(CASE WHEN detectado_en >= ? THEN 1 ELSE 0 END) AS ultimos_7_dias, " +
+    "SUM(CASE WHEN detectado_en >= ? THEN 1 ELSE 0 END) AS ultimos_30_dias, " +
+    "MIN(detectado_en) AS primera_en, MAX(detectado_en) AS ultima_en " +
+    "FROM detecciones WHERE usuario = ?"
+  ).bind(
+    new Date(ahora.getTime() - 7 * diaMs).toISOString(),
+    new Date(ahora.getTime() - 30 * diaMs).toISOString(),
+    identificador
+  ).first();
+  const estadisticas = (await base.prepare(
+    "SELECT dia, segundos_escucha, identificaciones, aciertos FROM estadisticas " +
+    "WHERE usuario = ? ORDER BY dia DESC LIMIT ?"
+  ).bind(identificador, MAXIMO_ESTADISTICAS_FICHA).all()).results || [];
+  const filaEstadisticas = await base.prepare(
+    "SELECT COUNT(*) AS dias, COALESCE(SUM(segundos_escucha), 0) AS segundos, " +
+    "COALESCE(SUM(identificaciones), 0) AS identificaciones, " +
+    "COALESCE(SUM(aciertos), 0) AS aciertos FROM estadisticas WHERE usuario = ?"
+  ).bind(identificador).first();
+  const ajustes = (await base.prepare(
+    "SELECT clave, valor, actualizado_en FROM ajustes WHERE usuario = ? " +
+    "ORDER BY clave ASC LIMIT ?"
+  ).bind(identificador, MAXIMO_AJUSTES_FICHA).all()).results || [];
+  const filaAjustes = await base.prepare(
+    "SELECT COUNT(*) AS total FROM ajustes WHERE usuario = ?"
+  ).bind(identificador).first();
+  const totalCanciones = Number(filaBiblioteca?.canciones) || 0;
+  const totalDetecciones = Number(filaDetecciones?.total) || 0;
+  const totalEstadisticas = Number(filaEstadisticas?.dias) || 0;
+  const totalAjustes = Number(filaAjustes?.total) || 0;
+  await registrarActividad(base, contexto.request, {
+    tipo: "admin_consultar_ficha", resultado: "correcto",
+    actor: administrador.identificador, actorCorreo: administrador.correo,
+    objetivo: identificador, objetivoCorreo: fila.correo,
+    dispositivo: administrador.sesion_dispositivo,
+    detalle: { canciones: canciones.length, detecciones: detecciones.length }
+  });
+  return respuesta(contexto.request, 200, {
+    usuario: {
+      ...perfilEnriquecido(fila),
+      foto: typeof fila.foto_perfil === "string" && fila.foto_perfil ? fila.foto_perfil : null
+    },
+    biblioteca: {
+      totales: {
+        canciones: totalCanciones,
+        meGusta: Number(filaBiblioteca?.me_gusta) || 0,
+        reproducciones: Number(filaBiblioteca?.reproducciones) || 0,
+        borradas: Number(filaBiblioteca?.borradas) || 0
+      },
+      canciones: canciones.map(cancion => ({
+        artista: cancion.artista,
+        titulo: cancion.titulo,
+        meGusta: cancion.me_gusta === 1 || cancion.me_gusta === true,
+        favorito: cancion.me_gusta === 1 || cancion.me_gusta === true,
+        veces: Number(cancion.reproducciones) || 0,
+        genero: cancion.genero || "",
+        album: cancion.album || "",
+        sello: cancion.sello || "",
+        lanzamiento: cancion.anio || "",
+        caratula: cancion.portada || "",
+        primeraVezEn: cancion.primera_vez_en || null,
+        ultimaVezEn: cancion.ultima_vez_en || null,
+        actualizadoEn: Number(cancion.actualizado_en) || 0,
+        tieneLetra: Number(cancion.caracteres_letra) > 0,
+        caracteresLetra: Number(cancion.caracteres_letra) || 0
+      })),
+      limite: MAXIMO_CANCIONES_FICHA,
+      truncado: totalCanciones > canciones.length
+    },
+    detecciones: {
+      totales: {
+        total: totalDetecciones,
+        distintas: Number(filaDetecciones?.distintas) || 0,
+        ultimos7Dias: Number(filaDetecciones?.ultimos_7_dias) || 0,
+        ultimos30Dias: Number(filaDetecciones?.ultimos_30_dias) || 0,
+        primeraEn: filaDetecciones?.primera_en || null,
+        ultimaEn: filaDetecciones?.ultima_en || null
+      },
+      recientes: detecciones.map(deteccion => ({
+        identificador: deteccion.identificador,
+        titulo: deteccion.titulo,
+        artista: deteccion.artista,
+        genero: deteccion.genero || "",
+        album: deteccion.album || "",
+        sello: deteccion.sello || "",
+        lanzamiento: deteccion.lanzamiento || "",
+        detectadoEn: deteccion.detectado_en
+      })),
+      limite: MAXIMO_DETECCIONES_FICHA,
+      truncado: totalDetecciones > detecciones.length
+    },
+    estadisticas: {
+      totales: {
+        dias: totalEstadisticas,
+        segundosEscucha: Number(filaEstadisticas?.segundos) || 0,
+        identificaciones: Number(filaEstadisticas?.identificaciones) || 0,
+        aciertos: Number(filaEstadisticas?.aciertos) || 0
+      },
+      dias: estadisticas.map(estadistica => ({
+        dia: estadistica.dia,
+        segundosEscucha: Number(estadistica.segundos_escucha) || 0,
+        identificaciones: Number(estadistica.identificaciones) || 0,
+        aciertos: Number(estadistica.aciertos) || 0
+      })),
+      limite: MAXIMO_ESTADISTICAS_FICHA,
+      truncado: totalEstadisticas > estadisticas.length
+    },
+    ajustes: {
+      total: totalAjustes,
+      limite: MAXIMO_AJUSTES_FICHA,
+      truncado: totalAjustes > ajustes.length,
+      lista: ajustes.map(ajuste => {
+        const sensible = /contrasena|token|huella|secreto|clave|autorizacion|cookie/i
+          .test(ajuste.clave);
+        const valor = typeof ajuste.valor === "string" ? ajuste.valor : "";
+        return {
+          clave: ajuste.clave,
+          valor: sensible ? null : valor.slice(0, MAXIMO_CARACTERES_AJUSTE_FICHA),
+          redactado: sensible,
+          caracteres: valor.length,
+          valorTruncado: !sensible && valor.length > MAXIMO_CARACTERES_AJUSTE_FICHA,
+          actualizadoEn: ajuste.actualizado_en || null
+        };
+      })
+    },
+    retencionActividad: retencionActividad(ahora)
+  });
+}
+
+async function moderarUsuarioAdmin(contexto, base, administrador, identificador) {
+  const datos = await leerJson(contexto.request);
+  if (!datos) return error(contexto.request, 400, "Datos no válidos.");
+  const traducidos = {};
+  if (datos.accion !== undefined) {
+    const acciones = {
+      ocultar_ranking: { apareceEnRanking: false },
+      mostrar_ranking: { apareceEnRanking: true },
+      retirar_foto: { retirarFoto: true },
+      nombre_neutral: { nombreNeutral: true }
+    };
+    if (!acciones[datos.accion]) {
+      return error(contexto.request, 400,
+        "La acción debe ser «ocultar_ranking», «mostrar_ranking», " +
+        "«retirar_foto» o «nombre_neutral».");
+    }
+    Object.assign(traducidos, acciones[datos.accion]);
+  }
+  for (const campo of ["apareceEnRanking", "retirarFoto", "nombreNeutral"]) {
+    if (campo in datos) traducidos[campo] = datos[campo];
+  }
+  if (!Object.keys(traducidos).length) {
+    return error(contexto.request, 400, "No hay ninguna acción de moderación que aplicar.");
+  }
+  return editarUsuarioAdmin(contexto, base, administrador, identificador, traducidos);
+}
+
+async function exportacionAdmin(contexto, base, administrador) {
+  const ahora = new Date();
+  const retencion = retencionActividad(ahora);
+  await registrarActividad(base, contexto.request, {
+    tipo: "admin_exportar", resultado: "correcto",
+    actor: administrador.identificador, actorCorreo: administrador.correo,
+    objetivo: administrador.identificador, objetivoCorreo: administrador.correo,
+    dispositivo: administrador.sesion_dispositivo,
+    detalle: {
+      limiteUsuarios: MAXIMO_USUARIOS_EXPORTACION,
+      limiteActividad: MAXIMO_ACTIVIDAD_EXPORTACION
+    }
+  });
+  const filaTotales = await base.prepare(
+    "SELECT (SELECT COUNT(*) FROM usuarios) AS usuarios, " +
+    "(SELECT COUNT(*) FROM actividad WHERE creado_en >= ?) AS actividad"
+  ).bind(retencion.desde).first();
+  const totalUsuarios = Number(filaTotales?.usuarios) || 0;
+  const totalActividad = Number(filaTotales?.actividad) || 0;
+  const usuarios = (await base.prepare(
+    "SELECT identificador, correo, nombre_visible, rol, creado_en, ultimo_acceso_en, " +
+    "bloqueado, bloqueado_en, motivo_bloqueo, debe_cambiar_contrasena, " +
+    "aparece_en_ranking, foto_perfil, foto_actualizado_en FROM usuarios " +
+    "ORDER BY creado_en ASC, rowid ASC LIMIT ?"
+  ).bind(MAXIMO_USUARIOS_EXPORTACION).all()).results || [];
+  const actividad = ((await base.prepare(
+    "SELECT * FROM actividad WHERE creado_en >= ? " +
+    "ORDER BY creado_en DESC, rowid DESC LIMIT ?"
+  ).bind(retencion.desde, MAXIMO_ACTIVIDAD_EXPORTACION).all()).results || []).reverse();
+  const cab = cabeceras(contexto.request);
+  cab["Content-Disposition"] = "attachment; filename=\"kebrao-exportacion-" +
+    ahora.toISOString().slice(0, 10) + ".json\"";
+  return new Response(JSON.stringify({
+    exportadoEn: ahora.toISOString(),
+    retencionActividad: retencion,
+    limites: {
+      usuarios: MAXIMO_USUARIOS_EXPORTACION,
+      actividad: MAXIMO_ACTIVIDAD_EXPORTACION
+    },
+    totales: { usuarios: totalUsuarios, actividad: totalActividad },
+    truncado: {
+      usuarios: totalUsuarios > usuarios.length,
+      actividad: totalActividad > actividad.length
+    },
+    usuarios: usuarios.map(usuario => perfilPublico(usuario)),
+    actividad: actividad.map(eventoPublico)
+  }), { status: 200, headers: cab });
+}
+
+async function registrarCopia(contexto, base, usuario) {
+  const datos = await leerJson(contexto.request);
+  if (!datos || (datos.accion !== "exportada" && datos.accion !== "importada")) {
+    return error(contexto.request, 400,
+      "Indica la acción de copia: «exportada» o «importada».");
+  }
+  const detalle = {};
+  for (const campo of ["canciones", "bytes"]) {
+    if (datos[campo] !== undefined) {
+      if (!Number.isInteger(datos[campo]) || datos[campo] < 0 || datos[campo] > 100000000) {
+        return error(contexto.request, 400, "El campo «" + campo + "» no es válido.");
+      }
+      detalle[campo] = datos[campo];
+    }
+  }
+  if (datos.formato !== undefined) {
+    if (typeof datos.formato !== "string" || datos.formato.trim().length > 40) {
+      return error(contexto.request, 400, "El formato de copia no es válido.");
+    }
+    detalle.formato = datos.formato.trim();
+  }
+  const tipo = datos.accion === "exportada" ? "copia_exportada" : "copia_importada";
+  await registrarActividad(base, contexto.request, {
+    tipo, resultado: "correcto",
+    actor: usuario.identificador, actorCorreo: usuario.correo,
+    objetivo: usuario.identificador, objetivoCorreo: usuario.correo,
+    dispositivo: usuario.sesion_dispositivo, detalle
+  });
+  return respuesta(contexto.request, 201, { estado: "copia registrada", tipo });
 }
 
 function limiteActividad(valor, esHasta) {
@@ -1858,7 +2587,8 @@ async function actividadAdmin(contexto, base) {
     pagina,
     porPagina,
     paginas: Math.ceil(total / porPagina),
-    tipos: TIPOS_ACTIVIDAD
+    tipos: TIPOS_ACTIVIDAD,
+    retencionActividad: retencionActividad()
   });
 }
 
@@ -2089,66 +2819,82 @@ function avisosPatron(periodo, actual, anterior) {
     const antes = cancionesAnterior.get(cancion.clave)?.veces || 0;
     if (cancion.veces >= 5 && antes >= 1 && cancion.veces >= antes * 2 &&
         cancion.veces - antes >= 4) {
-      avisos.push({
-        nivel: "aviso",
+      avisos.push(conHuellaAviso({
+        nivel: "aviso", clave: "tema_disparado:" + cancion.clave.replace(/\n/g, "|"),
+        magnitud: cancion.veces,
         titulo: "Tema disparado: " + cancion.titulo,
         explicacion: "«" + cancion.titulo + "» de " + cancion.artista + " se ha detectado " +
           cancion.veces + " veces esta semana, frente a " + antes +
-          " la anterior. Conviene revisar si está sonando demasiado."
-      });
+          " la anterior. Conviene revisar si está sonando demasiado.",
+        consejo: "Revisa la rotación y baja la frecuencia de este tema si se " +
+          "está repitiendo más de lo buscado."
+      }));
       break;
     }
   }
   if (anterior.length >= 20 && actual.length <= anterior.length * 0.6) {
-    avisos.push({
-      nivel: "aviso",
+    avisos.push(conHuellaAviso({
+      nivel: "aviso", clave: "caida_detecciones_7d",
+      magnitud: anterior.length - actual.length,
       titulo: "Caída de detecciones",
       explicacion: "Esta semana hay " + actual.length + " detecciones frente a " +
         anterior.length + " la anterior, una caída de al menos el 40 %. " +
-        "Puede ser menos escucha con cuenta o un problema de identificación."
-    });
+        "Puede ser menos escucha con cuenta o un problema de identificación.",
+      consejo: "Comprueba que la radio suena y que identificar un tema guarda " +
+        "la detección; si ambas cosas van, es solo menos escucha."
+    }));
   }
   const variedadActual = variedadDetecciones(actual);
   const variedadAnterior = variedadDetecciones(anterior);
   if (actual.length >= 20 && anterior.length >= 20 &&
       variedadActual !== null && variedadAnterior !== null &&
       variedadAnterior - variedadActual >= 0.15) {
-    avisos.push({
-      nivel: "aviso",
+    avisos.push(conHuellaAviso({
+      nivel: "aviso", clave: "menos_variedad_rotacion",
+      magnitud: Math.round((variedadAnterior - variedadActual) * 100),
       titulo: "Menos variedad en la rotación",
       explicacion: "La proporción de temas distintos por detección ha bajado de " +
         Math.round(variedadAnterior * 100) + " % a " + Math.round(variedadActual * 100) +
-        " %. La emisión se está repitiendo más que la semana anterior."
-    });
+        " %. La emisión se está repitiendo más que la semana anterior.",
+      consejo: "Amplía la rotación o revisa si algún bloque se está repitiendo " +
+        "antes de que la variedad siga cayendo."
+    }));
   }
   const puntaActual = horaPunta(actual);
   const puntaAnterior = horaPunta(anterior);
   if (actual.length >= 20 && anterior.length >= 20 && puntaActual && puntaAnterior &&
       puntaActual.porcentaje >= 20 && puntaAnterior.porcentaje >= 20 &&
       Math.abs(puntaActual.hora - puntaAnterior.hora) >= 3) {
-    avisos.push({
-      nivel: "info",
+    avisos.push(conHuellaAviso({
+      nivel: "info", clave: "franja_fuerte_movida",
+      magnitud: Math.abs(puntaActual.hora - puntaAnterior.hora),
       titulo: "La franja fuerte se ha movido",
       explicacion: "La hora con más detecciones ha pasado de las " +
         textoHora(puntaAnterior.hora) + " a las " + textoHora(puntaActual.hora) +
-        " (hora de Madrid). Puede reflejar un cambio de horario de escucha o de programación."
-    });
+        " (hora de Madrid). Puede reflejar un cambio de horario de escucha o de programación.",
+      consejo: "Contrasta la nueva franja con la programación antes de mover " +
+        "bloques o directos."
+    }));
   }
   if (periodo.length < 10 || !actual.length || !anterior.length) {
-    avisos.push({
-      nivel: "info",
+    avisos.push(conHuellaAviso({
+      nivel: "info", clave: "patron_datos_insuficientes", magnitud: 1,
       titulo: "Datos insuficientes todavía",
       explicacion: "Con las detecciones actuales no se pueden sacar conclusiones fiables " +
         "sobre el patrón de emisión. Los datos empiezan con la app nueva y solo cuentan " +
-        "las identificaciones hechas con cuenta."
-    });
+        "las identificaciones hechas con cuenta.",
+      consejo: "Espera a acumular detecciones con cuenta y no toques la " +
+        "rotación basándote todavía en este patrón."
+    }));
   } else if (Math.min(actual.length, anterior.length) < 10) {
-    avisos.push({
-      nivel: "info",
+    avisos.push(conHuellaAviso({
+      nivel: "info", clave: "patron_comparacion_orientativa", magnitud: 1,
       titulo: "Comparación orientativa",
       explicacion: "Una de las dos semanas tiene menos de 10 detecciones, así que los " +
-        "cambios pueden deberse al azar. Mejor esperar a tener más datos antes de tocar la rotación."
-    });
+        "cambios pueden deberse al azar. Mejor esperar a tener más datos antes de tocar la rotación.",
+      consejo: "Espera a que ambas semanas superen las 10 detecciones antes " +
+        "de cambiar la rotación."
+    }));
   }
   return avisos.slice(0, 6);
 }
@@ -2359,7 +3105,8 @@ async function patronAdmin(contexto, base, administrador) {
       detecciones: Number(fila.detecciones) || 0,
       esYo: fila.identificador === administrador.identificador
     })),
-    ...calcularPatron(periodo, actual, anterior)
+    ...calcularPatron(periodo, actual, anterior),
+    retencionActividad: retencionActividad(ahora)
   });
 }
 
@@ -2719,6 +3466,12 @@ export async function onRequest(contexto) {
       "cambio_contrasena_requerido");
   }
 
+  if (ruta === "/api/copia/registro") {
+    if (peticion.method !== "POST") {
+      return error(peticion, 405, "Método no permitido para el registro de copia.");
+    }
+    return registrarCopia(contexto, base, usuario);
+  }
   if (ruta === "/api/sincronizacion") {
     try {
       if (peticion.method === "GET") return await sincronizar(contexto, base, usuario, null);
@@ -2861,6 +3614,54 @@ export async function onRequest(contexto) {
     }
     if (ruta === "/api/admin/patron" && peticion.method === "GET") {
       return patronAdmin(contexto, base, usuario);
+    }
+    if (ruta === "/api/admin/salud" && peticion.method === "GET") {
+      return saludAdmin(contexto, base, usuario);
+    }
+    if (ruta === "/api/admin/exportacion" && peticion.method === "GET") {
+      return exportacionAdmin(contexto, base, usuario);
+    }
+    if (ruta === "/api/admin/sesiones" && peticion.method === "GET") {
+      return listaSesionesAdmin(contexto, base, usuario);
+    }
+    if (ruta === "/api/admin/sesiones/revocar" && peticion.method === "POST") {
+      const datos = await leerJson(peticion);
+      return datos ? revocarSesionesAdminGeneral(contexto, base, usuario, datos)
+        : error(peticion, 400, "Datos no válidos.");
+    }
+    if (ruta === "/api/admin/sesiones" && peticion.method === "DELETE") {
+      const parametros = new URL(peticion.url).searchParams;
+      return revocarSesionesAdminGeneral(contexto, base, usuario, {
+        alcance: parametros.get("alcance") || "",
+        usuario: parametros.get("usuario") || "",
+        sesion: parametros.get("sesion") || "",
+        incluirActual: parametros.get("incluirActual") === "1" ||
+          parametros.get("incluirActual") === "true"
+      });
+    }
+    const coincidenciaSesionAdmin = ruta.match(
+      /^\/api\/admin\/sesiones\/([a-f0-9]{32})$/
+    );
+    if (coincidenciaSesionAdmin && peticion.method === "DELETE") {
+      const parametros = new URL(peticion.url).searchParams;
+      return revocarSesionesAdminGeneral(contexto, base, usuario, {
+        alcance: "una",
+        sesion: coincidenciaSesionAdmin[1],
+        incluirActual: parametros.get("incluirActual") === "1" ||
+          parametros.get("incluirActual") === "true"
+      });
+    }
+    const coincidenciaFicha = ruta.match(
+      /^\/api\/admin\/usuarios\/([a-f0-9]{32})\/ficha$/
+    );
+    if (coincidenciaFicha && peticion.method === "GET") {
+      return fichaUsuarioAdmin(contexto, base, usuario, coincidenciaFicha[1]);
+    }
+    const coincidenciaModeracion = ruta.match(
+      /^\/api\/admin\/usuarios\/([a-f0-9]{32})\/moderacion$/
+    );
+    if (coincidenciaModeracion && peticion.method === "POST") {
+      return moderarUsuarioAdmin(contexto, base, usuario, coincidenciaModeracion[1]);
     }
     const coincidenciaSesiones = ruta.match(
       /^\/api\/admin\/usuarios\/([a-f0-9]{32})\/sesiones(?:\/([a-f0-9]{32}))?$/

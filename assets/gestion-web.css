@@ -388,3 +388,59 @@ html{scrollbar-gutter:stable}
   .gestion-alerta{padding:13px 14px}
   .gestion-alerta .gestion-boton{flex:1 1 100%}
 }
+.gestion-navegacion{display:flex;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.gestion-navegacion::-webkit-scrollbar{display:none}
+.gestion-pestana{flex:1 0 auto;min-width:82px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.gestion-pestana-insignia{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--aviso);color:#2b1d00;font:850 11px/20px var(--mono);text-align:center}
+.gestion-pestana.activa .gestion-pestana-insignia{background:#2b1d00;color:var(--aviso)}
+.gestion-alerta.nivel-error{border-color:var(--peligro);background:var(--peligro-suave)}
+.gestion-alerta-consejo{color:var(--text)!important;border-left:3px solid var(--accent);padding-left:10px;margin-top:8px!important}
+.gestion-alerta-empeorado{color:var(--aviso)!important;font-weight:800}
+.gestion-alerta-botones{display:flex;flex-wrap:wrap;gap:8px;flex:0 1 auto}
+.gestion-descartados{border:1px dashed var(--stroke2);border-radius:14px;padding:12px 14px}
+.gestion-descartados-cabecera{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.gestion-descartados-lista{display:grid;gap:8px;margin-top:12px}
+.gestion-descartado{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--stroke);background:var(--surface3);border-radius:12px;padding:10px 12px;min-width:0}
+.gestion-descartado-texto{color:var(--muted);font-size:14px;line-height:1.5;flex:1 1 200px;overflow-wrap:anywhere}
+.gestion-control-botones{flex:0 1 auto}
+.gestion-salud-avisos{display:grid;gap:10px;margin-top:14px}
+.gestion-salud-calma{color:var(--muted);font-size:14px;line-height:1.55;border:1px solid var(--stroke);background:var(--surface3);border-radius:14px;padding:13px 15px;overflow-wrap:anywhere}
+.gestion-salud-rejilla{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+@media(min-width:700px){.gestion-salud-rejilla{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1020px){.gestion-salud-rejilla{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.gestion-salud-tarjeta{border:1px solid var(--stroke);background:var(--surface3);border-radius:16px;padding:15px;min-width:0;display:grid;gap:4px;align-content:start}
+.gestion-salud-tarjeta.tono-bien{border-color:rgba(200,255,46,.55)}
+.gestion-salud-tarjeta.tono-aviso{border-color:var(--aviso);background:var(--aviso-suave)}
+.gestion-salud-tarjeta.tono-error{border-color:var(--peligro);background:var(--peligro-suave)}
+.gestion-salud-etiqueta{color:var(--muted);font:700 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;overflow-wrap:anywhere}
+.gestion-salud-estado{color:var(--accent);font:850 21px/1.2 var(--mono);overflow-wrap:anywhere}
+.gestion-salud-tarjeta.tono-aviso .gestion-salud-estado{color:var(--aviso)}
+.gestion-salud-tarjeta.tono-error .gestion-salud-estado{color:var(--peligro)}
+.gestion-salud-tarjeta.tono-info .gestion-salud-estado{color:var(--text)}
+.gestion-salud-detalle{color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.gestion-salud-limites{margin-top:20px}
+.gestion-salud-limites:empty{display:none}
+.gestion-salud-limites-rejilla{margin-top:12px}
+.gestion-herramientas-sesiones{margin-top:16px}
+.gestion-sesiones-vivas{display:grid;gap:0}
+.gestion-sesion-botones{display:flex;flex-wrap:wrap;gap:8px;flex:0 1 auto}
+.gestion-ficha-fondo{margin-top:6px}
+.gestion-ficha-temas{display:grid;gap:8px;margin-top:12px}
+.gestion-ficha-tema{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--stroke);background:var(--surface3);border-radius:13px;padding:11px 13px;min-width:0}
+.gestion-ficha-tema-detalle{color:var(--muted);font:12px/1.5 var(--mono);overflow-wrap:anywhere}
+.gestion-moderacion-titulo{margin-top:22px}
+@media(max-width:480px){
+  .gestion-pestana{min-width:76px;font-size:12.5px;padding:10px 6px}
+  .gestion-alerta-botones{flex:1 1 100%}
+  .gestion-alerta-botones .gestion-boton{flex:1 1 130px}
+  .gestion-sesion-botones{flex:1 1 100%}
+  .gestion-sesion-botones .gestion-boton{flex:1 1 130px}
+  .gestion-control-botones{flex:1 1 100%}
+  .gestion-salud-tarjeta{padding:13px}
+  .gestion-salud-estado{font-size:18px}
+}
+@media(max-width:380px){
+  .gestion-pestana{min-width:70px;font-size:12px;padding:10px 4px}
+  .gestion-salud-rejilla{gap:8px}
+  .gestion-descartado{padding:10px}
+}

@@ -985,7 +985,7 @@ comprobar(primeraPaginaActividad.estado === 200 &&
   segundaPaginaActividad.datos.eventos[0].identificador !==
     primeraPaginaActividad.datos.eventos[0].identificador &&
   JSON.stringify(primeraPaginaActividad.datos.tipos) === JSON.stringify(_pruebas.TIPOS_ACTIVIDAD) &&
-  primeraPaginaActividad.datos.tipos.length === 22 &&
+  primeraPaginaActividad.datos.tipos.length === 30 &&
   primeraPaginaActividad.datos.tipos.includes("cambio_ranking") &&
   primeraPaginaActividad.datos.tipos.includes("cambio_foto"),
   "actividad admin pagina, filtra por tipo y devuelve los tipos");
