@@ -7,7 +7,7 @@ import android.view.animation.DecelerateInterpolator
 
 object Transiciones {
 
-    val interpoladorSuave = DecelerateInterpolator(1.6f)
+    val interpoladorSuave = DecelerateInterpolator(1.4f)
 
     fun movimientoReducido(contexto: Context): Boolean =
         Settings.Global.getFloat(
@@ -19,7 +19,9 @@ object Transiciones {
             if (movimientoReducido(actividad)) {
                 actividad.overridePendingTransition(0, 0)
             } else {
-                actividad.overridePendingTransition(R.anim.fundido_entrada, R.anim.fundido_salida)
+                actividad.overridePendingTransition(
+                    android.R.anim.fade_in, android.R.anim.fade_out
+                )
             }
         } catch (_: Exception) {
         }

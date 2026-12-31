@@ -2275,6 +2275,40 @@ async function rankingPublico(contexto, base) {
     }
   };
   const categorias = {};
+  const filasRacha = (await base.prepare(
+    "SELECT e.usuario AS usuario, u.nombre_visible AS nombre, u.foto_perfil AS foto, e.dia AS dia " +
+    "FROM estadisticas e JOIN usuarios u ON u.identificador = e.usuario WHERE " + visible +
+    " AND e.segundos_escucha > 0 AND e.dia <= ?" + (esSemana ? " AND e.dia >= ?" : "") +
+    " ORDER BY e.usuario ASC, e.dia DESC"
+  ).bind(...(esSemana ? [hoyMadrid, diaLimite] : [hoyMadrid])).all()).results || [];
+  const porUsuarioRacha = new Map();
+  for (const fila of filasRacha) {
+    if (!porUsuarioRacha.has(fila.usuario)) {
+      porUsuarioRacha.set(fila.usuario, { nombre: fila.nombre, foto: fila.foto, dias: [] });
+    }
+    porUsuarioRacha.get(fila.usuario).dias.push(fila.dia);
+  }
+  const ayerMadrid = new Date(Date.UTC(partesHoy[0], partesHoy[1] - 1, partesHoy[2] - 1))
+    .toISOString().slice(0, 10);
+  categorias.racha = [...porUsuarioRacha.values()].map(entrada => {
+    const dias = new Set(entrada.dias);
+    let cursor = dias.has(hoyMadrid) ? hoyMadrid : ayerMadrid;
+    let valor = 0;
+    while (dias.has(cursor)) {
+      valor++;
+      const partes = cursor.split("-").map(Number);
+      cursor = new Date(Date.UTC(partes[0], partes[1] - 1, partes[2] - 1))
+        .toISOString().slice(0, 10);
+    }
+    return {
+      nombre: String(entrada.nombre || "").trim() || "Oyente KEBRAO",
+      foto: typeof entrada.foto === "string" && entrada.foto ? entrada.foto : null,
+      valor
+    };
+  }).filter(entrada => entrada.valor > 0)
+    .sort((a, b) => b.valor - a.valor || a.nombre.localeCompare(b.nombre, "es"))
+    .slice(0, MAXIMO_RANKING_POR_CATEGORIA)
+    .map((entrada, indice) => ({ posicion: indice + 1, ...entrada }));
   for (const [categoria, consulta] of Object.entries(consultas)) {
     const filas = (await base.prepare(consulta.sql).bind(...consulta.valores).all()).results || [];
     categorias[categoria] = filas

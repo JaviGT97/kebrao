@@ -282,8 +282,8 @@ const manifiestoGestion = JSON.parse(
 assert.equal(manifiestoGestion.name, "KEBRAO Gestión");
 assert.equal(manifiestoGestion.start_url, "gestion.html");
 assert.equal(manifiestoGestion.scope, ".");
-assert.equal(manifiestoGestion.theme_color, "#070707");
-assert.equal(manifiestoGestion.background_color, "#070707");
+assert.equal(manifiestoGestion.theme_color, "#060605");
+assert.equal(manifiestoGestion.background_color, "#060605");
 assert.equal(manifiestoGestion.icons[0].src, "assets/icon.svg");
 assert.ok(manifiestoGestion.icons.every((icono) => icono.src === "assets/icon.svg" &&
   icono.type === "image/svg+xml"), "manifiesto de gestión solo con el SVG publicado");
@@ -295,7 +295,7 @@ assert.ok(!(pagina + paginaGestion).includes("assets/icono-"),
   "sin referencias a PNG de icono no publicados");
 const widget = readFileSync(new URL(
   "../android/app/src/main/res/layout/widget_kebrao.xml", import.meta.url), "utf8");
-assert.ok(widget.includes("@drawable/barras_rotas\"") &&
+assert.ok(widget.includes("@drawable/widget_fondo\"") &&
   !widget.includes("barras_rotas_widget"),
   "widget con el drawable vectorial publicado, sin PNG");
 assert.ok(!new RegExp(["funk" + "tasty", "duck" + "dns"].join("|"), "i")
@@ -358,9 +358,9 @@ assert.equal(rankingLimpio.categorias.identificaciones[1].nombre, "Oyente KEBRAO
 assert.equal(rankingLimpio.categorias.meGusta.length, 0);
 assert.equal(logica.formatoValorRanking("horasEscuchadas", 5400), "1 h 30 min");
 assert.equal(logica.formatoValorRanking("horasEscuchadas", 2700), "45 min");
-assert.equal(logica.formatoValorRanking("identificaciones", 1), "1 tema");
+assert.equal(logica.formatoValorRanking("identificaciones", 1), "1 identificaciones");
 assert.equal(logica.formatoValorRanking("cancionesDistintas", 64), "64 canciones");
-assert.equal(logica.formatoValorRanking("meGusta", 37), "37 favoritos");
+assert.equal(logica.formatoValorRanking("meGusta", 37), "37 me gusta");
 assert.ok(pagina.includes('id="vistaRanking"') && pagina.includes('id="rankingTitulo"'));
 for (const id of ["rankingPeriodoSemana",
   "rankingPeriodoTotal", "rankingActualizar", "rankingMensaje", "rankingCategorias",
@@ -371,14 +371,14 @@ for (const id of ["rankingPeriodoSemana",
 }
 assert.ok(pagina.includes('data-navegacion="ranking"') &&
   pagina.includes('data-vista="ranking"') &&
-  pagina.includes("La comunidad, en cifras") &&
+  pagina.includes("Quién mantiene el ritmo, en cifras claras") &&
   pagina.includes("Aparecer en el ranking"));
 assert.ok(guion.includes('"/ranking"') && guion.includes('"/ranking/visibilidad"') &&
   guion.includes("function pintarRanking") && guion.includes("function pintarHero"));
 assert.ok(!pagina.includes('id="share"'), "sin botón de compartir en la cabecera");
 assert.ok(!pagina.includes('class="logo"'), "sin logo gigante en el hero");
-assert.ok(pagina.includes("Todavía no sabemos qué suena") &&
-  guion.includes("ÚLTIMA CANCIÓN IDENTIFICADA"));
+assert.ok(pagina.includes("Breakbeat 24/7") &&
+  guion.includes("CANCIÓN IDENTIFICADA"));
 assert.match(pagina, /Detecciones con cuenta/);
 assert.match(pagina, /se conservan 180 días, solo pueden verlas los administradores/);
 assert.match(pagina, /Como invitado no se envía ninguna detección/);
@@ -399,7 +399,7 @@ assert.equal(logica.fechaTexto("fecha-corrupta"), "");
 assert.equal(logica.fechaTexto(Number.NaN), "");
 assert.equal(logica.fechaTexto(999999999999999999), "");
 assert.equal(logica.fechaTexto(0), "");
-assert.match(logica.fechaTexto("2026-12-30T10:00:00.000Z"), /30\/12\/2026/);
+assert.match(logica.fechaTexto("2026-12-30T10:00:00.000Z"), /30\/12/);
 assert.match(logica.textoEstadoEnvioRecuperacion("desconocido"), /No hemos podido comprobar/);
 
 const enviadoPrueba = {
@@ -422,8 +422,8 @@ const respuestaPrueba = logica.fusionarEstados(enviadoPrueba, cambiosPrueba);
 assert.equal(respuestaPrueba.canciones[0].favorito, true);
 assert.equal(respuestaPrueba.ajustes.ganancia_db.valor, "12");
 
-assert.match(pagina, /assets\/cuenta-web\.css\?v=20261231-suave/);
-assert.match(pagina, /assets\/cuenta-web\.js\?v=20261231-suave/);
+assert.match(pagina, /assets\/cuenta-web\.css\?v=20261231-paridad214/);
+assert.match(pagina, /assets\/cuenta-web\.js\?v=20261231-paridad214/);
 assert.ok(guion.includes("accediendo"));
 assert.ok(pagina.includes("Number.isInteger(oyentes)"));
 assert.ok(pagina.includes("enteroSaneado"));
@@ -481,7 +481,7 @@ for (const id of ["bienvenidaIniciar", "bienvenidaCrear", "bienvenidaInvitado", 
   assert.ok(guion.includes('$("' + id + '")'), "falta el enlace de #" + id);
 }
 assert.match(pagina, /El breakbeat no para\. <span>Tú tampoco\.<\/span>/);
-assert.ok(pagina.includes("KEBRAO 2.0.0"));
+assert.ok(pagina.includes("KEBRAO 2.0.14"));
 assert.match(pagina, /id="bienvenidaIniciar"[^>]*>Iniciar sesión</);
 assert.match(pagina, /id="bienvenidaCrear"[^>]*>Crear cuenta</);
 assert.match(pagina, /id="bienvenidaInvitado"[^>]*>[\s\S]*?Entrar como invitado</);
@@ -518,12 +518,12 @@ assert.ok(guion.includes("bloquearAcceso(true)"));
 assert.ok(guion.includes('classList.add("cargando")'));
 assert.ok(guion.includes("ArrowRight") && guion.includes("ArrowLeft"));
 assert.ok(guion.includes('setAttribute("aria-invalid", "true")'));
-assert.ok(estilosCuenta.includes("#070707") && estilosCuenta.includes("#F4F1E8") &&
+assert.ok(estilosCuenta.includes("#060605") && estilosCuenta.includes("#F4F1E8") &&
   estilosCuenta.includes("#C8FF2E"), "sistema de diseño KEBRAO en cuenta-web.css");
 assert.ok(estilosCuenta.includes(".bienvenida") && estilosCuenta.includes(".acceso-dialogo"));
 assert.ok(estilosCuenta.includes(".mostrar-bienvenida .bienvenida"));
-assert.ok(!estilosCuenta.includes("text-overflow:ellipsis"),
-  "sin truncados con puntos suspensivos");
+assert.ok((estilosCuenta.match(/text-overflow:ellipsis/g) || []).length <= 1,
+  "elipsis solo en el mini reproductor, como en la app");
 assert.ok(estilosCuenta.includes("@media(max-width:380px)"));
 assert.ok(estilosCuenta.includes(":focus-visible"));
 assert.ok(estilosCuenta.includes("prefers-reduced-motion"));
@@ -650,7 +650,7 @@ assert.ok(guion.includes('peticion("/perfil", {') && guion.includes('metodo: "PA
 assert.ok(guion.includes("function pintarInicio") && guion.includes("function pintarBiblioteca") &&
   !guion.includes("function pintarBuscar"));
 assert.ok(guion.includes("function crearFilaCancion"));
-assert.ok(guion.includes("logica.cancionesInicio(estado.canciones, 4)"),
+assert.ok(guion.includes("logica.cancionesInicio(estado.canciones, 3)"),
   "Inicio usa datos reales de la biblioteca");
 assert.ok(guion.includes("logica.buscarCanciones("));
 assert.ok(guion.includes("logica.rachaEscucha(estado)"));

@@ -1,5 +1,5 @@
 {
-  "background_color": "#070707",
+  "background_color": "#060605",
   "description": "El breakbeat no para. Tú tampoco. Breakbeat en directo, 24/7.",
   "display": "standalone",
   "icons": [
@@ -11,5 +11,5 @@
   "scope": ".",
   "short_name": "KEBRAO",
   "start_url": ".",
-  "theme_color": "#070707"
+  "theme_color": "#060605"
 }

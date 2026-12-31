@@ -844,7 +844,7 @@
       if (Number.isNaN(fecha.getTime())) return "";
       try {
         return new Intl.DateTimeFormat("es-ES", {
-          day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
+          day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
         }).format(fecha);
       } catch {
         return "";
@@ -1070,7 +1070,7 @@
       const tope = Math.max(0, Math.floor(numeroSeguro(limite, 4)));
       return {
         favoritos: favoritos.slice(0, tope),
-        recientes: recientes.slice(0, tope),
+        recientes: recientes.filter(cancion => !cancion.favorito).slice(0, tope),
         totalFavoritos: favoritos.length,
         totalHistorial: limpias.filter(cancion => !cancion.favorito).length,
         total: limpias.length
@@ -1100,7 +1100,7 @@
         ? datos.categorias : {};
       const categorias = {};
       for (const clave of ["identificaciones", "horasEscuchadas", "meGusta",
-        "cancionesDistintas"]) {
+        "racha", "cancionesDistintas"]) {
         categorias[clave] = (Array.isArray(categoriasCrudas[clave])
           ? categoriasCrudas[clave] : [])
           .map(entrada => entrada && typeof entrada === "object" ? {
@@ -1136,13 +1136,16 @@
         return horas + " h" + (resto ? " " + resto + " min" : "");
       }
       if (categoria === "identificaciones") {
-        return numero + (cantidad === 1 ? " tema" : " temas");
+        return numero + " identificaciones";
       }
       if (categoria === "cancionesDistintas") {
         return numero + (cantidad === 1 ? " canción" : " canciones");
       }
+      if (categoria === "racha") {
+        return numero + (cantidad === 1 ? " día" : " días");
+      }
       if (categoria === "meGusta") {
-        return numero + (cantidad === 1 ? " favorito" : " favoritos");
+        return numero + " me gusta";
       }
       return numero;
     }
@@ -3168,14 +3171,16 @@
   }
 
   const CATEGORIAS_RANKING = [
-    ["identificaciones", "Cazadores de temas",
-      "Temas identificados con la app, con cuenta."],
-    ["horasEscuchadas", "Horas de radio",
-      "Tiempo de escucha sincronizado con la cuenta."],
-    ["meGusta", "Coleccionistas de favoritos",
-      "Temas guardados en Me gusta; en 7 días cuentan los actualizados esa semana."],
-    ["cancionesDistintas", "Oído variado",
-      "Canciones distintas identificadas, sin repetir."]
+    ["identificaciones", "Canciones identificadas",
+      "Quién pone nombre a lo que suena, con constancia y buen oído."],
+    ["horasEscuchadas", "Horas de escucha",
+      "El tiempo de radio que acumula cada oyente de la comunidad."],
+    ["meGusta", "Me gusta",
+      "Canciones guardadas como favoritas en la biblioteca de cada cuenta."],
+    ["racha", "Racha de días",
+      "Días seguidos volviendo a escuchar la emisión."],
+    ["cancionesDistintas", "Canciones distintas",
+      "Variedad de temas descubiertos a lo largo de la programación."]
   ];
   let rankingPeriodo = "7dias";
   let rankingCargadoEn = 0;
@@ -3289,6 +3294,7 @@
       pintarRanking(datos);
       guardarRanking(datos);
       rankingCargadoEn = Date.now();
+      $("rankingActualizar").classList.add("hidden");
       mensajeRanking(datos.periodo === "total"
         ? "Clasificaciones de todo el tiempo registrado. Las identificaciones cuentan los últimos 180 días, que es lo que se conserva."
         : "Clasificaciones de los últimos 7 días.");
@@ -3299,6 +3305,7 @@
         mensajeRanking("Sin conexión ahora mismo: te enseñamos el último ranking " +
           "guardado en este navegador. Tu biblioteca sigue disponible.");
       } else {
+        $("rankingActualizar").classList.remove("hidden");
         mensajeRanking("No se ha podido cargar el ranking ahora mismo. " +
           "Tu biblioteca y tus estadísticas siguen aquí; inténtalo de nuevo en un momento.",
           "error");
@@ -3652,11 +3659,10 @@
       vacia.append(textoElemento("strong", "", "K"));
       vacia.append(textoElemento("small", "", "BREAKBEAT 24/7"));
       zona.append(vacia);
-      $("heroEtiqueta").textContent = "EN DIRECTO · BREAKBEAT 24/7";
-      $("heroTitulo").textContent = "Todavía no sabemos qué suena";
-      $("heroArtista").textContent = haySesion()
-        ? "Dale al play y a disfrutar. Cuando identifiques un tema con la app, su carátula aparecerá aquí."
-        : "Dale al play y a disfrutar. Inicia sesión o identifica un tema con la app y su carátula aparecerá aquí.";
+      $("heroEtiqueta").textContent = "EN DIRECTO";
+      $("heroTitulo").textContent = "Breakbeat 24/7";
+      $("heroArtista").textContent = "Identifica una canción y su carátula aparecerá aquí.";
+      $("heroPista").classList.add("hidden");
       $("heroCancion").setAttribute("aria-label", "Ver qué está sonando");
       return;
     }
@@ -3675,7 +3681,8 @@
       vacia.append(textoElemento("small", "", "KEBRAO"));
       zona.append(vacia);
     }
-    $("heroEtiqueta").textContent = "ÚLTIMA CANCIÓN IDENTIFICADA";
+    $("heroEtiqueta").textContent = "CANCIÓN IDENTIFICADA";
+    $("heroPista").classList.remove("hidden");
     $("heroTitulo").textContent = cancion.titulo;
     $("heroArtista").textContent = cancion.artista +
       (cancion.genero ? " · " + cancion.genero : "");
@@ -3685,7 +3692,7 @@
 
   function pintarInicio() {
     pintarHero();
-    const inicio = logica.cancionesInicio(estado.canciones, 4);
+    const inicio = logica.cancionesInicio(estado.canciones, 3);
     const resumen = logica.resumenEstadisticas(estado);
     const racha = logica.rachaEscucha(estado);
     const resumenInicio = $("resumenInicio");
@@ -3969,7 +3976,7 @@
       soundcloud.classList.add("hidden");
       letra.classList.add("hidden");
       $("cancionNota").textContent = "";
-      $("miniTitulo").textContent = "KEBRAO · Breakbeat 24/7";
+      $("miniTitulo").textContent = "Breakbeat 24/7";
       return;
     }
     $("cancionEtiqueta").textContent = seleccionada
@@ -4016,8 +4023,8 @@
       "Para saber qué suena ahora mismo, identifícala desde la app; aquí verás la última identificada.";
     const destacada = logica.cancionDestacada(estado.canciones);
     $("miniTitulo").textContent = destacada
-      ? destacada.titulo + " · " + destacada.artista
-      : "KEBRAO · Breakbeat 24/7";
+      ? destacada.titulo
+      : "Breakbeat 24/7";
   }
 
   function pintarTodo() {
@@ -4220,6 +4227,7 @@
     document.querySelectorAll("[data-volver]").forEach(boton => {
       boton.addEventListener("click", () => irVista(ultimaVistaPrincipal));
     });
+    $("inicioRanking").addEventListener("click", () => irVista("ranking"));
     $("inicioVerFavoritos").addEventListener("click", () => {
       buscarFiltro = "megusta";
       pintarBiblioteca();

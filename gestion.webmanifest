@@ -1,5 +1,5 @@
 {
-  "background_color": "#070707",
+  "background_color": "#060605",
   "description": "Panel de gestión de KEBRAO: usuarios, patrón de emisión y actividad. Acceso solo para administradores.",
   "display": "standalone",
   "icons": [
@@ -11,5 +11,5 @@
   "scope": ".",
   "short_name": "Gestión",
   "start_url": "gestion.html",
-  "theme_color": "#070707"
+  "theme_color": "#060605"
 }
