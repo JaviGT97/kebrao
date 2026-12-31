@@ -211,7 +211,7 @@ const estilosGestion = readFileSync(new URL("../assets/gestion-web.css", import.
 const estilosCuenta = readFileSync(new URL("../assets/cuenta-web.css", import.meta.url), "utf8");
 assert.ok(!estilosCuenta.includes(".admin-"), "cuenta-web.css sin estilos del panel retirado");
 assert.match(paginaGestion, /name="robots" content="noindex, nofollow"/);
-assert.ok(paginaGestion.includes('rel="manifest" href="gestion.webmanifest"'));
+assert.ok(paginaGestion.includes('rel="manifest" href="gestion.webmanifest?v=20261231-iconos"'));
 assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261231-ritmo/);
 assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261231-ritmo/);
 assert.ok(paginaGestion.includes("Añadir a pantalla de inicio"));
@@ -285,6 +285,19 @@ assert.equal(manifiestoGestion.scope, ".");
 assert.equal(manifiestoGestion.theme_color, "#070707");
 assert.equal(manifiestoGestion.background_color, "#070707");
 assert.equal(manifiestoGestion.icons[0].src, "assets/icon.svg");
+assert.ok(manifiestoGestion.icons.every((icono) => icono.src === "assets/icon.svg" &&
+  icono.type === "image/svg+xml"), "manifiesto de gestión solo con el SVG publicado");
+const manifiestoPublico = JSON.parse(
+  readFileSync(new URL("../manifest.webmanifest", import.meta.url), "utf8"));
+assert.ok(manifiestoPublico.icons.every((icono) => icono.src === "assets/icon.svg" &&
+  icono.type === "image/svg+xml"), "manifiesto público solo con el SVG publicado");
+assert.ok(!(pagina + paginaGestion).includes("assets/icono-"),
+  "sin referencias a PNG de icono no publicados");
+const widget = readFileSync(new URL(
+  "../android/app/src/main/res/layout/widget_kebrao.xml", import.meta.url), "utf8");
+assert.ok(widget.includes("@drawable/barras_rotas\"") &&
+  !widget.includes("barras_rotas_widget"),
+  "widget con el drawable vectorial publicado, sin PNG");
 assert.ok(!new RegExp(["funk" + "tasty", "duck" + "dns"].join("|"), "i")
   .test(pagina + guion + paginaGestion + guionGestion + estilosGestion + estilosCuenta),
   "sin referencias prohibidas en la web");

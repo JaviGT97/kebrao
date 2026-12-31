@@ -10,9 +10,9 @@
 <meta property="og:title" content="KEBRAO · Breakbeat 24/7">
 <meta property="og:description" content="El breakbeat no para. Tú tampoco. Radio en directo, 24/7.">
 <meta name="twitter:card" content="summary">
-<meta property="og:image" content="assets/icono-512.png">
+<meta property="og:image" content="https://javigt97.github.io/kebrao/android/app/src/main/res/drawable-nodpi/kebrao_cover.png">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.webmanifest?v=20261231-iconos">
 <link rel="stylesheet" href="assets/cuenta-web.css?v=20261231-ritmo">
 <script>
 (() => {
@@ -33,8 +33,8 @@
   }
 })();
 </script>
-<link rel="icon" href="assets/icon.svg?v=20261231-ritmo" type="image/svg+xml">
-<link rel="apple-touch-icon" href="assets/icono-180.png">
+<link rel="icon" href="assets/icon.svg?v=20261231-iconos" type="image/svg+xml">
+<link rel="apple-touch-icon" href="android/app/src/main/res/drawable-nodpi/kebrao_cover.png">
 <style>
   :root{
     --bg:#070707; --surface:#121212; --stroke:#262626; --stroke2:#3a3a3a;
@@ -931,7 +931,7 @@
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
         title:"Kebrao", artist:"Breakbeat 24/7",
-        artwork:[{ src: "assets/icono-512.png", sizes:"512x512", type:"image/png" }, { src: "assets/icon.svg", sizes:"any", type:"image/svg+xml" }]
+        artwork:[{ src: "android/app/src/main/res/drawable-nodpi/kebrao_cover.png", sizes:"512x512", type:"image/png" }, { src: "assets/icon.svg", sizes:"any", type:"image/svg+xml" }]
       });
       navigator.mediaSession.playbackState = "playing";
       navigator.mediaSession.setActionHandler("play",  () => { if (!wantPlay){ wantPlay = true; start(true); } });
