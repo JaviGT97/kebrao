@@ -422,8 +422,8 @@ const respuestaPrueba = logica.fusionarEstados(enviadoPrueba, cambiosPrueba);
 assert.equal(respuestaPrueba.canciones[0].favorito, true);
 assert.equal(respuestaPrueba.ajustes.ganancia_db.valor, "12");
 
-assert.match(pagina, /assets\/cuenta-web\.css\?v=20261231-paridad214/);
-assert.match(pagina, /assets\/cuenta-web\.js\?v=20261231-paridad214/);
+assert.match(pagina, /assets\/cuenta-web\.css\?v=20261231-ritmo215/);
+assert.match(pagina, /assets\/cuenta-web\.js\?v=20261231-ritmo215/);
 assert.ok(guion.includes("accediendo"));
 assert.ok(pagina.includes("Number.isInteger(oyentes)"));
 assert.ok(pagina.includes("enteroSaneado"));
@@ -481,7 +481,16 @@ for (const id of ["bienvenidaIniciar", "bienvenidaCrear", "bienvenidaInvitado", 
   assert.ok(guion.includes('$("' + id + '")'), "falta el enlace de #" + id);
 }
 assert.match(pagina, /El breakbeat no para\. <span>Tú tampoco\.<\/span>/);
-assert.ok(pagina.includes("KEBRAO 2.0.14"));
+assert.ok(pagina.includes("KEBRAO 2.0.15"));
+assert.ok(pagina.includes("an.fftSize = 1024"));
+assert.ok(pagina.includes("an.smoothingTimeConstant = .12"));
+assert.ok(pagina.includes("src.connect(an)"));
+assert.ok(pagina.includes("an.connect(silencio)"));
+assert.ok(pagina.includes("getFloatFrequencyData(datosVisual)"));
+assert.ok(pagina.includes("Math.pow(normalizado, 1.35)"));
+assert.ok(pagina.includes("objetivo > nivelesVisual[indice] ? .014 : .16"));
+assert.ok(!pagina.includes("getByteFrequencyData"));
+assert.ok(!pagina.includes("const onda = .5 + .5 * Math.sin(momento"));
 assert.match(pagina, /id="bienvenidaIniciar"[^>]*>Iniciar sesión</);
 assert.match(pagina, /id="bienvenidaCrear"[^>]*>Crear cuenta</);
 assert.match(pagina, /id="bienvenidaInvitado"[^>]*>[\s\S]*?Entrar como invitado</);

@@ -12,8 +12,8 @@
 <meta name="twitter:card" content="summary">
 <meta property="og:image" content="https://javigt97.github.io/kebrao/android/app/src/main/res/drawable-nodpi/kebrao_cover.png">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
-<link rel="manifest" href="manifest.webmanifest?v=20261231-paridad214">
-<link rel="stylesheet" href="assets/cuenta-web.css?v=20261231-paridad214">
+<link rel="manifest" href="manifest.webmanifest?v=20261231-ritmo215">
+<link rel="stylesheet" href="assets/cuenta-web.css?v=20261231-ritmo215">
 <script>
 (() => {
   "use strict";
@@ -33,7 +33,7 @@
   }
 })();
 </script>
-<link rel="icon" href="assets/icon.svg?v=20261231-paridad214" type="image/svg+xml">
+<link rel="icon" href="assets/icon.svg?v=20261231-ritmo215" type="image/svg+xml">
 <link rel="apple-touch-icon" href="android/app/src/main/res/drawable-nodpi/kebrao_cover.png">
 <style>
   :root{
@@ -659,7 +659,7 @@
     </section>
   </main>
 
-  <footer>KEBRAO 2.0.14 · BREAKBEAT 24/7 · SI SATURA, BAJA UNOS dB · <a class="cuenta-enlace" href="#privacidad">PRIVACIDAD</a></footer>
+  <footer>KEBRAO 2.0.15 · BREAKBEAT 24/7 · SI SATURA, BAJA UNOS dB · <a class="cuenta-enlace" href="#privacidad">PRIVACIDAD</a></footer>
 </div>
 <div class="mini-reproductor hidden" id="miniReproductor">
   <button class="mini-principal" id="miniIrInicio" type="button" aria-label="Ver la última canción identificada">
@@ -777,8 +777,11 @@
     mode: Object.hasOwn(MODOS, store.get("mode","natural")) ? store.get("mode","natural") : "natural"
   };
   let audio = null, ctx = null, nodes = null, fxOk = false, wantPlay = false, retry = 0, retryT = null;
-  let sleepEnd = 0, sleepT = null;
-  function setStatus(s, txt){ $("pill").dataset.s = s; $("status").textContent = txt; $("miniEstado").textContent = txt; }
+  let sleepEnd = 0, sleepT = null, visualActivo = false, momentoAnterior = 0;
+  function setStatus(s, txt){
+    $("pill").dataset.s = s; $("status").textContent = txt; $("miniEstado").textContent = txt;
+    despertarVisual();
+  }
   function setPlayUi(on){
     $("playTxt").textContent = on ? "Detener" : "Reproducir";
     $("play").setAttribute("aria-label", on ? "Detener" : "Escuchar");
@@ -805,7 +808,23 @@
     const AC = window.AudioContext || window.webkitAudioContext;
     ctx = new AC();
     const src = ctx.createMediaElementSource(audio);
-    const an = ctx.createAnalyser(); an.fftSize = 128; an.smoothingTimeConstant = .78;
+    const an = ctx.createAnalyser();
+    an.fftSize = 1024;
+    an.smoothingTimeConstant = .12;
+    an.minDecibels = -98;
+    an.maxDecibels = -28;
+    const volumen = ctx.createGain();
+    volumen.gain.value = state.vol/100;
+    const silencio = ctx.createGain();
+    silencio.gain.value = 0;
+    src.connect(an);
+    an.connect(silencio);
+    silencio.connect(ctx.destination);
+    src.connect(volumen);
+    volumen.connect(ctx.destination);
+    audio.volume = 1;
+    nodes = { motor: null, an, volumen };
+    despertarVisual();
     let motor = null;
     try {
       await ctx.audioWorklet.addModule("assets/motor-audio.js?v=20261230-sonido206");
@@ -814,14 +833,11 @@
         processorOptions: { gananciaDb: state.gain, modo: MODOS[state.mode] ?? 0 }
       });
     } catch { motor = null; }
-    const volumen = ctx.createGain();
-    volumen.gain.value = state.vol/100;
-    if (motor) src.connect(motor), motor.connect(an);
-    else src.connect(an);
-    an.connect(volumen); volumen.connect(ctx.destination);
-    audio.volume = 1;
-    nodes = { motor, an, volumen };
     if (!motor) throw new Error("motor no disponible");
+    try { src.disconnect(volumen); } catch {}
+    src.connect(motor);
+    motor.connect(volumen);
+    nodes.motor = motor;
     applyFx();
   }
   function applyFx(){
@@ -965,7 +981,14 @@
   const lienzoVisual = $("viz"), contextoVisual = lienzoVisual.getContext("2d");
   const nivelesVisual = new Float32Array(32).fill(.05);
   const movimientoReducido = matchMedia("(prefers-reduced-motion: reduce)");
-  let anchoVisual = 0, altoVisual = 0, numeroBarras = 24, datosVisual = null, momentoAnterior = 0;
+  let anchoVisual = 0, altoVisual = 0, numeroBarras = 24, datosVisual = null;
+  let rangosVisual = [], claveRangosVisual = "";
+  function despertarVisual(){
+    if (visualActivo) return;
+    visualActivo = true;
+    momentoAnterior = 0;
+    requestAnimationFrame(pintarVisual);
+  }
   function ajustarVisual(){
     const caja = lienzoVisual.getBoundingClientRect();
     if (!caja.width || !caja.height) return;
@@ -978,9 +1001,15 @@
       lienzoVisual.width = anchoLienzo; lienzoVisual.height = altoLienzo;
     }
     contextoVisual.setTransform(densidad, 0, 0, densidad, 0, 0);
+    despertarVisual();
   }
   if ("ResizeObserver" in window) new ResizeObserver(ajustarVisual).observe(lienzoVisual);
-  addEventListener("resize", ajustarVisual); ajustarVisual();
+  addEventListener("resize", ajustarVisual);
+  addEventListener("hashchange", despertarVisual);
+  document.addEventListener("visibilitychange", despertarVisual);
+  if (movimientoReducido.addEventListener)
+    movimientoReducido.addEventListener("change", despertarVisual);
+  ajustarVisual();
   function barraVisual(x, y, ancho, alto){
     const radio = Math.min(ancho / 2, alto / 2);
     contextoVisual.beginPath();
@@ -991,48 +1020,53 @@
     contextoVisual.closePath();
     contextoVisual.fill();
   }
-  function objetivoVisual(indice, momento, sonando){
-    if (!sonando) return .05;
+  function prepararRangosVisual(){
+    if (!ctx || !nodes || !nodes.an) return;
+    const clave = numeroBarras + "-" + nodes.an.frequencyBinCount + "-" + ctx.sampleRate;
+    if (clave === claveRangosVisual) return;
+    claveRangosVisual = clave;
+    const anchoBin = ctx.sampleRate / nodes.an.fftSize;
+    const frecuenciaMinima = 36;
+    const frecuenciaMaxima = Math.min(15000, ctx.sampleRate * .45);
+    rangosVisual = Array.from({ length: numeroBarras }, (_, indice) => {
+      const desde = Math.max(1, Math.floor(
+        frecuenciaMinima * Math.pow(frecuenciaMaxima / frecuenciaMinima, indice / numeroBarras) / anchoBin));
+      const hasta = Math.min(nodes.an.frequencyBinCount, Math.max(desde + 1, Math.ceil(
+        frecuenciaMinima * Math.pow(frecuenciaMaxima / frecuenciaMinima, (indice + 1) / numeroBarras) / anchoBin)));
+      return [desde, hasta];
+    });
+  }
+  function objetivoVisual(indice, sonando){
+    if (!sonando || !datosVisual || !rangosVisual[indice]) return .05;
     if (movimientoReducido.matches)
       return .22 + .3 * Math.abs(Math.sin(indice * .85));
-    if (datosVisual){
-      const desde = Math.floor(Math.pow(indice / numeroBarras, 1.7) * datosVisual.length * .82) + 1;
-      const hasta = Math.max(desde + 1,
-        Math.floor(Math.pow((indice + 1) / numeroBarras, 1.7) * datosVisual.length * .82) + 1);
-      let suma = 0;
-      for (let banda = desde; banda < Math.min(hasta, datosVisual.length); banda++)
-        suma += datosVisual[banda];
-      const media = suma / Math.max(1, Math.min(hasta, datosVisual.length) - desde) / 255;
-      return Math.max(.06, Math.pow(media, .78));
-    }
-    const onda = .5 + .5 * Math.sin(momento * 1.9 + indice * .62);
-    const respiro = .5 + .5 * Math.sin(momento * .8 + indice * .23);
-    return .12 + .62 * onda * (.45 + .55 * respiro);
+    const [desde, hasta] = rangosVisual[indice];
+    let pico = -Infinity;
+    for (let banda = desde; banda < hasta; banda++)
+      if (datosVisual[banda] > pico) pico = datosVisual[banda];
+    const normalizado = Math.max(0, Math.min(1, (pico + 98) / 70));
+    return Math.max(.05, Math.pow(normalizado, 1.35));
   }
   function pintarVisual(momento){
-    requestAnimationFrame(pintarVisual);
-    if (document.hidden || !anchoVisual || lienzoVisual.offsetParent === null) {
-      momentoAnterior = momento; return;
-    }
-    const segundos = momento / 1000;
-    const paso = Math.min(.05, Math.max(.001, (momento - momentoAnterior) / 1000 || .016));
+    visualActivo = false;
+    if (document.hidden || !anchoVisual || lienzoVisual.offsetParent === null) return;
+    const paso = momentoAnterior
+      ? Math.min(.05, Math.max(.001, (momento - momentoAnterior) / 1000)) : .016;
     momentoAnterior = momento;
     const sonando = $("pill").dataset.s === "live";
-    if (sonando && fxOk && nodes){
+    if (sonando && nodes && nodes.an){
+      prepararRangosVisual();
       if (!datosVisual || datosVisual.length !== nodes.an.frequencyBinCount)
-        datosVisual = new Uint8Array(nodes.an.frequencyBinCount);
-      nodes.an.getByteFrequencyData(datosVisual);
+        datosVisual = new Float32Array(nodes.an.frequencyBinCount);
+      nodes.an.getFloatFrequencyData(datosVisual);
     } else datosVisual = null;
-    const objetivos = new Float32Array(numeroBarras);
-    for (let indice = 0; indice < numeroBarras; indice++)
-      objetivos[indice] = objetivoVisual(indice, segundos, sonando);
+    let asentado = true;
     for (let indice = 0; indice < numeroBarras; indice++){
-      const vecino = ((objetivos[indice - 1] ?? objetivos[indice]) +
-        (objetivos[indice + 1] ?? objetivos[indice])) / 2;
-      const objetivo = objetivos[indice] * .72 + vecino * .28;
-      const constante = objetivo > nivelesVisual[indice] ? .05 : .19;
+      const objetivo = objetivoVisual(indice, sonando);
+      const constante = objetivo > nivelesVisual[indice] ? .014 : .16;
       nivelesVisual[indice] += (objetivo - nivelesVisual[indice]) *
         (1 - Math.exp(-paso / constante));
+      if (Math.abs(objetivo - nivelesVisual[indice]) > .002) asentado = false;
     }
     contextoVisual.clearRect(0, 0, anchoVisual, altoVisual);
     const hueco = Math.max(3, anchoVisual / numeroBarras * .34);
@@ -1059,8 +1093,11 @@
         }
       }
     }
+    if ((sonando && !movimientoReducido.matches) || !asentado){
+      visualActivo = true;
+      requestAnimationFrame(pintarVisual);
+    }
   }
-  requestAnimationFrame(pintarVisual);
   setGain(state.gain); setVol(state.vol); setMode(state.mode);
   addEventListener("offline", () => {
     if (wantPlay) setStatus("wait", "SIN CONEXIÓN");
@@ -1082,6 +1119,6 @@
   });
 })();
 </script>
-<script src="assets/cuenta-web.js?v=20261231-paridad214"></script>
+<script src="assets/cuenta-web.js?v=20261231-ritmo215"></script>
 </body>
 </html>
