@@ -286,3 +286,197 @@ object ReglasCola {
     fun debeDescartarTrasError(codigo: Int): Boolean =
         codigo in 400..499 && codigo != 401 && codigo != 403 && codigo != 429
 }
+
+enum class PeriodoResumen { SEMANA, TOTAL }
+
+data class TemaResumen(
+    val artista: String,
+    val titulo: String,
+    val momento: Long,
+    val veces: Int,
+    val favorito: Boolean
+)
+
+data class DatosResumen(
+    val periodo: PeriodoResumen,
+    val escuchaMs: Long,
+    val rachaDias: Int,
+    val identificaciones: Int,
+    val meGusta: Int,
+    val artista: String?,
+    val artistaVeces: Int,
+    val temaTitulo: String?,
+    val temaArtista: String?,
+    val temaVeces: Int,
+    val vacio: Boolean
+)
+
+data class OpcionesResumen(
+    val incluirNombre: Boolean = false,
+    val incluirFoto: Boolean = false,
+    val incluirArtista: Boolean = true,
+    val incluirTema: Boolean = true
+)
+
+object ReglasResumen {
+    const val ESLOGAN = "El breakbeat no para. Tú tampoco."
+
+    fun calcular(
+        periodo: PeriodoResumen,
+        escuchaPorDia: Map<String, Long>,
+        identificacionesPorDia: Map<String, Int>,
+        meGustaPorDia: Map<String, Int>,
+        identificacionesTotales: Int,
+        temas: List<TemaResumen>,
+        diasSemana: List<String>,
+        clavesRecientes: List<String>,
+        desdeSemanaMs: Long,
+        ahoraMs: Long
+    ): DatosResumen {
+        val escuchaMs = when (periodo) {
+            PeriodoResumen.SEMANA -> diasSemana.sumOf {
+                (escuchaPorDia[it] ?: 0L).coerceAtLeast(0L)
+            }
+            PeriodoResumen.TOTAL -> escuchaPorDia.values.sumOf { it.coerceAtLeast(0L) }
+        }
+        val identificaciones = when (periodo) {
+            PeriodoResumen.SEMANA -> diasSemana.sumOf {
+                (identificacionesPorDia[it] ?: 0).coerceAtLeast(0)
+            }
+            PeriodoResumen.TOTAL -> identificacionesTotales.coerceAtLeast(0)
+        }
+        val meGusta = when (periodo) {
+            PeriodoResumen.SEMANA -> diasSemana.sumOf {
+                (meGustaPorDia[it] ?: 0).coerceAtLeast(0)
+            }
+            PeriodoResumen.TOTAL -> temas.count { it.favorito }
+        }
+        val temasPeriodo = when (periodo) {
+            PeriodoResumen.SEMANA -> temas.filter {
+                it.momento in desdeSemanaMs..ahoraMs
+            }
+            PeriodoResumen.TOTAL -> temas
+        }
+        val artista = temasPeriodo
+            .filter { it.artista.isNotBlank() }
+            .groupBy { it.artista.trim() }
+            .map { (nombre, canciones) ->
+                Triple(
+                    nombre,
+                    canciones.sumOf { it.veces.coerceAtLeast(0) },
+                    canciones.maxOf { it.momento }
+                )
+            }
+            .filter { it.second > 0 }
+            .sortedWith(
+                compareByDescending<Triple<String, Int, Long>> { it.second }
+                    .thenByDescending { it.third }
+                    .thenBy { it.first.lowercase() }
+            )
+            .firstOrNull()
+        val tema = temasPeriodo
+            .filter { it.titulo.isNotBlank() || it.artista.isNotBlank() }
+            .filter { it.veces > 0 }
+            .sortedWith(
+                compareByDescending<TemaResumen> { it.veces }
+                    .thenByDescending { it.momento }
+                    .thenBy { it.titulo.lowercase() }
+            )
+            .firstOrNull()
+        val temaTitulo = tema?.let { it.titulo.trim().ifBlank { it.artista.trim() } }
+        val temaArtista = tema?.takeIf { it.titulo.isNotBlank() }
+            ?.artista?.trim()?.ifBlank { null }
+        return DatosResumen(
+            periodo = periodo,
+            escuchaMs = escuchaMs,
+            rachaDias = racha(escuchaPorDia, clavesRecientes),
+            identificaciones = identificaciones,
+            meGusta = meGusta,
+            artista = artista?.first,
+            artistaVeces = artista?.second ?: 0,
+            temaTitulo = temaTitulo,
+            temaArtista = temaArtista,
+            temaVeces = tema?.veces ?: 0,
+            vacio = escuchaMs <= 0L && identificaciones <= 0 && meGusta <= 0 &&
+                artista == null && tema == null
+        )
+    }
+
+    fun racha(escuchaPorDia: Map<String, Long>, clavesDescendentes: List<String>): Int {
+        var indice = 0
+        if (clavesDescendentes.isNotEmpty() &&
+            (escuchaPorDia[clavesDescendentes[0]] ?: 0L) <= 0L
+        ) {
+            indice = 1
+        }
+        var dias = 0
+        while (indice < clavesDescendentes.size &&
+            (escuchaPorDia[clavesDescendentes[indice]] ?: 0L) > 0L
+        ) {
+            dias++
+            indice++
+        }
+        return dias
+    }
+
+    fun formatearDuracion(milisegundos: Long): String {
+        if (milisegundos <= 0L) return "0 min"
+        val minutosTotales = milisegundos / 60_000L
+        if (minutosTotales < 1L) return "menos de 1 min"
+        if (minutosTotales < 60L) return "$minutosTotales min"
+        val horas = minutosTotales / 60L
+        val minutos = minutosTotales % 60L
+        return if (minutos == 0L) "$horas h" else "$horas h $minutos min"
+    }
+
+    fun formatearRacha(dias: Int): String =
+        if (dias == 1) "1 día" else "${dias.coerceAtLeast(0)} días"
+
+    fun formatearVeces(veces: Int): String =
+        if (veces == 1) "1 identificación" else "$veces identificaciones"
+
+    fun textoPeriodo(periodo: PeriodoResumen): String = when (periodo) {
+        PeriodoResumen.SEMANA -> "Últimos 7 días"
+        PeriodoResumen.TOTAL -> "Total"
+    }
+
+    fun etiquetaEscucha(periodo: PeriodoResumen): String = when (periodo) {
+        PeriodoResumen.SEMANA -> "de breakbeat en los últimos 7 días"
+        PeriodoResumen.TOTAL -> "de breakbeat en total"
+    }
+
+    fun etiquetaMeGusta(periodo: PeriodoResumen): String = when (periodo) {
+        PeriodoResumen.SEMANA -> "Me gusta nuevos"
+        PeriodoResumen.TOTAL -> "En Me gusta"
+    }
+
+    fun etiquetaArtista(periodo: PeriodoResumen): String = when (periodo) {
+        PeriodoResumen.SEMANA -> "Artista más repetido, oído esta semana"
+        PeriodoResumen.TOTAL -> "Artista más oído"
+    }
+
+    fun etiquetaTema(periodo: PeriodoResumen): String = when (periodo) {
+        PeriodoResumen.SEMANA -> "Tema más repetido, oído esta semana"
+        PeriodoResumen.TOTAL -> "Tema más repetido"
+    }
+
+    fun tituloVacio(periodo: PeriodoResumen): String = when (periodo) {
+        PeriodoResumen.SEMANA -> "Esta semana todavía hay poco que contar."
+        PeriodoResumen.TOTAL -> "Todavía hay poco que contar."
+    }
+
+    fun textoVacio(periodo: PeriodoResumen): String = when (periodo) {
+        PeriodoResumen.SEMANA ->
+            "Pon la radio un rato, identifica temas y vuelve a por tu resumen."
+        PeriodoResumen.TOTAL ->
+            "Pon la radio, identifica temas y vuelve a por tu resumen."
+    }
+
+    fun nombreVisible(nombreGuardado: String, incluirNombre: Boolean): String? =
+        if (incluirNombre) nombreGuardado.trim().ifBlank { null } else null
+
+    fun fotoVisible(hayFoto: Boolean, incluirFoto: Boolean): Boolean =
+        hayFoto && incluirFoto
+
+    fun textoCompartir(): String = "Mi resumen en KEBRAO. $ESLOGAN"
+}

@@ -1147,6 +1147,486 @@
       return numero;
     }
 
+
+    const ANCHO_TARJETA_RESUMEN = 1080;
+    const ALTO_TARJETA_RESUMEN = 1350;
+
+    function textoDiaResumen(fecha) {
+      return fecha.getFullYear() + "-" +
+        String(fecha.getMonth() + 1).padStart(2, "0") + "-" +
+        String(fecha.getDate()).padStart(2, "0");
+    }
+
+    function fechaDeDiaResumen(dia) {
+      const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dia || ""));
+      if (!partes) return null;
+      const fecha = new Date(Number(partes[1]), Number(partes[2]) - 1,
+        Number(partes[3]), 12);
+      return textoDiaResumen(fecha) === dia ? fecha : null;
+    }
+
+    function resolverHoyResumen(hoy) {
+      if (typeof hoy === "string") {
+        const fecha = fechaDeDiaResumen(hoy);
+        if (fecha) return fecha;
+      }
+      if (hoy instanceof Date && !Number.isNaN(hoy.getTime())) {
+        return new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate(), 12);
+      }
+      if (typeof hoy === "number" && Number.isFinite(hoy) && hoy > 0) {
+        const fecha = new Date(hoy);
+        if (!Number.isNaN(fecha.getTime())) {
+          return new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate(), 12);
+        }
+      }
+      const ahora = new Date();
+      return new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 12);
+    }
+
+    function fechaCortaResumen(fecha) {
+      return String(fecha.getDate()).padStart(2, "0") + "/" +
+        String(fecha.getMonth() + 1).padStart(2, "0") + "/" + fecha.getFullYear();
+    }
+
+    function numeroResumen(valor) {
+      const cantidad = Math.max(0, Math.floor(numeroSeguro(valor)));
+      try {
+        return new Intl.NumberFormat("es-ES").format(cantidad);
+      } catch {
+        return String(cantidad);
+      }
+    }
+
+    function formatoEscuchaResumen(segundosCrudos) {
+      const segundos = Math.max(0, Math.floor(numeroSeguro(segundosCrudos)));
+      if (segundos < 60) return segundos + " s";
+      const minutosTotales = Math.round(segundos / 60);
+      if (minutosTotales < 60) return minutosTotales + " min";
+      const horas = Math.floor(minutosTotales / 60);
+      const minutos = minutosTotales % 60;
+      return numeroResumen(horas) + " h" + (minutos ? " " + minutos + " min" : "");
+    }
+
+    function resumenCompartible(estadoCrudo, opcionesCrudas) {
+      const estado = limpiarEstado(estadoCrudo);
+      const opciones = opcionesCrudas && typeof opcionesCrudas === "object"
+        ? opcionesCrudas : {};
+      const periodo = opciones.periodo === "total" ? "total" : "7dias";
+      const hoy = resolverHoyResumen(opciones.hoy);
+      const diaHoy = textoDiaResumen(hoy);
+      const desde = new Date(hoy);
+      desde.setDate(desde.getDate() - 6);
+      const diaDesde = textoDiaResumen(desde);
+      const total = resumenEstadisticas(estado);
+      const favoritos = estado.canciones.filter(cancion => cancion.favorito).length;
+      let detalle = {};
+      try {
+        detalle = JSON.parse(estado.ajustes.estadisticas_detalle?.valor || "{}");
+      } catch {
+        detalle = {};
+      }
+      const meGustaPorDia = detalle && typeof detalle === "object" &&
+        detalle.meGustaPorDia && typeof detalle.meGustaPorDia === "object" &&
+        !Array.isArray(detalle.meGustaPorDia) ? detalle.meGustaPorDia : {};
+      const diasMeGusta = Object.keys(meGustaPorDia)
+        .filter(dia => fechaDeDiaResumen(dia));
+      let segundosEscucha = total.segundos;
+      let identificaciones = total.identificaciones;
+      let diasConEscucha = total.diasConEscucha;
+      let meGusta = favoritos;
+      let meGustaAlcance = "total";
+      if (periodo === "7dias") {
+        segundosEscucha = 0;
+        identificaciones = 0;
+        diasConEscucha = 0;
+        for (const dia of estado.estadisticas) {
+          if (dia.dia < diaDesde || dia.dia > diaHoy) continue;
+          segundosEscucha += dia.segundosEscucha;
+          identificaciones += dia.aciertos;
+          if (dia.segundosEscucha > 0) diasConEscucha++;
+        }
+        if (diasMeGusta.length) {
+          meGusta = 0;
+          meGustaAlcance = "periodo";
+          for (const dia of diasMeGusta) {
+            if (dia < diaDesde || dia > diaHoy) continue;
+            meGusta += Math.max(0, Math.floor(numeroSeguro(meGustaPorDia[dia])));
+          }
+        }
+      }
+      const incluirArtista = opciones.incluirArtista !== false;
+      const incluirTema = opciones.incluirTema !== false;
+      const artistaDestacado = total.artistas[0] || null;
+      const temaDestacado = total.canciones[0] || null;
+      const artista = incluirArtista && artistaDestacado ? {
+        nombre: artistaDestacado.artista,
+        veces: artistaDestacado.veces,
+        alcance: "total"
+      } : null;
+      const tema = incluirTema && temaDestacado ? {
+        titulo: temaDestacado.titulo,
+        artista: temaDestacado.artista,
+        veces: temaDestacado.veces,
+        alcance: "total"
+      } : null;
+      const nombreCrudo = String(opciones.nombre || "").trim().replace(/\s+/g, " ");
+      const nombre = opciones.incluirNombre === true && nombreCrudo &&
+        nombreCrudo.length <= 60 && !nombreCrudo.includes("@") &&
+        !nombreCrudo.includes("://") ? nombreCrudo : null;
+      const foto = opciones.incluirFoto === true
+        ? fotoSegura(opciones.foto) || null : null;
+      const hayDatos = segundosEscucha > 0 || identificaciones > 0 ||
+        meGusta > 0 || estado.canciones.length > 0;
+      const avisos = [];
+      if (!hayDatos) {
+        avisos.push("Todavía hay poco que contar: escucha un rato, identifica " +
+          "algún tema y tu tarjeta tendrá mucho más que decir.");
+      } else if (periodo === "7dias" && segundosEscucha === 0 &&
+          identificaciones === 0 && total.segundos > 0) {
+        avisos.push("Esta semana no consta escucha en tus datos por día.");
+      }
+      if (periodo === "7dias" && (artista || tema)) {
+        avisos.push("El artista y el tema más oídos constan solo en total; " +
+          "en la tarjeta van etiquetados como «en total».");
+      }
+      if (periodo === "7dias" && meGustaAlcance === "total" && favoritos > 0) {
+        avisos.push("Tus Me gusta no constan por día, así que en la tarjeta " +
+          "figuran en total.");
+      }
+      return {
+        periodo,
+        etiquetaPeriodo: periodo === "total" ? "Total" : "Últimos 7 días",
+        desde: periodo === "7dias" ? diaDesde : null,
+        hasta: diaHoy,
+        desdeTexto: periodo === "7dias" ? fechaCortaResumen(desde) : null,
+        hastaTexto: fechaCortaResumen(hoy),
+        fechaTexto: fechaCortaResumen(hoy),
+        segundosEscucha,
+        escuchaTexto: formatoEscuchaResumen(segundosEscucha),
+        racha: rachaEscucha(estado, diaHoy),
+        diasConEscucha,
+        identificaciones,
+        meGusta,
+        meGustaAlcance,
+        incluirArtista,
+        incluirTema,
+        artista,
+        tema,
+        nombre,
+        foto,
+        hayDatos,
+        aviso: avisos.join(" ")
+      };
+    }
+
+    function textoCompartirResumen(resumen) {
+      const datos = resumen && typeof resumen === "object" ? resumen : {};
+      if (!datos.hayDatos) {
+        return "Estoy empezando en KEBRAO. El breakbeat no para. Tú tampoco.";
+      }
+      const periodo = datos.periodo === "total" ? "en total" : "en los últimos 7 días";
+      const racha = Math.max(0, Math.floor(numeroSeguro(datos.racha)));
+      return "Mi resumen KEBRAO " + periodo + ": " +
+        formatoEscuchaResumen(datos.segundosEscucha) + " de escucha" +
+        (racha > 0 ? " y una racha de " + racha + (racha === 1 ? " día" : " días") : "") +
+        ". El breakbeat no para. Tú tampoco.";
+    }
+
+    function nombreArchivoResumen(resumen) {
+      const datos = resumen && typeof resumen === "object" ? resumen : {};
+      const periodo = datos.periodo === "total" ? "total" : "7dias";
+      const dia = fechaDeDiaResumen(datos.hasta) ? datos.hasta
+        : textoDiaResumen(resolverHoyResumen(null));
+      return "kebrao-resumen-" + periodo + "-" + dia + ".png";
+    }
+
+    function rectanguloResumen(contexto, x, y, ancho, alto, radio) {
+      const r = Math.min(radio, ancho / 2, alto / 2);
+      contexto.beginPath();
+      contexto.moveTo(x + r, y);
+      contexto.lineTo(x + ancho - r, y);
+      contexto.arcTo(x + ancho, y, x + ancho, y + r, r);
+      contexto.lineTo(x + ancho, y + alto - r);
+      contexto.arcTo(x + ancho, y + alto, x + ancho - r, y + alto, r);
+      contexto.lineTo(x + r, y + alto);
+      contexto.arcTo(x, y + alto, x, y + alto - r, r);
+      contexto.lineTo(x, y + r);
+      contexto.arcTo(x, y, x + r, y, r);
+      contexto.closePath();
+    }
+
+    function partirTextoResumen(contexto, texto, anchoMaximo, maximoLineas) {
+      const palabras = String(texto || "").trim().split(/\s+/).filter(Boolean);
+      if (!palabras.length) return [];
+      const lineas = [];
+      let actual = "";
+      for (const palabra of palabras) {
+        const propuesta = actual ? actual + " " + palabra : palabra;
+        if (contexto.measureText(propuesta).width <= anchoMaximo || !actual) {
+          actual = propuesta;
+        } else {
+          lineas.push(actual);
+          actual = palabra;
+          if (lineas.length === maximoLineas) break;
+        }
+      }
+      if (lineas.length < maximoLineas && actual &&
+          lineas[lineas.length - 1] !== actual) {
+        lineas.push(actual);
+      }
+      const sobra = lineas.join(" ").length < palabras.join(" ").length;
+      if (sobra && lineas.length) {
+        let ultima = lineas[lineas.length - 1];
+        while (ultima.length > 1 &&
+            contexto.measureText(ultima + "…").width > anchoMaximo) {
+          ultima = ultima.slice(0, -1).trimEnd();
+        }
+        lineas[lineas.length - 1] = ultima + "…";
+      }
+      return lineas.slice(0, maximoLineas);
+    }
+
+    function ajustarFuenteResumen(contexto, texto, peso, tamano, anchoMaximo) {
+      let actual = tamano;
+      contexto.font = peso + " " + actual + "px system-ui, sans-serif";
+      while (actual > 28 &&
+          contexto.measureText(String(texto || "")).width > anchoMaximo) {
+        actual -= 4;
+        contexto.font = peso + " " + actual + "px system-ui, sans-serif";
+      }
+      return actual;
+    }
+
+    function dibujarBarrasResumen(contexto, x, y, ancho, alto) {
+      const alturas = [0.42, 0.72, 0.55, 0.95, 0.64, 0.86, 0.5, 1, 0.68, 0.8,
+        0.46, 0.9, 0.6, 0.76, 0.52, 0.98, 0.66, 0.84, 0.48, 0.7];
+      const hueco = 10;
+      const anchoBarra = (ancho - hueco * (alturas.length - 1)) / alturas.length;
+      alturas.forEach((proporcion, indice) => {
+        const altoBarra = Math.max(10, alto * proporcion);
+        contexto.fillStyle = indice % 3 === 1 ? "#C8FF2E" : "#F4F1E8";
+        contexto.globalAlpha = indice % 3 === 1 ? 0.95 : 0.55;
+        rectanguloResumen(contexto, x + indice * (anchoBarra + hueco),
+          y + alto - altoBarra, anchoBarra, altoBarra, anchoBarra / 2);
+        contexto.fill();
+      });
+      contexto.globalAlpha = 1;
+    }
+
+    function dibujarTarjetaResumen(contexto, resumenCrudo, imagenFoto) {
+      const resumen = resumenCrudo && typeof resumenCrudo === "object"
+        ? resumenCrudo : resumenCompartible(null, {});
+      const negro = "#070707";
+      const hueso = "#F4F1E8";
+      const lima = "#C8FF2E";
+      const atenuado = "#A9A79E";
+      const margen = 84;
+      const anchoUtil = ANCHO_TARJETA_RESUMEN - margen * 2;
+      contexto.fillStyle = negro;
+      contexto.fillRect(0, 0, ANCHO_TARJETA_RESUMEN, ALTO_TARJETA_RESUMEN);
+      const resplandor = contexto.createRadialGradient(950, 40, 40, 950, 40, 720);
+      resplandor.addColorStop(0, "rgba(200,255,46,0.30)");
+      resplandor.addColorStop(1, "rgba(200,255,46,0)");
+      contexto.fillStyle = resplandor;
+      contexto.fillRect(0, 0, ANCHO_TARJETA_RESUMEN, ALTO_TARJETA_RESUMEN);
+      contexto.save();
+      contexto.strokeStyle = "rgba(244,241,232,0.05)";
+      contexto.lineWidth = 2;
+      for (let desplazamiento = -500; desplazamiento < 1300; desplazamiento += 92) {
+        contexto.beginPath();
+        contexto.moveTo(desplazamiento, ALTO_TARJETA_RESUMEN);
+        contexto.lineTo(desplazamiento + 560, 0);
+        contexto.stroke();
+      }
+      contexto.restore();
+      let y = 64;
+      contexto.fillStyle = hueso;
+      rectanguloResumen(contexto, margen, y, 84, 84, 20);
+      contexto.fill();
+      const escala = 84 / 108;
+      const marca = (puntos, color) => {
+        contexto.fillStyle = color;
+        contexto.beginPath();
+        puntos.forEach(([px, py], indice) => {
+          const dx = margen + px * escala;
+          const dy = y + py * escala;
+          if (indice === 0) contexto.moveTo(dx, dy);
+          else contexto.lineTo(dx, dy);
+        });
+        contexto.closePath();
+        contexto.fill();
+      };
+      marca([[33, 24], [43, 24], [43, 58], [33, 58]], negro);
+      marca([[43, 41], [65, 58], [77, 58], [55, 41]], negro);
+      marca([[43, 41], [65, 24], [77, 24], [55, 41]], negro);
+      marca([[33, 66], [47, 66], [47, 71], [33, 71]], negro);
+      marca([[58, 66], [69, 66], [69, 71], [58, 71]], negro);
+      marca([[49, 69], [57, 69], [57, 74], [49, 74]], lima);
+      marca([[71, 63], [78, 63], [78, 68], [71, 68]], lima);
+      contexto.fillStyle = hueso;
+      contexto.textAlign = "left";
+      contexto.textBaseline = "alphabetic";
+      try { contexto.letterSpacing = "10px"; } catch {}
+      contexto.font = "900 52px system-ui, sans-serif";
+      contexto.fillText("KEBRAO", margen + 112, y + 60);
+      try { contexto.letterSpacing = "0px"; } catch {}
+      contexto.font = "700 25px ui-monospace, monospace";
+      contexto.fillStyle = atenuado;
+      contexto.textAlign = "right";
+      contexto.fillText("BREAKBEAT 24/7", margen + anchoUtil, y + 58);
+      contexto.textAlign = "left";
+      y += 116;
+      contexto.fillStyle = hueso;
+      contexto.font = "800 38px system-ui, sans-serif";
+      contexto.fillText("El breakbeat no para. Tú tampoco.", margen, y);
+      y += 26;
+      if (resumen.nombre || resumen.foto) {
+        const centroFoto = y + 52;
+        contexto.save();
+        contexto.beginPath();
+        contexto.arc(margen + 52, centroFoto, 52, 0, Math.PI * 2);
+        contexto.closePath();
+        if (imagenFoto) {
+          contexto.clip();
+          contexto.drawImage(imagenFoto, margen, y, 104, 104);
+        } else {
+          contexto.fillStyle = lima;
+          contexto.fill();
+          contexto.fillStyle = negro;
+          contexto.font = "950 52px system-ui, sans-serif";
+          contexto.textAlign = "center";
+          contexto.fillText(inicialPerfil(resumen.nombre, ""), margen + 52,
+            centroFoto + 19);
+          contexto.textAlign = "left";
+        }
+        contexto.restore();
+        contexto.strokeStyle = lima;
+        contexto.lineWidth = 4;
+        contexto.beginPath();
+        contexto.arc(margen + 52, centroFoto, 52, 0, Math.PI * 2);
+        contexto.stroke();
+        contexto.fillStyle = hueso;
+        ajustarFuenteResumen(contexto, resumen.nombre || "Oyente KEBRAO",
+          "900", 46, anchoUtil - 140);
+        contexto.fillText(resumen.nombre || "Oyente KEBRAO", margen + 136,
+          centroFoto + 2);
+        contexto.fillStyle = atenuado;
+        contexto.font = "700 25px ui-monospace, monospace";
+        contexto.fillText("OYENTE KEBRAO", margen + 136, centroFoto + 42);
+        y += 124;
+      } else {
+        dibujarBarrasResumen(contexto, margen, y + 4, anchoUtil, 52);
+        y += 82;
+      }
+      contexto.fillStyle = lima;
+      contexto.font = "800 27px ui-monospace, monospace";
+      const textoPeriodo = resumen.periodo === "total"
+        ? "TOTAL · HASTA EL " + resumen.hastaTexto
+        : "ÚLTIMOS 7 DÍAS · " + resumen.desdeTexto + " – " + resumen.hastaTexto;
+      contexto.fillText(textoPeriodo, margen, y + 30);
+      y += 48;
+      contexto.fillStyle = lima;
+      ajustarFuenteResumen(contexto, resumen.escuchaTexto, "950", 132, anchoUtil);
+      contexto.fillText(resumen.escuchaTexto, margen, y + 112);
+      y += 140;
+      contexto.fillStyle = hueso;
+      contexto.font = "800 32px system-ui, sans-serif";
+      contexto.fillText(resumen.hayDatos
+        ? "de escucha en KEBRAO"
+        : "Tu historia en KEBRAO empieza ahora", margen, y + 18);
+      y += 48;
+      const racha = Math.max(0, Math.floor(numeroSeguro(resumen.racha)));
+      const celdas = [
+        [racha + (racha === 1 ? " día" : " días"), "RACHA DE ESCUCHA"],
+        [numeroResumen(resumen.identificaciones), "TEMAS IDENTIFICADOS"],
+        [numeroResumen(resumen.meGusta), resumen.periodo === "7dias" &&
+          resumen.meGustaAlcance === "total" ? "ME GUSTA · EN TOTAL" : "ME GUSTA"],
+        [numeroResumen(resumen.diasConEscucha), "DÍAS CON ESCUCHA"]
+      ];
+      const anchoCelda = (anchoUtil - 24) / 2;
+      celdas.forEach(([valor, etiqueta], indice) => {
+        const cx = margen + (indice % 2) * (anchoCelda + 24);
+        const cy = y + Math.floor(indice / 2) * 142;
+        contexto.fillStyle = "#121212";
+        rectanguloResumen(contexto, cx, cy, anchoCelda, 124, 28);
+        contexto.fill();
+        contexto.strokeStyle = "#262626";
+        contexto.lineWidth = 2;
+        contexto.stroke();
+        contexto.fillStyle = hueso;
+        ajustarFuenteResumen(contexto, valor, "900", 54, anchoCelda - 56);
+        contexto.fillText(valor, cx + 28, cy + 62);
+        contexto.fillStyle = atenuado;
+        contexto.font = "800 23px ui-monospace, monospace";
+        contexto.fillText(etiqueta, cx + 28, cy + 100);
+      });
+      y += 282;
+      const bloques = [];
+      if (resumen.incluirArtista) {
+        bloques.push({
+          etiqueta: resumen.periodo === "7dias"
+            ? "ARTISTA MÁS OÍDO · EN TOTAL" : "ARTISTA MÁS OÍDO",
+          valor: resumen.artista ? resumen.artista.nombre : "Aún por descubrir",
+          detalle: resumen.artista
+            ? "×" + numeroResumen(resumen.artista.veces) +
+              (resumen.artista.veces === 1 ? " vez en tu biblioteca"
+                : " veces en tu biblioteca")
+            : "Identifica temas desde la app y aquí aparecerá tu artista."
+        });
+      }
+      if (resumen.incluirTema) {
+        bloques.push({
+          etiqueta: resumen.periodo === "7dias"
+            ? "TEMA MÁS OÍDO · EN TOTAL" : "TEMA MÁS OÍDO",
+          valor: resumen.tema ? resumen.tema.titulo : "Aún por descubrir",
+          detalle: resumen.tema
+            ? resumen.tema.artista + " · ×" + numeroResumen(resumen.tema.veces)
+            : "Tu tema más repetido ocupará este sitio."
+        });
+      }
+      if (!bloques.length) {
+        dibujarBarrasResumen(contexto, margen, y + 12, anchoUtil, 150);
+        y += 196;
+      } else {
+        for (const bloque of bloques) {
+          contexto.fillStyle = "#121212";
+          rectanguloResumen(contexto, margen, y, anchoUtil, 138, 28);
+          contexto.fill();
+          contexto.strokeStyle = "#262626";
+          contexto.lineWidth = 2;
+          contexto.stroke();
+          contexto.fillStyle = lima;
+          rectanguloResumen(contexto, margen, y, 14, 138, 7);
+          contexto.fill();
+          contexto.font = "800 24px ui-monospace, monospace";
+          contexto.fillText(bloque.etiqueta, margen + 44, y + 40);
+          contexto.fillStyle = hueso;
+          contexto.font = "900 42px system-ui, sans-serif";
+          const lineas = partirTextoResumen(contexto, bloque.valor,
+            anchoUtil - 88, 1);
+          contexto.fillText(lineas[0] || "", margen + 44, y + 90);
+          contexto.fillStyle = atenuado;
+          contexto.font = "600 26px system-ui, sans-serif";
+          const detalles = partirTextoResumen(contexto, bloque.detalle,
+            anchoUtil - 88, 1);
+          contexto.fillText(detalles[0] || "", margen + 44, y + 124);
+          y += 154;
+        }
+      }
+      const pieY = ALTO_TARJETA_RESUMEN - 84;
+      dibujarBarrasResumen(contexto, margen, pieY - 64, 300, 44);
+      contexto.fillStyle = atenuado;
+      contexto.font = "700 25px ui-monospace, monospace";
+      contexto.textAlign = "right";
+      contexto.fillText(resumen.fechaTexto, margen + anchoUtil, pieY);
+      contexto.textAlign = "left";
+      contexto.fillStyle = hueso;
+      contexto.font = "900 27px system-ui, sans-serif";
+      contexto.fillText("KEBRAO", margen + 336, pieY);
+      return { ancho: ANCHO_TARJETA_RESUMEN, alto: ALTO_TARJETA_RESUMEN, finY: y };
+    }
+
+
     return {
       normalizarClave, claveCancion, limpiarCancion, limpiarEstado,
       fusionarEstados, resumenEstadisticas, portadaSegura, estadoVacio,
@@ -1160,6 +1640,9 @@
       crearColaPendiente, colaVigente, textoConexion, rachaEscucha, buscarCanciones,
       cancionesInicio, cancionDestacada, esCuentaBloqueada,
       parametrosRanking, limpiarRanking, formatoValorRanking,
+      resumenCompartible, formatoEscuchaResumen, textoCompartirResumen,
+      nombreArchivoResumen, dibujarTarjetaResumen,
+      ANCHO_TARJETA_RESUMEN, ALTO_TARJETA_RESUMEN,
       requiereCambioContrasena, estadoCuenta,
       MENSAJE_CUENTA_BLOQUEADA, MENSAJE_CAMBIO_OBLIGATORIO
     };
@@ -1194,6 +1677,11 @@
   let buscarOrden = "recientes";
   let vistaActual = "inicio";
   let cancionSeleccionadaClave = "";
+  let periodoResumen = "7dias";
+  let resumenActual = null;
+  let secuenciaResumen = 0;
+  let fotoResumenGuardada = { clave: "", imagen: null };
+  let archivoResumenGuardado = null;
   let ultimaVistaPrincipal = "inicio";
   let temporizadorAviso = 0;
   let temporizadorAvisoFavorito = 0;
@@ -1405,6 +1893,7 @@
     if (destino === "inicio" || destino === "cuenta") pintarPreferencias();
     if (destino === "inicio") dispatchEvent(new Event("resize"));
     if (destino === "ranking") cargarRanking();
+    if (destino === "estadisticas") pintarResumenCompartible();
     if (opciones.desplazar !== false) {
       window.scrollTo({ top: 0, behavior: comportamientoDesplazamiento() });
     }
@@ -3276,6 +3765,185 @@
         canciones.append(fila);
       }
     }
+    if (vistaActual === "estadisticas") pintarResumenCompartible();
+  }
+
+
+  function mensajeResumen(texto, tipo = "") {
+    const elemento = $("resumenMensaje");
+    elemento.textContent = texto || "";
+    elemento.className = "cuenta-mensaje" + (tipo ? " " + tipo : "");
+  }
+
+  function identidadResumen() {
+    if (haySesion()) {
+      return {
+        nombre: String(perfil.nombre || "").trim(),
+        foto: logica.fotoSegura(perfil.foto)
+      };
+    }
+    return { nombre: "", foto: fotoInvitado() };
+  }
+
+  function cargarFotoResumen(foto) {
+    if (fotoResumenGuardada.clave === foto && fotoResumenGuardada.imagen) {
+      return Promise.resolve(fotoResumenGuardada.imagen);
+    }
+    return new Promise(resolver => {
+      const imagen = new Image();
+      imagen.onload = () => {
+        fotoResumenGuardada = { clave: foto, imagen };
+        resolver(imagen);
+      };
+      imagen.onerror = () => resolver(null);
+      imagen.src = foto;
+    });
+  }
+
+  function resumenDesdeControles(identidadCruda) {
+    const identidad = identidadCruda || identidadResumen();
+    return logica.resumenCompartible(estado, {
+      periodo: periodoResumen,
+      incluirNombre: $("resumenIncluirNombre").checked,
+      nombre: identidad.nombre,
+      incluirFoto: $("resumenIncluirFoto").checked,
+      foto: identidad.foto,
+      incluirArtista: $("resumenIncluirArtista").checked,
+      incluirTema: $("resumenIncluirTema").checked
+    });
+  }
+
+  async function pintarResumenCompartible() {
+    const secuencia = ++secuenciaResumen;
+    const identidad = identidadResumen();
+    const interruptorNombre = $("resumenIncluirNombre");
+    const interruptorFoto = $("resumenIncluirFoto");
+    interruptorNombre.disabled = !identidad.nombre;
+    if (!identidad.nombre) interruptorNombre.checked = false;
+    interruptorFoto.disabled = !identidad.foto;
+    if (!identidad.foto) interruptorFoto.checked = false;
+    const ayudas = [];
+    if (!identidad.nombre) {
+      ayudas.push(haySesion()
+        ? "Para incluir tu nombre, pon un nombre visible en tu cuenta."
+        : "El nombre solo puede incluirse con sesión iniciada y nombre visible.");
+    }
+    if (!identidad.foto) {
+      ayudas.push("Todavía no tienes foto de perfil para incluir en la tarjeta.");
+    }
+    $("resumenAyuda").textContent = ayudas.join(" ");
+    $("resumenPeriodoSemana").classList.toggle("activa", periodoResumen === "7dias");
+    $("resumenPeriodoSemana").setAttribute("aria-pressed",
+      String(periodoResumen === "7dias"));
+    $("resumenPeriodoTotal").classList.toggle("activa", periodoResumen === "total");
+    $("resumenPeriodoTotal").setAttribute("aria-pressed",
+      String(periodoResumen === "total"));
+    resumenActual = resumenDesdeControles(identidad);
+    $("resumenAviso").textContent = resumenActual.aviso;
+    const imagen = resumenActual.foto
+      ? await cargarFotoResumen(resumenActual.foto) : null;
+    if (secuencia !== secuenciaResumen) return resumenActual;
+    const lienzo = $("resumenLienzo");
+    lienzo.width = logica.ANCHO_TARJETA_RESUMEN;
+    lienzo.height = logica.ALTO_TARJETA_RESUMEN;
+    const contexto = lienzo.getContext("2d");
+    if (contexto) logica.dibujarTarjetaResumen(contexto, resumenActual, imagen);
+    lienzo.setAttribute("aria-label", "Vista previa de tu tarjeta KEBRAO. " +
+      logica.textoCompartirResumen(resumenActual));
+    const resumenPintado = resumenActual;
+    lienzo.toBlob(blob => {
+      if (!blob || secuencia !== secuenciaResumen) return;
+      let archivo = null;
+      try {
+        archivo = new File([blob], logica.nombreArchivoResumen(resumenPintado),
+          { type: "image/png" });
+      } catch {
+        archivo = null;
+      }
+      archivoResumenGuardado = {
+        clave: JSON.stringify(resumenPintado), resumen: resumenPintado, blob, archivo
+      };
+    }, "image/png");
+    return resumenActual;
+  }
+
+  function cambiarPeriodoResumen(periodo) {
+    periodoResumen = periodo === "total" ? "total" : "7dias";
+    mensajeResumen("");
+    pintarResumenCompartible();
+  }
+
+  async function prepararArchivoResumen() {
+    const previo = resumenDesdeControles();
+    if (archivoResumenGuardado &&
+        archivoResumenGuardado.clave === JSON.stringify(previo)) {
+      return archivoResumenGuardado;
+    }
+    const resumen = await pintarResumenCompartible();
+    const blob = await new Promise(resolver =>
+      $("resumenLienzo").toBlob(resolver, "image/png"));
+    if (!blob) throw new Error("imagen no generada");
+    let archivo = null;
+    try {
+      archivo = new File([blob], logica.nombreArchivoResumen(resumen),
+        { type: "image/png" });
+    } catch {
+      archivo = null;
+    }
+    return { resumen, blob, archivo };
+  }
+
+  function botonesResumenOcupados(ocupados) {
+    $("resumenCompartir").disabled = ocupados;
+    $("resumenDescargar").disabled = ocupados;
+  }
+
+  async function descargarResumen() {
+    botonesResumenOcupados(true);
+    try {
+      const { resumen, blob } = await prepararArchivoResumen();
+      const enlace = document.createElement("a");
+      enlace.href = URL.createObjectURL(blob);
+      enlace.download = logica.nombreArchivoResumen(resumen);
+      enlace.click();
+      setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+      mensajeResumen("Imagen descargada en PNG. Ya puedes compartirla donde quieras.",
+        "bien");
+    } catch {
+      mensajeResumen("No se ha podido generar la imagen en este navegador. " +
+        "Prueba de nuevo en un momento.", "error");
+    } finally {
+      botonesResumenOcupados(false);
+    }
+  }
+
+  async function compartirResumen() {
+    botonesResumenOcupados(true);
+    try {
+      const { resumen, archivo } = await prepararArchivoResumen();
+      const puedeCompartir = Boolean(archivo && navigator.share &&
+        (!navigator.canShare || navigator.canShare({ files: [archivo] })));
+      if (!puedeCompartir) {
+        mensajeResumen("Tu navegador no permite compartir la imagen directamente. " +
+          "Descarga el PNG y compártelo desde donde quieras.");
+        return;
+      }
+      await navigator.share({
+        files: [archivo],
+        title: "Mi resumen KEBRAO",
+        text: logica.textoCompartirResumen(resumen)
+      });
+      mensajeResumen("Resumen compartido. El breakbeat no para. Tú tampoco.", "bien");
+    } catch (fallo) {
+      if (fallo && fallo.name === "AbortError") {
+        mensajeResumen("");
+      } else {
+        mensajeResumen("No se ha podido compartir la imagen. " +
+          "Prueba a descargar el PNG.", "error");
+      }
+    } finally {
+      botonesResumenOcupados(false);
+    }
   }
 
   function abrirCancion(cancion) {
@@ -3536,6 +4204,17 @@
     $("rankingPeriodoTotal").addEventListener("click", () => cambiarPeriodoRanking("total"));
     $("rankingActualizar").addEventListener("click", () => cargarRanking(true));
     $("rankingVisible").addEventListener("change", cambiarVisibilidadRanking);
+    $("resumenPeriodoSemana").addEventListener("click", () => cambiarPeriodoResumen("7dias"));
+    $("resumenPeriodoTotal").addEventListener("click", () => cambiarPeriodoResumen("total"));
+    for (const identificador of ["resumenIncluirNombre", "resumenIncluirFoto",
+      "resumenIncluirArtista", "resumenIncluirTema"]) {
+      $(identificador).addEventListener("change", () => {
+        mensajeResumen("");
+        pintarResumenCompartible();
+      });
+    }
+    $("resumenCompartir").addEventListener("click", compartirResumen);
+    $("resumenDescargar").addEventListener("click", descargarResumen);
     addEventListener("hashchange", () => {
       if (bienvenidaVisible) mostrarVista(vistaDesdeHash(), { enfocar: false, desplazar: false });
       else mostrarVista(vistaDesdeHash(), { enfocar: true });

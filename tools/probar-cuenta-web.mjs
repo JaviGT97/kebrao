@@ -408,8 +408,8 @@ const respuestaPrueba = logica.fusionarEstados(enviadoPrueba, cambiosPrueba);
 assert.equal(respuestaPrueba.canciones[0].favorito, true);
 assert.equal(respuestaPrueba.ajustes.ganancia_db.valor, "12");
 
-assert.match(pagina, /assets\/cuenta-web\.css\?v=20261231-fase2/);
-assert.match(pagina, /assets\/cuenta-web\.js\?v=20261231-fase2/);
+assert.match(pagina, /assets\/cuenta-web\.css\?v=20261231-fase3/);
+assert.match(pagina, /assets\/cuenta-web\.js\?v=20261231-fase3/);
 assert.ok(guion.includes("accediendo"));
 assert.ok(pagina.includes("Number.isInteger(oyentes)"));
 assert.ok(pagina.includes("enteroSaneado"));
@@ -988,5 +988,172 @@ assert.match(pagina, /cola local de sincronización/);
 assert.ok(estilosCuenta.includes(".aviso-conexion") &&
   estilosCuenta.includes(".ranking-avatar") &&
   estilosCuenta.includes(".foto-dialogo"), "estilos de conexión, avatar y recorte");
+
+
+const estadoResumen = {
+  canciones: [
+    { artista: "Ed Solo", titulo: "When I Was a Yout", momento: 3000,
+      actualizadoEn: 3000, favorito: true, veces: 12 },
+    { artista: "Colombo", titulo: "Your Dream Will Go", momento: 2000,
+      actualizadoEn: 2000, favorito: true, veces: 5 },
+    { artista: "Deekline", titulo: "I Don't Smoke", momento: 1000,
+      actualizadoEn: 1000, favorito: false, veces: 3 }
+  ],
+  borradas: [],
+  estadisticas: [
+    { dia: "2026-12-20", segundosEscucha: 7200, identificaciones: 10, aciertos: 9 },
+    { dia: "2026-12-29", segundosEscucha: 3600, identificaciones: 4, aciertos: 3 },
+    { dia: "2026-12-30", segundosEscucha: 5400, identificaciones: 5, aciertos: 5 },
+    { dia: "2026-12-31", segundosEscucha: 1800, identificaciones: 2, aciertos: 2 }
+  ],
+  ajustes: {
+    estadisticas_detalle: {
+      valor: JSON.stringify({
+        intentos: 25, correctas: 20,
+        meGustaPorDia: { "2026-12-20": 5, "2026-12-29": 1, "2026-12-31": 1 }
+      }),
+      actualizadoEn: 4000
+    }
+  }
+};
+const resumenSemana = logica.resumenCompartible(estadoResumen, {
+  periodo: "7dias", hoy: "2026-12-31",
+  nombre: "Javier", foto: fotoEjemplo
+});
+assert.equal(resumenSemana.desde, "2026-12-25");
+assert.equal(resumenSemana.hasta, "2026-12-31");
+assert.equal(resumenSemana.segundosEscucha, 10800, "la semana suma solo sus días");
+assert.equal(resumenSemana.escuchaTexto, "3 h");
+assert.equal(resumenSemana.identificaciones, 10);
+assert.equal(resumenSemana.diasConEscucha, 3);
+assert.equal(resumenSemana.racha, 3);
+assert.equal(resumenSemana.meGusta, 2, "Me gusta semanal desde el detalle por día");
+assert.equal(resumenSemana.meGustaAlcance, "periodo");
+assert.equal(resumenSemana.artista.nombre, "Ed Solo");
+assert.equal(resumenSemana.artista.alcance, "total",
+  "el artista semanal se etiqueta como total");
+assert.equal(resumenSemana.tema.titulo, "When I Was a Yout");
+assert.match(resumenSemana.aviso, /constan solo en total/);
+assert.equal(resumenSemana.nombre, null, "el nombre no entra sin activar su interruptor");
+assert.equal(resumenSemana.foto, null, "la foto no entra sin activar su interruptor");
+assert.equal(resumenSemana.hayDatos, true);
+const resumenConIdentidad = logica.resumenCompartible(estadoResumen, {
+  periodo: "7dias", hoy: "2026-12-31", incluirNombre: true, nombre: "Javier",
+  incluirFoto: true, foto: fotoEjemplo, incluirArtista: false, incluirTema: false
+});
+assert.equal(resumenConIdentidad.nombre, "Javier");
+assert.equal(resumenConIdentidad.foto, fotoEjemplo);
+assert.equal(resumenConIdentidad.artista, null);
+assert.equal(resumenConIdentidad.tema, null);
+assert.equal(logica.resumenCompartible(estadoResumen, {
+  hoy: "2026-12-31", incluirNombre: true, nombre: "javier@ejemplo.es"
+}).nombre, null, "un correo nunca puede colarse como nombre");
+assert.equal(logica.resumenCompartible(estadoResumen, {
+  hoy: "2026-12-31", incluirFoto: true, foto: "https://ejemplo.test/foto.jpg"
+}).foto, null, "solo entra la foto de perfil guardada");
+const resumenTotal = logica.resumenCompartible(estadoResumen, {
+  periodo: "total", hoy: "2026-12-31"
+});
+assert.equal(resumenTotal.segundosEscucha, 18000);
+assert.equal(resumenTotal.identificaciones, 20);
+assert.equal(resumenTotal.diasConEscucha, 4);
+assert.equal(resumenTotal.meGusta, 2);
+assert.equal(resumenTotal.meGustaAlcance, "total");
+assert.equal(resumenTotal.aviso, "");
+const resumenSinDetalle = logica.resumenCompartible(
+  { ...estadoResumen, ajustes: {} }, { periodo: "7dias", hoy: "2026-12-31" });
+assert.equal(resumenSinDetalle.meGusta, 2,
+  "sin Me gusta por día se usa el total de la biblioteca");
+assert.equal(resumenSinDetalle.meGustaAlcance, "total");
+assert.match(resumenSinDetalle.aviso, /no constan por día/);
+const resumenVacio = logica.resumenCompartible(null, { hoy: "2026-12-31" });
+assert.equal(resumenVacio.hayDatos, false);
+assert.match(resumenVacio.aviso, /poco que contar/);
+assert.equal(logica.formatoEscuchaResumen(0), "0 s");
+assert.equal(logica.formatoEscuchaResumen(45), "45 s");
+assert.equal(logica.formatoEscuchaResumen(2700), "45 min");
+assert.equal(logica.formatoEscuchaResumen(4500), "1 h 15 min");
+assert.equal(logica.formatoEscuchaResumen(36000), "10 h");
+assert.match(logica.textoCompartirResumen(resumenSemana),
+  /últimos 7 días: 3 h de escucha y una racha de 3 días/);
+assert.match(logica.textoCompartirResumen(resumenVacio), /Estoy empezando en KEBRAO/);
+assert.equal(logica.nombreArchivoResumen(resumenSemana),
+  "kebrao-resumen-7dias-2026-12-31.png");
+assert.equal(logica.nombreArchivoResumen(resumenTotal),
+  "kebrao-resumen-total-2026-12-31.png");
+assert.equal(logica.ANCHO_TARJETA_RESUMEN, 1080);
+assert.equal(logica.ALTO_TARJETA_RESUMEN, 1350);
+
+function contextoFalsoResumen() {
+  const textos = [];
+  const contexto = {
+    textos,
+    fillStyle: "", strokeStyle: "", lineWidth: 1, globalAlpha: 1,
+    font: "10px sans-serif", textAlign: "left", textBaseline: "alphabetic",
+    letterSpacing: "0px",
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+    measureText: texto => {
+      const tamano = Number(/(\d+(?:\.\d+)?)px/.exec(contexto.font)?.[1] || 10);
+      return { width: String(texto).length * tamano * 0.56 };
+    },
+    fillRect: () => {}, save: () => {}, restore: () => {},
+    beginPath: () => {}, closePath: () => {}, moveTo: () => {},
+    lineTo: () => {}, arcTo: () => {}, arc: () => {}, clip: () => {},
+    fill: () => {}, stroke: () => {}, drawImage: () => {},
+    fillText: (texto, x, y) => textos.push({ texto: String(texto), x, y })
+  };
+  return contexto;
+}
+const contextoTarjeta = contextoFalsoResumen();
+const tarjeta = logica.dibujarTarjetaResumen(contextoTarjeta,
+  { ...resumenConIdentidad, incluirArtista: true, incluirTema: true,
+    artista: resumenSemana.artista, tema: resumenSemana.tema },
+  { ancho: 96, alto: 96 });
+assert.equal(tarjeta.ancho, 1080);
+assert.equal(tarjeta.alto, 1350);
+assert.ok(tarjeta.finY <= 1180, "la tarjeta no pisa su pie");
+const textosTarjeta = contextoTarjeta.textos.map(entrada => entrada.texto);
+for (const esperado of ["KEBRAO", "El breakbeat no para. Tú tampoco.",
+  "Javier", "ÚLTIMOS 7 DÍAS · 25/12/2026 – 31/12/2026", "3 h",
+  "RACHA DE ESCUCHA", "TEMAS IDENTIFICADOS", "ME GUSTA",
+  "ARTISTA MÁS OÍDO · EN TOTAL", "Ed Solo",
+  "TEMA MÁS OÍDO · EN TOTAL", "When I Was a Yout", "31/12/2026"]) {
+  assert.ok(textosTarjeta.includes(esperado), "falta en la tarjeta: " + esperado);
+}
+assert.ok(!textosTarjeta.some(texto => texto.includes("@")),
+  "la tarjeta nunca lleva un correo");
+assert.ok(contextoTarjeta.textos.every(entrada => entrada.y <= 1350),
+  "ningún texto se sale de la tarjeta");
+const contextoVacio = contextoFalsoResumen();
+logica.dibujarTarjetaResumen(contextoVacio, resumenVacio, null);
+assert.ok(contextoVacio.textos.some(entrada =>
+  entrada.texto === "Tu historia en KEBRAO empieza ahora"),
+  "la tarjeta vacía lo dice con honestidad");
+
+for (const id of ["resumenPeriodoSemana", "resumenPeriodoTotal",
+  "resumenIncluirNombre", "resumenIncluirFoto", "resumenIncluirArtista",
+  "resumenIncluirTema", "resumenAyuda", "resumenLienzo", "resumenAviso",
+  "resumenCompartir", "resumenDescargar", "resumenMensaje"]) {
+  assert.ok(pagina.includes('id="' + id + '"'), "falta # " + id + " en la página");
+  assert.ok(guion.includes('$("' + id + '")'), "falta el enlace de #" + id);
+}
+assert.match(pagina, /id="resumenIncluirNombre" type="checkbox">/,
+  "el nombre viene desactivado por defecto");
+assert.match(pagina, /id="resumenIncluirFoto" type="checkbox">/,
+  "la foto viene desactivada por defecto");
+assert.match(pagina, /id="resumenIncluirArtista" type="checkbox" checked>/);
+assert.match(pagina, /id="resumenIncluirTema" type="checkbox" checked>/);
+assert.match(pagina, /id="resumenLienzo" width="1080" height="1350"/);
+assert.match(pagina, /tu correo nunca aparece en la tarjeta/);
+assert.match(pagina, /Resumen compartible:<\/b> la tarjeta de tus estadísticas se dibuja en tu dispositivo/);
+assert.ok(guion.includes("navigator.share") && guion.includes("navigator.canShare") &&
+  guion.includes('toBlob(resolver, "image/png")') &&
+  guion.includes("nombreArchivoResumen"),
+  "compartir con archivo y descarga PNG de reserva");
+assert.ok(estilosCuenta.includes(".resumen-lienzo") &&
+  estilosCuenta.includes("aspect-ratio:4/5") &&
+  estilosCuenta.includes(".resumen-interruptores{grid-template-columns:minmax(0,1fr)}"),
+  "la tarjeta y sus controles caben en pantallas estrechas");
+
 
 console.log("Cuenta web y gestión: pruebas locales en verde");

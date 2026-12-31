@@ -2019,6 +2019,30 @@ class MainActivity : AppCompatActivity() {
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
             ).apply { topMargin = dp(16) }
         }
+        val botonCompartirResumen = MaterialButton(this).apply {
+            text = "Compartir mi resumen"
+            setIconResource(R.drawable.ic_share)
+            iconTint = android.content.res.ColorStateList.valueOf(colorFondo)
+            iconSize = dp(18)
+            iconPadding = dp(6)
+            isSingleLine = true
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = dp(52)
+            minimumHeight = dp(52)
+            insetTop = 0
+            insetBottom = 0
+            textSize = 14f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(colorFondo)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(colorAcento)
+            cornerRadius = dp(12)
+            contentDescription = "Compartir mi resumen como imagen"
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(52)
+            ).apply { topMargin = dp(14) }
+            setOnClickListener { ResumenCompartible.mostrar(this@MainActivity) }
+        }
         val contenido = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -2026,6 +2050,7 @@ class MainActivity : AppCompatActivity() {
             addView(texto("Tu escucha en KEBRAO. El breakbeat no para. Tú tampoco.", 13f, colorApagado).apply {
                 setPadding(0, dp(2), 0, 0)
             })
+            addView(botonCompartirResumen)
             addView(seccion("Resumen de escucha", resumen))
             addView(seccion("Esta semana", semana))
             addView(seccion("Identificación de canciones", identificacion))

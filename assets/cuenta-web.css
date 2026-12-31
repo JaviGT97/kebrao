@@ -274,6 +274,29 @@
 .estadisticas-listas h3{font-size:15px;margin-bottom:9px}
 .estadisticas-listas ol{display:grid;gap:7px;padding-left:22px;color:var(--kebrao-atenuado);line-height:1.48;overflow-wrap:anywhere}
 .estadisticas-listas b{color:var(--kebrao-hueso)}
+.resumen-compartible{border-top:1px solid var(--kebrao-borde);margin-top:24px;padding-top:22px;min-width:0}
+.resumen-titulo{font-size:21px;line-height:1.2;letter-spacing:-.02em;margin-top:10px;overflow-wrap:anywhere}
+.resumen-periodos{display:flex;gap:6px;background:#0e0e0e;border:1px solid var(--kebrao-borde);border-radius:999px;padding:6px;margin-top:16px}
+.resumen-periodo{flex:1 1 0;min-width:0;border:1px solid transparent;background:transparent;color:var(--kebrao-atenuado);border-radius:999px;padding:10px 12px;min-height:48px;font:850 14px/1.2 var(--sans);cursor:pointer;overflow-wrap:anywhere}
+.resumen-periodo:hover{color:var(--kebrao-hueso)}
+.resumen-periodo.activa{background:var(--kebrao-lima);color:var(--kebrao-negro)}
+.resumen-periodo:focus-visible,.resumen-interruptor input:focus-visible{outline:3px solid var(--kebrao-hueso);outline-offset:3px;box-shadow:0 0 0 6px rgba(200,255,46,.28)}
+.resumen-interruptores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.resumen-interruptor{margin-top:0;min-width:0}
+.resumen-interruptor span{min-width:0;overflow-wrap:anywhere}
+.resumen-interruptor:has(input:disabled){opacity:.52;cursor:not-allowed}
+.resumen-ayuda{margin-top:10px;overflow-wrap:anywhere}
+.resumen-ayuda:empty{display:none}
+.resumen-lienzo{display:block;width:min(100%,420px);height:auto;aspect-ratio:4/5;margin:18px auto 0;border:1px solid var(--kebrao-borde-fuerte);border-radius:24px;background:var(--kebrao-negro);box-shadow:0 24px 54px rgba(0,0,0,.5)}
+.resumen-aviso{font-size:13.5px}
+.resumen-aviso:empty{display:none}
+.resumen-botones .cuenta-boton{flex:1 1 150px}
+@media(max-width:520px){
+  .resumen-interruptores{grid-template-columns:minmax(0,1fr)}
+  .resumen-periodo{font-size:13.5px;padding:10px 6px}
+  .resumen-lienzo{border-radius:18px}
+}
+@media(prefers-reduced-motion:reduce){.resumen-periodo{transition:none!important}}
 .privacidad-lista{display:grid;gap:10px;margin-top:14px;padding-left:20px;color:var(--kebrao-atenuado);line-height:1.62;overflow-wrap:anywhere}
 .privacidad-lista b{color:var(--kebrao-hueso)}
 .privacidad-lista a{overflow-wrap:anywhere}
