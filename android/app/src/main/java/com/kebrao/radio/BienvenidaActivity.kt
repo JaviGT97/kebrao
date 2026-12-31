@@ -65,8 +65,4 @@ class BienvenidaActivity : AppCompatActivity() {
         finish()
     }
 
-    override fun finish() {
-        super.finish()
-        Transiciones.aplicarFundido(this)
-    }
 }

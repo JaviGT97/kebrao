@@ -2211,8 +2211,4 @@ class CuentaActivity : AppCompatActivity() {
         textoMensaje.announceForAccessibility(mensaje)
     }
 
-    override fun finish() {
-        super.finish()
-        Transiciones.aplicarFundido(this)
-    }
 }

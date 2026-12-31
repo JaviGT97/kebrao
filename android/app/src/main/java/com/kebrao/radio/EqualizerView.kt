@@ -129,7 +129,8 @@ class EqualizerView @JvmOverloads constructor(
         val radio = anchoBarra / 2f
         rectangulo.set(izquierda, arriba, izquierda + anchoBarra, alto)
         canvas.drawRoundRect(rectangulo, radio, radio, pinturaBase)
-        val alturaPunta = (alturaBarra * 0.2f).coerceIn(anchoBarra * 0.55f, alturaBarra)
+        val alturaPunta = (alturaBarra * 0.2f)
+            .coerceIn(minOf(anchoBarra * 0.55f, alturaBarra), alturaBarra)
         rectangulo.set(izquierda, arriba, izquierda + anchoBarra, arriba + alturaPunta)
         canvas.drawRoundRect(rectangulo, radio, radio, pinturaAcento)
         if (alturaPunta < alturaBarra) {

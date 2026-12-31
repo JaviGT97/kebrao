@@ -435,8 +435,4 @@ class RankingActivity : AppCompatActivity() {
     private fun dp(valor: Int): Int =
         (valor * resources.displayMetrics.density).toInt()
 
-    override fun finish() {
-        super.finish()
-        Transiciones.aplicarFundido(this)
-    }
 }

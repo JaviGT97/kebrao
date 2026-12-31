@@ -198,8 +198,4 @@ class ModoCocheActivity : AppCompatActivity() {
         }.start()
     }
 
-    override fun finish() {
-        super.finish()
-        Transiciones.aplicarFundido(this)
-    }
 }
