@@ -333,7 +333,7 @@ class RankingActivity : AppCompatActivity() {
             shape = GradientDrawable.RECTANGLE
             cornerRadii = floatArrayOf(
                 dp(12).toFloat(), dp(12).toFloat(),
-                dp(4).toFloat(), dp(4).toFloat(),
+                dp(12).toFloat(), dp(12).toFloat(),
                 0f, 0f, 0f, 0f
             )
             setColor(
@@ -434,4 +434,9 @@ class RankingActivity : AppCompatActivity() {
 
     private fun dp(valor: Int): Int =
         (valor * resources.displayMetrics.density).toInt()
+
+    override fun finish() {
+        super.finish()
+        Transiciones.aplicarFundido(this)
+    }
 }

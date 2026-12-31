@@ -70,6 +70,9 @@ class MainActivity : AppCompatActivity() {
     private var actividadVisible = false
     private var seccionActual = "inicio"
     private var ventanaActual: View? = null
+    private var generacionSeccion = 0
+    private var generacionVentana = 0
+    private var animadorMini: android.animation.ValueAnimator? = null
     private var ventanaDesdeCuenta = false
     private var ventanaDesdeBienvenida = false
     private var aplicandoAutomatico = false
@@ -190,6 +193,8 @@ class MainActivity : AppCompatActivity() {
         miniTitulo = findViewById(R.id.miniTitulo)
         miniPunto = findViewById(R.id.miniPunto)
         miniBoton = findViewById(R.id.miniBoton)
+        recortarEsquinas(findViewById(R.id.caratulaTema), 12)
+        recortarEsquinas(findViewById(R.id.cancionCaratula), 20)
 
         // Volumen del sistema
         val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -288,9 +293,11 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.botonQueSuena).setOnClickListener { reconocerTema() }
         findViewById<View>(R.id.botonModoCoche).setOnClickListener {
             startActivity(Intent(this, ModoCocheActivity::class.java))
+            Transiciones.aplicarFundido(this)
         }
         findViewById<View>(R.id.tarjetaRankingInicio).setOnClickListener {
             startActivity(Intent(this, RankingActivity::class.java))
+            Transiciones.aplicarFundido(this)
         }
         findViewById<View>(R.id.botonVerFavoritos).setOnClickListener {
             mostrarSeccion("biblioteca", true)
@@ -601,6 +608,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.navIdentificar).setOnClickListener { mostrarSeccion("identificar") }
         findViewById<View>(R.id.navCuenta).setOnClickListener {
             startActivity(Intent(this, CuentaActivity::class.java))
+            Transiciones.aplicarFundido(this)
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -617,12 +625,27 @@ class MainActivity : AppCompatActivity() {
         pintarNavegacion()
     }
 
-    private fun movimientoReducido(): Boolean =
-        android.provider.Settings.Global.getFloat(
-            contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
-        ) == 0f
+    private fun movimientoReducido(): Boolean = Transiciones.movimientoReducido(this)
 
-    private fun animarEntrada(vista: View, desplazamientoDp: Int = 14) {
+    private fun recortarEsquinas(vista: View, radioDp: Int) {
+        val radio = radioDp * resources.displayMetrics.density
+        vista.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(vista: View, contorno: android.graphics.Outline) {
+                contorno.setRoundRect(0, 0, vista.width, vista.height, radio)
+            }
+        }
+        vista.clipToOutline = true
+    }
+
+    private fun vistaSeccion(nombre: String): View = findViewById(
+        when (nombre) {
+            "biblioteca" -> R.id.seccionBiblioteca
+            "identificar" -> R.id.seccionIdentificar
+            else -> R.id.seccionInicio
+        }
+    )
+
+    private fun fundidoEntrada(vista: View, desplazamientoDp: Int = 6, duracionMs: Long = 260L) {
         vista.animate().cancel()
         if (movimientoReducido()) {
             vista.alpha = 1f
@@ -631,50 +654,79 @@ class MainActivity : AppCompatActivity() {
         }
         vista.alpha = 0f
         vista.translationY = desplazamientoDp * resources.displayMetrics.density
-        vista.animate().alpha(1f).translationY(0f).setDuration(210)
-            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        vista.animate().alpha(1f).translationY(0f).setDuration(duracionMs)
+            .setInterpolator(Transiciones.interpoladorSuave).start()
+    }
+
+    private fun animarMini(mostrar: Boolean) {
+        val mini = findViewById<View>(R.id.miniReproductor)
+        animadorMini?.cancel()
+        animadorMini = null
+        mini.animate().cancel()
+        if (movimientoReducido()) {
+            mini.alpha = 1f
+            mini.translationY = 0f
+            mini.layoutParams.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            mini.visibility = if (mostrar) View.VISIBLE else View.GONE
+            mini.requestLayout()
+            return
+        }
+        val alturaActual = if (mini.visibility == View.VISIBLE) mini.height else 0
+        if (mostrar && mini.visibility == View.VISIBLE && alturaActual > 0 &&
+            mini.layoutParams.height == android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        ) {
+            mini.alpha = 1f
+            mini.translationY = 0f
+            return
+        }
+        if (!mostrar && mini.visibility != View.VISIBLE) return
+        mini.visibility = View.VISIBLE
+        val anchoPadre = (mini.parent as? View)?.width ?: 0
+        if (anchoPadre <= 0) {
+            mini.alpha = 1f
+            mini.layoutParams.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            if (!mostrar) mini.visibility = View.GONE
+            mini.requestLayout()
+            return
+        }
+        mini.measure(
+            View.MeasureSpec.makeMeasureSpec(anchoPadre, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val alturaObjetivo = if (mostrar) mini.measuredHeight else 0
+        val alfaInicial = if (mostrar && alturaActual == 0) 0f else mini.alpha
+        val alfaObjetivo = if (mostrar) 1f else 0f
+        mini.alpha = alfaInicial
+        mini.layoutParams.height = alturaActual
+        mini.requestLayout()
+        val animador = android.animation.ValueAnimator.ofInt(alturaActual, alturaObjetivo)
+        animador.duration = 240L
+        animador.interpolator = Transiciones.interpoladorSuave
+        animador.addUpdateListener { valor ->
+            val fraccion = valor.animatedFraction
+            mini.layoutParams.height = valor.animatedValue as Int
+            mini.alpha = alfaInicial + (alfaObjetivo - alfaInicial) * fraccion
+            mini.requestLayout()
+        }
+        animador.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animacion: android.animation.Animator) {
+                if (animadorMini !== animador) return
+                animadorMini = null
+                mini.alpha = 1f
+                mini.translationY = 0f
+                mini.layoutParams.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                mini.visibility = if (mostrar) View.VISIBLE else View.GONE
+                mini.requestLayout()
+            }
+        })
+        animadorMini = animador
+        animador.start()
     }
 
     private fun mostrarSeccion(nombre: String, vistaMeGusta: Boolean = false) {
         val cambiada = seccionActual != nombre
+        val vistaSaliente = if (cambiada) vistaSeccion(seccionActual) else null
         seccionActual = nombre
-        findViewById<View>(R.id.seccionInicio).visibility =
-            if (nombre == "inicio") View.VISIBLE else View.GONE
-        findViewById<View>(R.id.seccionBiblioteca).visibility =
-            if (nombre == "biblioteca") View.VISIBLE else View.GONE
-        findViewById<View>(R.id.seccionIdentificar).visibility =
-            if (nombre == "identificar") View.VISIBLE else View.GONE
-        findViewById<View>(R.id.miniReproductor).visibility =
-            if (nombre == "inicio") View.GONE else View.VISIBLE
-        pintarNavegacion()
-        val vistaDestino = when (nombre) {
-            "biblioteca" -> findViewById<View>(R.id.seccionBiblioteca)
-            "identificar" -> findViewById<View>(R.id.seccionIdentificar)
-            else -> findViewById<View>(R.id.seccionInicio)
-        }
-        if (cambiada) {
-            animarEntrada(vistaDestino)
-            if (!movimientoReducido()) {
-                val icono = findViewById<View>(
-                    when (nombre) {
-                        "biblioteca" -> R.id.iconoNavBiblioteca
-                        "identificar" -> R.id.iconoNavIdentificar
-                        else -> R.id.iconoNavInicio
-                    }
-                )
-                icono.scaleX = 0.88f
-                icono.scaleY = 0.88f
-                icono.animate().scaleX(1f).scaleY(1f).setDuration(170)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-            }
-            vistaDestino.announceForAccessibility(
-                when (nombre) {
-                    "biblioteca" -> "Biblioteca"
-                    "identificar" -> "Identificar"
-                    else -> "Inicio"
-                }
-            )
-        }
         when (nombre) {
             "inicio" -> {
                 refrescarTarjetasInicio()
@@ -687,6 +739,50 @@ class MainActivity : AppCompatActivity() {
                 actualizarContadorAutomatico()
             }
         }
+        pintarNavegacion()
+        val vistaDestino = vistaSeccion(nombre)
+        if (!cambiada) {
+            vistaDestino.visibility = View.VISIBLE
+            return
+        }
+        val generacion = ++generacionSeccion
+        for (seccion in listOf("inicio", "biblioteca", "identificar")) {
+            val vista = vistaSeccion(seccion)
+            vista.animate().cancel()
+            if (vista !== vistaDestino && vista !== vistaSaliente) {
+                vista.visibility = View.GONE
+                vista.alpha = 1f
+                vista.translationY = 0f
+            }
+        }
+        vistaDestino.visibility = View.VISIBLE
+        vistaDestino.bringToFront()
+        if (movimientoReducido() || vistaSaliente == null) {
+            vistaSaliente?.visibility = View.GONE
+            vistaDestino.alpha = 1f
+            vistaDestino.translationY = 0f
+        } else {
+            vistaSaliente.visibility = View.VISIBLE
+            vistaSaliente.alpha = 1f
+            vistaSaliente.translationY = 0f
+            vistaSaliente.animate().alpha(0f).setDuration(200L)
+                .setInterpolator(Transiciones.interpoladorSuave)
+                .withEndAction {
+                    if (generacion == generacionSeccion && vistaSaliente !== vistaSeccion(seccionActual)) {
+                        vistaSaliente.visibility = View.GONE
+                        vistaSaliente.alpha = 1f
+                    }
+                }.start()
+            fundidoEntrada(vistaDestino)
+        }
+        animarMini(nombre != "inicio")
+        vistaDestino.announceForAccessibility(
+            when (nombre) {
+                "biblioteca" -> "Biblioteca"
+                "identificar" -> "Identificar"
+                else -> "Inicio"
+            }
+        )
     }
 
     private fun pintarNavegacion() {
@@ -730,12 +826,40 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun abrirVentana(ventana: View) {
-        ventanaActual?.visibility = View.GONE
+        val ventanaAnterior = ventanaActual
         ventanaActual = ventana
+        val generacion = ++generacionVentana
+        ventana.animate().cancel()
         ventana.visibility = View.VISIBLE
         ventana.bringToFront()
-        equalizerView.visibility = View.INVISIBLE
-        animarEntrada(ventana, 22)
+        fundidoEntrada(ventana, 8)
+        if (ventanaAnterior != null && ventanaAnterior !== ventana) {
+            ventanaAnterior.animate().cancel()
+            if (movimientoReducido()) {
+                ventanaAnterior.visibility = View.GONE
+                ventanaAnterior.alpha = 1f
+                ventanaAnterior.translationY = 0f
+            } else {
+                ventanaAnterior.animate().alpha(0f).setDuration(180L)
+                    .setInterpolator(Transiciones.interpoladorSuave)
+                    .withEndAction {
+                        if (ventanaActual !== ventanaAnterior) {
+                            ventanaAnterior.visibility = View.GONE
+                            ventanaAnterior.alpha = 1f
+                            ventanaAnterior.translationY = 0f
+                        }
+                    }.start()
+            }
+        }
+        if (movimientoReducido()) {
+            equalizerView.visibility = View.INVISIBLE
+        } else {
+            ventana.postDelayed({
+                if (generacion == generacionVentana && ventanaActual === ventana) {
+                    equalizerView.visibility = View.INVISIBLE
+                }
+            }, 270L)
+        }
     }
 
     private fun volverACuentaSiProcede(): Boolean {
@@ -746,6 +870,7 @@ class MainActivity : AppCompatActivity() {
                 .putExtra("ir_a_ajustes", true)
                 .putExtra(CuentaActivity.EXTRA_DESDE_BIENVENIDA, ventanaDesdeBienvenida)
         )
+        Transiciones.aplicarFundido(this)
         ventanaDesdeBienvenida = false
         return true
     }
@@ -755,18 +880,25 @@ class MainActivity : AppCompatActivity() {
         val esVentanaDeAjustes = ventana?.id == R.id.ventanaEcualizador ||
             ventana?.id == R.id.ventanaAudio || ventana?.id == R.id.ventanaApagado
         ventanaActual = null
+        ++generacionVentana
         equalizerView.visibility = View.VISIBLE
         if (ventana != null && !movimientoReducido()) {
             ventana.animate().cancel()
-            ventana.animate().alpha(0f).translationY(14 * resources.displayMetrics.density)
-                .setDuration(160)
+            ventana.animate().alpha(0f)
+                .translationY(8 * resources.displayMetrics.density)
+                .setDuration(200L)
+                .setInterpolator(Transiciones.interpoladorSuave)
                 .withEndAction {
-                    ventana.visibility = View.GONE
-                    ventana.alpha = 1f
-                    ventana.translationY = 0f
+                    if (ventanaActual !== ventana) {
+                        ventana.visibility = View.GONE
+                        ventana.alpha = 1f
+                        ventana.translationY = 0f
+                    }
                 }.start()
         } else {
             ventana?.visibility = View.GONE
+            ventana?.alpha = 1f
+            ventana?.translationY = 0f
         }
         actualizarResumenes()
         refrescarTarjetasInicio()
@@ -1323,9 +1455,7 @@ class MainActivity : AppCompatActivity() {
         return android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
             val radio = radioDp * densidad
-            cornerRadii = floatArrayOf(
-                radio, radio, radio, radio, radio * 0.3f, radio * 0.3f, radio, radio
-            )
+            cornerRadius = radio
             setColor(Color.parseColor(colorFondo))
             if (colorBorde != null) setStroke((1 * densidad).toInt().coerceAtLeast(1), Color.parseColor(colorBorde))
         }

@@ -24,7 +24,7 @@
     <style name="Widget.Kebrao.Campo" parent="Widget.Material3.TextInputLayout.OutlinedBox">
         <item name="boxBackgroundColor">#1B1914</item>
         <item name="boxBackgroundMode">outline</item>
-        <item name="boxCornerRadiusBottomEnd">5dp</item>
+        <item name="boxCornerRadiusBottomEnd">14dp</item>
         <item name="boxCornerRadiusBottomStart">14dp</item>
         <item name="boxCornerRadiusTopEnd">14dp</item>
         <item name="boxCornerRadiusTopStart">14dp</item>
@@ -44,42 +44,27 @@
 
     <style name="ShapeAppearance.Kebrao.Play" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSizeTopLeft">18dp</item>
-        <item name="cornerSizeTopRight">18dp</item>
-        <item name="cornerSizeBottomRight">5dp</item>
-        <item name="cornerSizeBottomLeft">18dp</item>
+        <item name="cornerSize">18dp</item>
     </style>
 
     <style name="ShapeAppearance.Kebrao.Tarjeta" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSizeTopLeft">20dp</item>
-        <item name="cornerSizeTopRight">20dp</item>
-        <item name="cornerSizeBottomRight">5dp</item>
-        <item name="cornerSizeBottomLeft">20dp</item>
+        <item name="cornerSize">20dp</item>
     </style>
 
     <style name="ShapeAppearance.Kebrao.Hero" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSizeTopLeft">26dp</item>
-        <item name="cornerSizeTopRight">26dp</item>
-        <item name="cornerSizeBottomRight">6dp</item>
-        <item name="cornerSizeBottomLeft">26dp</item>
+        <item name="cornerSize">24dp</item>
     </style>
 
     <style name="ShapeAppearance.Kebrao.Boton" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSizeTopLeft">16dp</item>
-        <item name="cornerSizeTopRight">16dp</item>
-        <item name="cornerSizeBottomRight">5dp</item>
-        <item name="cornerSizeBottomLeft">16dp</item>
+        <item name="cornerSize">16dp</item>
     </style>
 
     <style name="ShapeAppearance.Kebrao.BotonGrande" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSizeTopLeft">20dp</item>
-        <item name="cornerSizeTopRight">20dp</item>
-        <item name="cornerSizeBottomRight">6dp</item>
-        <item name="cornerSizeBottomLeft">20dp</item>
+        <item name="cornerSize">20dp</item>
     </style>
 
     <style name="Texto.Kebrao.Titulo" parent="">

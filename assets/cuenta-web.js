@@ -1403,20 +1403,19 @@
       const hueco = 10;
       const anchoBarra = (ancho - hueco * (alturas.length - 1)) / alturas.length;
       alturas.forEach((proporcion, indice) => {
-        const desplazamiento = indice % 5 === 2 ? alto * 0.18 : 0;
-        const altoBarra = Math.max(10, alto * proporcion - desplazamiento);
-        contexto.fillStyle = indice % 3 === 1 ? "#C8FF2E" : "#F4F1E8";
-        contexto.globalAlpha = indice % 3 === 1 ? 0.95 : 0.55;
-        rectanguloResumen(contexto, x + indice * (anchoBarra + hueco),
-          y + alto - altoBarra + desplazamiento, anchoBarra, altoBarra,
-          anchoBarra / 2);
+        const altoBarra = Math.max(10, alto * proporcion);
+        const altoPunta = Math.min(altoBarra, 9);
+        const barraX = x + indice * (anchoBarra + hueco);
+        contexto.fillStyle = "#C8FF2E";
+        contexto.globalAlpha = 0.95;
+        rectanguloResumen(contexto, barraX, y + alto - altoBarra,
+          anchoBarra, altoPunta, anchoBarra / 2);
         contexto.fill();
-        if (desplazamiento) {
-          contexto.fillStyle = "#C8FF2E";
-          contexto.globalAlpha = 0.95;
-          rectanguloResumen(contexto, x + indice * (anchoBarra + hueco),
-            y + alto - altoBarra - 14, anchoBarra, 8, 4);
-          contexto.fill();
+        if (altoBarra > altoPunta) {
+          contexto.fillStyle = "#F4F1E8";
+          contexto.globalAlpha = 0.72;
+          contexto.fillRect(barraX, y + alto - altoBarra + altoPunta,
+            anchoBarra, altoBarra - altoPunta);
         }
       });
       contexto.globalAlpha = 1;
@@ -1434,20 +1433,10 @@
       contexto.fillStyle = negro;
       contexto.fillRect(0, 0, ANCHO_TARJETA_RESUMEN, ALTO_TARJETA_RESUMEN);
       const resplandor = contexto.createRadialGradient(950, 40, 40, 950, 40, 720);
-      resplandor.addColorStop(0, "rgba(200,255,46,0.30)");
+      resplandor.addColorStop(0, "rgba(200,255,46,0.16)");
       resplandor.addColorStop(1, "rgba(200,255,46,0)");
       contexto.fillStyle = resplandor;
       contexto.fillRect(0, 0, ANCHO_TARJETA_RESUMEN, ALTO_TARJETA_RESUMEN);
-      contexto.save();
-      contexto.strokeStyle = "rgba(244,241,232,0.05)";
-      contexto.lineWidth = 2;
-      for (let desplazamiento = -500; desplazamiento < 1300; desplazamiento += 92) {
-        contexto.beginPath();
-        contexto.moveTo(desplazamiento, ALTO_TARJETA_RESUMEN);
-        contexto.lineTo(desplazamiento + 560, 0);
-        contexto.stroke();
-      }
-      contexto.restore();
       let y = 64;
       contexto.fillStyle = negro;
       rectanguloResumen(contexto, margen, y, 84, 84, 20);
@@ -1468,13 +1457,9 @@
         contexto.closePath();
         contexto.fill();
       };
-      marca([[30, 22], [41, 22], [41, 60], [30, 60]], hueso);
-      marca([[41, 41], [66, 60], [79, 60], [54, 41]], hueso);
-      marca([[41, 41], [66, 22], [79, 22], [54, 41]], lima);
-      marca([[30, 72], [46, 72], [46, 78], [30, 78]], hueso);
-      marca([[61, 72], [74, 72], [74, 78], [61, 78]], hueso);
-      marca([[49, 76], [58, 76], [58, 82], [49, 82]], lima);
-      marca([[77, 68], [84, 68], [84, 74], [77, 74]], lima);
+      marca([[30, 30], [41, 30], [41, 78], [30, 78]], hueso);
+      marca([[41, 54], [66, 78], [79, 78], [54, 54]], hueso);
+      marca([[41, 54], [66, 30], [79, 30], [54, 54]], lima);
       contexto.fillStyle = hueso;
       contexto.textAlign = "left";
       contexto.textBaseline = "alphabetic";
@@ -1487,13 +1472,6 @@
       contexto.textAlign = "right";
       contexto.fillText("BREAKBEAT 24/7", margen + anchoUtil, y + 58);
       contexto.textAlign = "left";
-      const ritmoX = margen + anchoUtil - 132;
-      const ritmoY = y + 74;
-      [[0, 0, 42, hueso], [50, 7, 24, lima], [82, 0, 29, hueso],
-        [119, 4, 13, lima]].forEach(([dx, dy, anchoSegmento, color]) => {
-        contexto.fillStyle = color;
-        contexto.fillRect(ritmoX + dx, ritmoY + dy, anchoSegmento, 6);
-      });
       y += 116;
       contexto.fillStyle = hueso;
       contexto.font = "800 38px system-ui, sans-serif";
@@ -1701,6 +1679,7 @@
   let fotoResumenGuardada = { clave: "", imagen: null };
   let archivoResumenGuardado = null;
   let ultimaVistaPrincipal = "inicio";
+  let vistaYaMostrada = false;
   let temporizadorAviso = 0;
   let temporizadorAvisoFavorito = 0;
   let cancionAvisoFavorito = null;
@@ -1892,13 +1871,17 @@
     }
     const destino = VISTAS.includes(nombre) ? nombre : "inicio";
     if (VISTAS_PRINCIPALES.includes(destino)) ultimaVistaPrincipal = destino;
+    const cambiaVista = vistaYaMostrada && destino !== vistaActual;
     vistaActual = destino;
+    vistaYaMostrada = true;
     document.querySelectorAll("[data-vista]").forEach(seccion => {
       seccion.hidden = seccion.dataset.vista !== destino;
-      if (seccion.dataset.vista === destino) {
+      if (seccion.dataset.vista === destino && cambiaVista) {
         seccion.classList.remove("vista-entrando");
         void seccion.offsetWidth;
         seccion.classList.add("vista-entrando");
+      } else if (seccion.dataset.vista !== destino) {
+        seccion.classList.remove("vista-entrando");
       }
     });
     const principal = VISTAS_PRINCIPALES.includes(destino) ? destino : ultimaVistaPrincipal;
@@ -1920,8 +1903,8 @@
     if (destino === "inicio") dispatchEvent(new Event("resize"));
     if (destino === "ranking") cargarRanking();
     if (destino === "estadisticas") pintarResumenCompartible();
-    if (opciones.desplazar !== false) {
-      window.scrollTo({ top: 0, behavior: comportamientoDesplazamiento() });
+    if (opciones.desplazar !== false && cambiaVista) {
+      window.scrollTo({ top: 0, behavior: "auto" });
     }
     if (opciones.enfocar) {
       const titulo = [...document.querySelectorAll(

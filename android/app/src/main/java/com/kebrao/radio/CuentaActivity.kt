@@ -309,6 +309,7 @@ class CuentaActivity : AppCompatActivity() {
         }
         findViewById<MaterialButton>(R.id.botonVerRanking).setOnClickListener {
             startActivity(Intent(this, RankingActivity::class.java))
+            Transiciones.aplicarFundido(this)
         }
         findViewById<MaterialButton>(R.id.botonMostrarCambiarContrasena).setOnClickListener {
             if (Cuenta.debeCambiarContrasena(this)) {
@@ -469,10 +470,7 @@ class CuentaActivity : AppCompatActivity() {
         val destinoCuenta = findViewById<android.widget.LinearLayout>(R.id.navCuenta)
         destinoCuenta.background = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            cornerRadii = floatArrayOf(
-                dp(16).toFloat(), dp(16).toFloat(), dp(16).toFloat(), dp(16).toFloat(),
-                dp(5).toFloat(), dp(5).toFloat(), dp(16).toFloat(), dp(16).toFloat()
-            )
+            cornerRadius = dp(16).toFloat()
             setColor(Color.parseColor("#1C260A"))
         }
         destinoCuenta.isSelected = true
@@ -2211,5 +2209,10 @@ class CuentaActivity : AppCompatActivity() {
         textoMensaje.text = mensaje
         textoMensaje.visibility = View.VISIBLE
         textoMensaje.announceForAccessibility(mensaje)
+    }
+
+    override fun finish() {
+        super.finish()
+        Transiciones.aplicarFundido(this)
     }
 }

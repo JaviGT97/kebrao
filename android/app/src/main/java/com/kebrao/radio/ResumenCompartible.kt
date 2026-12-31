@@ -615,9 +615,7 @@ object ResumenCompartible {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             val radio = radioDp * densidad
-            cornerRadii = floatArrayOf(
-                radio, radio, radio, radio, radio * 0.3f, radio * 0.3f, radio, radio
-            )
+            cornerRadius = radio
             setColor(Color.parseColor(colorFondo))
             if (colorBorde != null) {
                 setStroke((1 * densidad).toInt().coerceAtLeast(1), Color.parseColor(colorBorde))

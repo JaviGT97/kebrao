@@ -12,8 +12,8 @@
 <meta name="twitter:card" content="summary">
 <meta property="og:image" content="https://javigt97.github.io/kebrao/android/app/src/main/res/drawable-nodpi/kebrao_cover.png">
 <link rel="preconnect" href="https://kebrao-stream.pages.dev">
-<link rel="manifest" href="manifest.webmanifest?v=20261231-iconos">
-<link rel="stylesheet" href="assets/cuenta-web.css?v=20261231-ritmo">
+<link rel="manifest" href="manifest.webmanifest?v=20261231-suave">
+<link rel="stylesheet" href="assets/cuenta-web.css?v=20261231-suave">
 <script>
 (() => {
   "use strict";
@@ -33,7 +33,7 @@
   }
 })();
 </script>
-<link rel="icon" href="assets/icon.svg?v=20261231-iconos" type="image/svg+xml">
+<link rel="icon" href="assets/icon.svg?v=20261231-suave" type="image/svg+xml">
 <link rel="apple-touch-icon" href="android/app/src/main/res/drawable-nodpi/kebrao_cover.png">
 <style>
   :root{
@@ -43,10 +43,10 @@
     --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   }
   *{box-sizing:border-box;margin:0}
-  html{background:var(--bg)}
+  html{background:var(--bg);scrollbar-gutter:stable}
   body{
     min-height:100vh;color:var(--text);font-family:var(--sans);
-    background:radial-gradient(900px 480px at 50% -80px,rgba(200,255,46,.12),transparent 70%),linear-gradient(180deg,rgba(244,241,232,.025),transparent 260px),var(--bg);
+    background:radial-gradient(900px 480px at 50% -80px,rgba(200,255,46,.07),transparent 70%),linear-gradient(180deg,rgba(244,241,232,.025),transparent 260px),var(--bg);
     padding:max(8px,env(safe-area-inset-top)) 18px max(32px,env(safe-area-inset-bottom));
   }
   .wrap{max-width:1040px;margin:0 auto}
@@ -54,12 +54,12 @@
   .brand{display:flex;flex:none;align-items:center;gap:10px;font:950 16px var(--sans);letter-spacing:.13em}
   .brand .marca-radio{font:700 11px var(--mono);letter-spacing:.22em;color:var(--muted)}
   .marca-a{color:var(--accent)}
-  .marca-ritmo{display:inline-flex;align-items:flex-start;gap:3px;height:9px;flex:none}
-  .marca-ritmo i{display:block;height:4px;border-radius:2px;background:var(--text)}
-  .marca-ritmo i:nth-child(1){width:11px}
-  .marca-ritmo i:nth-child(2){width:6px;margin-top:5px;background:var(--accent)}
-  .marca-ritmo i:nth-child(3){width:8px}
-  .marca-ritmo i:nth-child(4){width:4px;margin-top:2px;background:var(--accent)}
+  .marca-ritmo{display:inline-flex;align-items:flex-end;gap:3px;height:14px;flex:none}
+  .marca-ritmo i{display:block;width:3.5px;border-radius:99px;background:var(--text)}
+  .marca-ritmo i:nth-child(1){height:7px}
+  .marca-ritmo i:nth-child(2){height:13px;background:var(--accent)}
+  .marca-ritmo i:nth-child(3){height:9px}
+  .marca-ritmo i:nth-child(4){height:11px}
   ::selection{background:var(--accent);color:var(--bg)}
   .grid{display:grid;gap:14px;margin-top:10px}
   @media(min-width:880px){.grid{grid-template-columns:1.15fr 1fr;align-items:start}}
@@ -70,28 +70,20 @@
   .pill{display:inline-flex;flex:none;align-items:center;gap:8px;background:#1a1a1a;border-radius:999px;padding:6px 12px 6px 10px;font:700 11px var(--mono);letter-spacing:.15em}
   .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
   .pill[data-s=live] .dot{background:var(--accent);box-shadow:0 0 0 0 rgba(200,255,46,.6);animation:pulse 1.6s infinite}
-  .pill[data-s=wait] .dot{width:15px;height:6px;border-radius:3px;background:#FBBF24;animation:pulse 1.1s infinite}
+  .pill[data-s=wait] .dot{background:#FBBF24;animation:pulse 1.1s infinite}
   .pill[data-s=off] .dot{background:transparent;box-shadow:inset 0 0 0 2px var(--muted)}
   @keyframes pulse{70%{box-shadow:0 0 0 8px rgba(200,255,46,0)}100%{box-shadow:0 0 0 0 rgba(200,255,46,0)}}
   .label{font:700 11px var(--mono);letter-spacing:.18em;color:var(--muted);display:flex;align-items:center;gap:8px}
-  .label::before{content:"";width:27px;height:8px;flex:none;
-    background-image:linear-gradient(var(--text),var(--text)),linear-gradient(var(--accent),var(--accent)),linear-gradient(var(--text),var(--text)),linear-gradient(var(--accent),var(--accent));
-    background-size:32% 46%,18% 46%,22% 46%,10% 46%;
-    background-position:0 0,46% 100%,80% 0,100% 50%;background-repeat:no-repeat}
+  .label::before{content:"";width:16px;height:3px;border-radius:99px;flex:none;background:var(--accent)}
   .np-l{font:10px var(--mono);letter-spacing:.15em;color:var(--muted);margin-top:18px}
   .np{font-weight:800;font-size:19px;margin-top:2px}
   canvas{display:block;width:100%;height:110px;margin-top:16px}
   .play{
     width:100%;min-height:66px;margin-top:18px;border:0;border-radius:999px;padding:14px 20px;background:var(--accent);color:var(--bg);
     font:800 15px var(--sans);letter-spacing:.2em;display:flex;align-items:center;justify-content:center;gap:12px;cursor:pointer;
-    transition:transform .08s,filter .15s;
+    transition:transform .16s cubic-bezier(.22,1,.36,1),filter .16s;
   }
-  .play:hover{filter:brightness(1.06)} .play:active{transform:scale(.985)}
-  .hero:has(.pill[data-s=live]) .play,.hero:has(.pill[data-s=wait]) .play{
-    background-image:repeating-linear-gradient(90deg,rgba(7,7,7,.55) 0 30px,transparent 30px 38px,rgba(244,241,232,.75) 38px 52px,transparent 52px 60px,rgba(7,7,7,.55) 60px 84px,transparent 84px 92px),repeating-linear-gradient(90deg,transparent 0 14px,rgba(7,7,7,.55) 14px 24px,transparent 24px 92px);
-    background-size:92px 4px,92px 4px;background-position:0 calc(100% - 11px),0 calc(100% - 5px);background-repeat:repeat-x}
-  .hero:has(.pill[data-s=live]) .play{animation:ritmo-avanza 1.15s linear infinite}
-  @keyframes ritmo-avanza{to{background-position:92px calc(100% - 11px),92px calc(100% - 5px)}}
+  .play:hover{filter:brightness(1.05)} .play:active{transform:scale(.99)}
   .play svg{width:26px;height:26px;fill:currentColor}
   :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   .stack{display:grid;gap:14px}
@@ -100,7 +92,7 @@
     font:700 14px var(--sans);color:var(--text);background:transparent;border:1px solid var(--stroke2);
     border-radius:999px;padding:10px 16px;min-height:48px;cursor:pointer;transition:background .12s,color .12s,border-color .12s;
   }
-  .chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg);box-shadow:inset 0 -4px 0 rgba(7,7,7,.32)}
+  .chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
   .chip.act{border-color:var(--accent);color:var(--accent);padding:8px 14px;font-size:13px}
   .chip.act:hover{background:rgba(200,255,46,.1)}
   .row{display:flex;align-items:baseline;justify-content:space-between;margin-top:14px}
@@ -120,14 +112,10 @@
   .note b{color:var(--accent);font-weight:700}
   .iconbtn{background:none;border:0;color:var(--accent);width:48px;height:48px;border-radius:8px;cursor:pointer;display:grid;place-items:center}
   .iconbtn:hover{background:rgba(200,255,46,.1)} .iconbtn svg{width:22px;height:22px;fill:currentColor}
-  .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);color:var(--bg);font:700 13px var(--sans);
-    background-color:var(--text);
-    background-image:linear-gradient(#070707,#070707),linear-gradient(#C8FF2E,#C8FF2E),linear-gradient(#070707,#070707),linear-gradient(#C8FF2E,#C8FF2E);
-    background-size:14px 4px,8px 4px,10px 4px,5px 4px;
-    background-position:calc(50% - 22px) calc(100% - 8px),calc(50% - 5px) calc(100% - 4px),calc(50% + 6px) calc(100% - 8px),calc(50% + 18px) calc(100% - 6px);
-    background-repeat:no-repeat;padding-bottom:20px!important;
-    max-width:calc(100vw - 32px);text-align:center;overflow-wrap:anywhere;
-    padding:10px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:.25s}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,10px);color:var(--bg);font:700 13px var(--sans);
+    background:var(--text);max-width:calc(100vw - 32px);text-align:center;overflow-wrap:anywhere;
+    padding:11px 17px;border-radius:14px;opacity:0;pointer-events:none;
+    transition:opacity .24s cubic-bezier(.22,1,.36,1),transform .24s cubic-bezier(.22,1,.36,1)}
   .toast.on{opacity:1;transform:translate(-50%,0)}
   footer{margin-top:22px;text-align:center;font:10px var(--mono);letter-spacing:.15em;color:var(--muted)}
   .hidden{display:none!important}
@@ -153,7 +141,7 @@
   <div class="bienvenida-contenido">
     <div class="bienvenida-presentacion">
       <p class="bienvenida-etiqueta"><span class="bienvenida-punto" aria-hidden="true"></span>En directo · Breakbeat 24/7</p>
-      <div class="bienvenida-marca" aria-hidden="true"><svg viewBox="0 0 108 108" focusable="false"><rect width="108" height="108" rx="18" fill="#070707"/><path fill="#F4F1E8" d="M30 22h11v38H30z"/><path fill="#C8FF2E" d="M41 41l25-19h13L54 41z"/><path fill="#F4F1E8" d="M41 41l25 19h13L54 41z"/><path fill="#F4F1E8" d="M30 72h16v6H30zM61 72h13v6H61z"/><path fill="#C8FF2E" d="M49 76h9v6h-9zM77 68h7v6h-7z"/></svg><span>KEBR<span class="marca-a">A</span>O</span></div>
+      <div class="bienvenida-marca" aria-hidden="true"><svg viewBox="0 0 108 108" focusable="false"><rect width="108" height="108" rx="20" fill="#070707"/><path fill="#F4F1E8" d="M30 30h11v48H30z"/><path fill="#C8FF2E" d="M41 54l25-24h13L54 54z"/><path fill="#F4F1E8" d="M41 54l25 24h13L54 54z"/></svg><span>KEBR<span class="marca-a">A</span>O</span></div>
       <h2 class="bienvenida-titulo" id="bienvenidaTitulo" tabindex="-1">El breakbeat no para. <span>Tú tampoco.</span></h2>
       <p class="bienvenida-eslogan">Radio en directo para darle al play y olvidarte. Tu biblioteca, tus me gusta y tus estadísticas, siempre contigo.</p>
       <ul class="bienvenida-ventajas">
@@ -200,7 +188,6 @@
         <section class="card hero" aria-label="Reproductor">
           <div class="hero-cabecera">
             <div class="estado-directo"><div id="pill" class="pill" data-s="off"><span class="dot"></span><span id="status" aria-live="polite">EN ESPERA</span></div><span id="oyentes" class="oyentes"></span></div>
-            <span class="hero-marca"><span class="marca-ritmo" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>KEBR<span class="marca-a">A</span>O</span></span>
           </div>
           <button class="hero-caratula" id="heroCancion" type="button" aria-label="Ver la última canción identificada">
             <span class="hero-caratula-interior" id="heroCaratula"><span class="hero-caratula-vacia"><strong>K</strong><small>BREAKBEAT 24/7</small></span></span>
@@ -689,7 +676,7 @@
 <dialog class="acceso-dialogo" id="accesoDialogo" aria-labelledby="accesoTitulo">
   <div class="acceso-tarjeta">
     <button class="acceso-cerrar" id="accesoCerrar" type="button" aria-label="Cerrar acceso"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
-    <div class="acceso-marca" aria-hidden="true"><svg viewBox="0 0 108 108" focusable="false"><rect width="108" height="108" rx="18" fill="#070707"/><path fill="#F4F1E8" d="M30 22h11v38H30z"/><path fill="#C8FF2E" d="M41 41l25-19h13L54 41z"/><path fill="#F4F1E8" d="M41 41l25 19h13L54 41z"/><path fill="#F4F1E8" d="M30 72h16v6H30zM61 72h13v6H61z"/><path fill="#C8FF2E" d="M49 76h9v6h-9zM77 68h7v6h-7z"/></svg><span>KEBR<span class="marca-a">A</span>O</span></div>
+    <div class="acceso-marca" aria-hidden="true"><svg viewBox="0 0 108 108" focusable="false"><rect width="108" height="108" rx="20" fill="#070707"/><path fill="#F4F1E8" d="M30 30h11v48H30z"/><path fill="#C8FF2E" d="M41 54l25-24h13L54 54z"/><path fill="#F4F1E8" d="M41 54l25 24h13L54 54z"/></svg><span>KEBR<span class="marca-a">A</span>O</span></div>
     <h2 class="acceso-titulo" id="accesoTitulo">Bienvenido de nuevo</h2>
     <p class="acceso-texto" id="accesoTexto">Inicia sesión para llevar tu biblioteca contigo.</p>
     <div class="acceso-pestanas" role="tablist" aria-label="Tipo de acceso">
@@ -969,46 +956,100 @@
   }, 10000);
   cargarOyentes();
   setInterval(cargarOyentes, 30000);
-  const cv = $("viz"), g = cv.getContext("2d");
-  const N = 24, lv = new Float32Array(N).fill(.04), pk = new Float32Array(N).fill(.04);
-  let W = 0, H = 0, buf = null;
-  function resize(){
-    const r = cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
-    W = cv.width = Math.round(r.width*d); H = cv.height = Math.round(r.height*d);
-  }
-  addEventListener("resize", resize); resize();
-  function frame(now){
-    const t = now/1000, playing = $("pill").dataset.s === "live";
-    g.clearRect(0,0,W,H);
-    const gap = W/(N*4.5), bw = (W - gap*(N-1))/N, blk = bw*.7;
-    let data = null;
-    if (playing && fxOk && nodes){
-      buf = buf || new Uint8Array(nodes.an.frequencyBinCount); nodes.an.getByteFrequencyData(buf); data = buf;
+  const lienzoVisual = $("viz"), contextoVisual = lienzoVisual.getContext("2d");
+  const nivelesVisual = new Float32Array(32).fill(.05);
+  const movimientoReducido = matchMedia("(prefers-reduced-motion: reduce)");
+  let anchoVisual = 0, altoVisual = 0, numeroBarras = 24, datosVisual = null, momentoAnterior = 0;
+  function ajustarVisual(){
+    const caja = lienzoVisual.getBoundingClientRect();
+    if (!caja.width || !caja.height) return;
+    const densidad = Math.min(window.devicePixelRatio || 1, 2);
+    anchoVisual = caja.width; altoVisual = caja.height;
+    numeroBarras = Math.max(18, Math.min(32, Math.floor(anchoVisual / 15)));
+    const anchoLienzo = Math.round(anchoVisual * densidad);
+    const altoLienzo = Math.round(altoVisual * densidad);
+    if (lienzoVisual.width !== anchoLienzo || lienzoVisual.height !== altoLienzo){
+      lienzoVisual.width = anchoLienzo; lienzoVisual.height = altoLienzo;
     }
-    for (let i=0;i<N;i++){
-      let target = .04;
-      if (playing){
-        if (data){
-          const bin = Math.min(data.length-1, Math.floor(Math.pow(i/N, 1.6)*data.length*.85)+1);
-          target = Math.max(.05, data[bin]/255);
-        } else {
-          target = .1 + .85*Math.abs(Math.sin(t*(1.3+(i*37%11)/5)+(i*53%17)/2))*(.55+.45*Math.abs(Math.sin(t*.7+i*.4)));
+    contextoVisual.setTransform(densidad, 0, 0, densidad, 0, 0);
+  }
+  if ("ResizeObserver" in window) new ResizeObserver(ajustarVisual).observe(lienzoVisual);
+  addEventListener("resize", ajustarVisual); ajustarVisual();
+  function barraVisual(x, y, ancho, alto){
+    const radio = Math.min(ancho / 2, alto / 2);
+    contextoVisual.beginPath();
+    contextoVisual.moveTo(x, y + alto);
+    contextoVisual.lineTo(x, y + radio);
+    contextoVisual.arc(x + radio, y + radio, radio, Math.PI, 0);
+    contextoVisual.lineTo(x + ancho, y + alto);
+    contextoVisual.closePath();
+    contextoVisual.fill();
+  }
+  function objetivoVisual(indice, momento, sonando){
+    if (!sonando) return .05;
+    if (movimientoReducido.matches)
+      return .22 + .3 * Math.abs(Math.sin(indice * .85));
+    if (datosVisual){
+      const desde = Math.floor(Math.pow(indice / numeroBarras, 1.7) * datosVisual.length * .82) + 1;
+      const hasta = Math.max(desde + 1,
+        Math.floor(Math.pow((indice + 1) / numeroBarras, 1.7) * datosVisual.length * .82) + 1);
+      let suma = 0;
+      for (let banda = desde; banda < Math.min(hasta, datosVisual.length); banda++)
+        suma += datosVisual[banda];
+      const media = suma / Math.max(1, Math.min(hasta, datosVisual.length) - desde) / 255;
+      return Math.max(.06, Math.pow(media, .78));
+    }
+    const onda = .5 + .5 * Math.sin(momento * 1.9 + indice * .62);
+    const respiro = .5 + .5 * Math.sin(momento * .8 + indice * .23);
+    return .12 + .62 * onda * (.45 + .55 * respiro);
+  }
+  function pintarVisual(momento){
+    requestAnimationFrame(pintarVisual);
+    if (document.hidden || !anchoVisual || lienzoVisual.offsetParent === null) {
+      momentoAnterior = momento; return;
+    }
+    const segundos = momento / 1000;
+    const paso = Math.min(.05, Math.max(.001, (momento - momentoAnterior) / 1000 || .016));
+    momentoAnterior = momento;
+    const sonando = $("pill").dataset.s === "live";
+    if (sonando && fxOk && nodes){
+      if (!datosVisual || datosVisual.length !== nodes.an.frequencyBinCount)
+        datosVisual = new Uint8Array(nodes.an.frequencyBinCount);
+      nodes.an.getByteFrequencyData(datosVisual);
+    } else datosVisual = null;
+    const objetivos = new Float32Array(numeroBarras);
+    for (let indice = 0; indice < numeroBarras; indice++)
+      objetivos[indice] = objetivoVisual(indice, segundos, sonando);
+    for (let indice = 0; indice < numeroBarras; indice++){
+      const vecino = ((objetivos[indice - 1] ?? objetivos[indice]) +
+        (objetivos[indice + 1] ?? objetivos[indice])) / 2;
+      const objetivo = objetivos[indice] * .72 + vecino * .28;
+      const constante = objetivo > nivelesVisual[indice] ? .05 : .19;
+      nivelesVisual[indice] += (objetivo - nivelesVisual[indice]) *
+        (1 - Math.exp(-paso / constante));
+    }
+    contextoVisual.clearRect(0, 0, anchoVisual, altoVisual);
+    const hueco = Math.max(3, anchoVisual / numeroBarras * .34);
+    const anchoBarra = (anchoVisual - hueco * (numeroBarras - 1)) / numeroBarras;
+    for (let indice = 0; indice < numeroBarras; indice++){
+      const altoBarra = Math.max(4, altoVisual * nivelesVisual[indice]);
+      const x = indice * (anchoBarra + hueco);
+      const y = altoVisual - altoBarra;
+      if (!sonando){
+        contextoVisual.fillStyle = "#2E2E2E";
+        barraVisual(x, y, anchoBarra, altoBarra);
+      } else {
+        const altoPunta = Math.min(altoBarra, Math.max(4, anchoBarra * .62));
+        contextoVisual.fillStyle = "#C8FF2E";
+        barraVisual(x, y, anchoBarra, altoPunta);
+        if (altoBarra > altoPunta){
+          contextoVisual.fillStyle = "#F4F1E8";
+          contextoVisual.fillRect(x, y + altoPunta, anchoBarra, altoBarra - altoPunta);
         }
       }
-      lv[i] += (target-lv[i])*.3;
-      pk[i] = lv[i] > pk[i] ? lv[i] : Math.max(lv[i], pk[i]-.01);
-      const x = i*(bw+gap), bh = Math.max(H*.04, H*lv[i]);
-      const idle = !playing && Math.abs(lv[i]-.04) < .004 && pk[i]-lv[i] < .004;
-      g.fillStyle = idle ? "#262626" : "#F4F1E8";
-      g.fillRect(x, H-bh, bw, bh);
-      if (!idle){
-        g.fillStyle = "#C8FF2E";
-        g.fillRect(x, Math.max(0, H - H*pk[i] - blk - gap), bw, blk);
-      }
     }
-    requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  requestAnimationFrame(pintarVisual);
   setGain(state.gain); setVol(state.vol); setMode(state.mode);
   addEventListener("offline", () => {
     if (wantPlay) setStatus("wait", "SIN CONEXIÓN");
@@ -1030,6 +1071,6 @@
   });
 })();
 </script>
-<script src="assets/cuenta-web.js?v=20261231-ritmo"></script>
+<script src="assets/cuenta-web.js?v=20261231-suave"></script>
 </body>
 </html>

@@ -211,9 +211,9 @@ const estilosGestion = readFileSync(new URL("../assets/gestion-web.css", import.
 const estilosCuenta = readFileSync(new URL("../assets/cuenta-web.css", import.meta.url), "utf8");
 assert.ok(!estilosCuenta.includes(".admin-"), "cuenta-web.css sin estilos del panel retirado");
 assert.match(paginaGestion, /name="robots" content="noindex, nofollow"/);
-assert.ok(paginaGestion.includes('rel="manifest" href="gestion.webmanifest?v=20261231-iconos"'));
-assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261231-ritmo/);
-assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261231-ritmo/);
+assert.ok(paginaGestion.includes('rel="manifest" href="gestion.webmanifest?v=20261231-suave"'));
+assert.match(paginaGestion, /assets\/gestion-web\.css\?v=20261231-suave/);
+assert.match(paginaGestion, /assets\/gestion-web\.js\?v=20261231-suave/);
 assert.ok(paginaGestion.includes("Añadir a pantalla de inicio"));
 for (const id of ["gestionAcceso", "gestionFormulario", "gestionCorreo", "gestionContrasena",
   "gestionEntrar", "gestionPanel", "gestionTotal", "gestionAdministradores", "gestionBuscar",
@@ -422,8 +422,8 @@ const respuestaPrueba = logica.fusionarEstados(enviadoPrueba, cambiosPrueba);
 assert.equal(respuestaPrueba.canciones[0].favorito, true);
 assert.equal(respuestaPrueba.ajustes.ganancia_db.valor, "12");
 
-assert.match(pagina, /assets\/cuenta-web\.css\?v=20261231-ritmo/);
-assert.match(pagina, /assets\/cuenta-web\.js\?v=20261231-ritmo/);
+assert.match(pagina, /assets\/cuenta-web\.css\?v=20261231-suave/);
+assert.match(pagina, /assets\/cuenta-web\.js\?v=20261231-suave/);
 assert.ok(guion.includes("accediendo"));
 assert.ok(pagina.includes("Number.isInteger(oyentes)"));
 assert.ok(pagina.includes("enteroSaneado"));

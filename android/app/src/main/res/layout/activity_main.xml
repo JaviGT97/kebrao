@@ -146,17 +146,9 @@
                                     android:textStyle="bold" />
                             </LinearLayout>
 
-                            <ImageView
-                                android:layout_width="120dp"
-                                android:layout_height="14dp"
-                                android:layout_marginTop="16dp"
-                                android:contentDescription="@null"
-                                android:importantForAccessibility="no"
-                                android:src="@drawable/barras_rotas" />
-
                             <com.google.android.material.card.MaterialCardView
                                 android:layout_width="match_parent"
-                                android:layout_height="252dp"
+                                android:layout_height="268dp"
                                 android:layout_marginTop="16dp"
                                 app:cardBackgroundColor="@color/surface"
                                 app:shapeAppearanceOverlay="@style/ShapeAppearance.Kebrao.Tarjeta"
@@ -1835,18 +1827,10 @@
                     android:textStyle="bold" />
 
                 <ImageView
-                    android:layout_width="120dp"
-                    android:layout_height="14dp"
-                    android:layout_marginTop="10dp"
-                    android:contentDescription="@null"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/barras_rotas" />
-
-                <ImageView
                     android:id="@+id/cancionCaratula"
                     android:layout_width="match_parent"
                     android:layout_height="300dp"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="12dp"
                     android:background="@drawable/card_bg"
                     android:contentDescription="Portada de la canción"
                     android:scaleType="centerCrop"

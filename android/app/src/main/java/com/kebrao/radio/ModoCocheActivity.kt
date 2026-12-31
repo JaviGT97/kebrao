@@ -60,6 +60,13 @@ class ModoCocheActivity : AppCompatActivity() {
         cancion = findViewById(R.id.cancionCoche)
         info = findViewById(R.id.infoCoche)
         caratula = findViewById(R.id.caratulaCoche)
+        val radioCaratula = 20 * resources.displayMetrics.density
+        caratula.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(vista: View, contorno: android.graphics.Outline) {
+                contorno.setRoundRect(0, 0, vista.width, vista.height, radioCaratula)
+            }
+        }
+        caratula.clipToOutline = true
         botonReproducir = findViewById(R.id.botonReproducirCoche)
         botonMeGusta = findViewById(R.id.botonMeGustaCoche)
 
@@ -189,5 +196,10 @@ class ModoCocheActivity : AppCompatActivity() {
                 refrescar()
             }
         }.start()
+    }
+
+    override fun finish() {
+        super.finish()
+        Transiciones.aplicarFundido(this)
     }
 }

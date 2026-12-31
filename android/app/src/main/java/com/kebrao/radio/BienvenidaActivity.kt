@@ -53,6 +53,7 @@ class BienvenidaActivity : AppCompatActivity() {
                 .putExtra(CuentaActivity.EXTRA_CREAR_CUENTA, crearCuenta)
                 .putExtra(CuentaActivity.EXTRA_DESDE_BIENVENIDA, true)
         )
+        Transiciones.aplicarFundido(this)
     }
 
     private fun entrarALaRadio() {
@@ -62,5 +63,10 @@ class BienvenidaActivity : AppCompatActivity() {
             )
         )
         finish()
+    }
+
+    override fun finish() {
+        super.finish()
+        Transiciones.aplicarFundido(this)
     }
 }
