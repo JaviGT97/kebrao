@@ -33,8 +33,8 @@ class MotorKebrao {
     const bloqueSegundos = BLOQUE / frecuenciaMuestreo;
     this.kRampa = 1.0 - Math.exp(-bloqueSegundos / 0.030);
     this.ataqueCompresor = Math.exp(-1.0 / (0.005 * frecuenciaMuestreo));
-    this.relajacionCompresor = Math.exp(-1.0 / (0.100 * frecuenciaMuestreo));
-    this.decaimientoDetector = Math.exp(-1.0 / (0.040 * frecuenciaMuestreo));
+    this.relajacionCompresor = Math.exp(-1.0 / (0.180 * frecuenciaMuestreo));
+    this.decaimientoDetector = Math.exp(-1.0 / (0.080 * frecuenciaMuestreo));
     this.reduccionDb = 0;
     this.envolventeDetector = 0;
     this.gananciaLineal = 1;
@@ -104,7 +104,7 @@ class MotorKebrao {
       let gananciaCompresor = 1.0;
       if (ratio > 1.01) {
         const nivel = 20.0 * Math.log10(this.envolventeDetector > 1e-9 ? this.envolventeDetector : 1e-9);
-        const exceso = nivel - (-12.0);
+        const exceso = nivel - (-9.0);
         const rodilla = 6.0;
         let objetivo;
         if (2.0 * exceso <= -rodilla) {

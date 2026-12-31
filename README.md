@@ -113,6 +113,17 @@ java -cp /tmp/dsp DspTest
 
 Comprueba respuesta del ecualizador, exactitud de la ganancia, curva del compresor, techo del limitador con señales de peor caso, distorsión, latencia y velocidad. El workflow de GitHub lo ejecuta antes de compilar el APK.
 
+## Copia de seguridad (formato v1)
+
+La app y la web exportan e importan el mismo archivo JSON, sin contraseñas ni sesiones. La raíz lleva exactamente `aplicacion` (`"KEBRAO"`), `versionCopia` (`1`), `creadoEn` (fecha ISO 8601 en UTC), `origen` (`"app"` o `"web"`), `canciones`, `borradas`, `estadisticas` y `ajustes`.
+
+- Cada canción lleva exactamente `artista`, `titulo`, `momento`, `actualizadoEn`, `favorito`, `caratula`, `veces`, `genero`, `album`, `sello`, `lanzamiento` y `letra`. Los momentos son milisegundos desde la época Unix y `favorito` marca Me gusta.
+- Cada registro de `borradas` lleva `artista`, `titulo` y `borradoEn`: es la tumba que impide que una canción borrada resucite al fusionar.
+- `estadisticas` lleva exactamente `inicio` (milisegundos, `0` si se desconoce), `dias`, `escuchaPorHoraMs` (24 enteros, milisegundos por hora del día), `intentos` y `correctas`. Cada día lleva `dia` (`AAAA-MM-DD`), `milisegundosEscucha`, `identificaciones`, `aciertos` y `meGusta`.
+- `ajustes` solo admite `sonido_eq` (`"0"`–`"3"`), `ganancia_db` (`"0"`–`"15"`), `automatico` y `aviso_favorito` (`"true"`/`"false"`), `intervalo_min` (`"1"`, `"2"`, `"3"` o `"5"`) y `volumen_web` (`"0"`–`"100"`), cada uno como `{ "valor": texto, "actualizadoEn": milisegundos }`. Al importar también se aceptan `"1"`/`"0"` en `aviso_favorito` y se normalizan.
+
+La importación valida el archivo entero antes de tocar nada (campos exactos, tipos, rangos, duplicados y fechas) y después fusiona sin duplicar canciones: gana la actualización más reciente, en las estadísticas se conserva el valor mayor de cada día y un ajuste solo se aplica si no es más antiguo que el local. Hay un ejemplo válido en `tools/ejemplo-copia-v1.json`.
+
 ## Probarlo en local
 
 ```bash

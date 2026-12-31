@@ -7,4 +7,6 @@
     <string name="widget_nombre">KEBRAO</string>
     <string name="widget_descripcion">Reproducir KEBRAO y ver la canción que suena</string>
     <string name="baldosa_nombre">KEBRAO</string>
+    <string name="aviso_favorito_canal">Avisos de favoritos</string>
+    <string name="aviso_favorito_canal_descripcion">Aviso discreto cuando suena una canción de tu lista Me gusta</string>
 </resources>

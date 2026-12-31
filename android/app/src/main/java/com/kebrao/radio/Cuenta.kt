@@ -69,6 +69,9 @@ object Cuenta {
     private const val AJUSTE_AUTOMATICO = "automatico"
     private const val AJUSTE_INTERVALO = "intervalo_min"
     private const val AJUSTE_DETALLE = "estadisticas_detalle"
+    private const val AJUSTE_VOLUMEN_WEB = "volumen_web"
+    private const val CLAVE_VOLUMEN_WEB_VALOR = "ajuste_volumen_web_valor"
+    private const val CLAVE_VOLUMEN_WEB_FECHA = "ajuste_volumen_web_actualizado_en"
     private const val CLAVE_RANKING_VISIBLE = "ranking_visible"
     private val clavesAjustes = listOf(
         AJUSTE_SONIDO, AJUSTE_GANANCIA, AJUSTE_AUTOMATICO, AJUSTE_INTERVALO
@@ -82,6 +85,7 @@ object Cuenta {
     @Volatile
     private var sincronizacionProgramada = false
     private var tareaProgramada: Runnable? = null
+    private var momentoTareaProgramada = 0L
     private val avisosPendientes = mutableListOf<(Boolean) -> Unit>()
 
     private fun preferencias(contexto: Context): SharedPreferences =
@@ -407,6 +411,7 @@ object Cuenta {
     fun sincronizarEnSegundoPlano(
         contexto: Context,
         forzado: Boolean = false,
+        esperaMinimaMs: Long = ESPERA_SINCRONIZACION_MS,
         alTerminar: ((Boolean) -> Unit)? = null
     ) {
         val contextoAplicacion = contexto.applicationContext
@@ -424,7 +429,8 @@ object Cuenta {
         }
         val ahora = System.currentTimeMillis()
         val ultimoIntento = preferencias(contextoAplicacion).getLong(CLAVE_ULTIMO_INTENTO, 0L)
-        if (!forzado && ahora - ultimoIntento < ESPERA_SINCRONIZACION_MS) {
+        val espera = maxOf(ESPERA_SINCRONIZACION_MS, esperaMinimaMs)
+        if (!forzado && ahora - ultimoIntento < espera) {
             if (alTerminar != null) {
                 synchronized(avisosPendientes) {
                     if (avisosPendientes.size < 8) avisosPendientes.add(alTerminar)
@@ -432,7 +438,7 @@ object Cuenta {
             }
             programarSincronizacion(
                 contextoAplicacion,
-                ESPERA_SINCRONIZACION_MS - (ahora - ultimoIntento) + 250L
+                espera - (ahora - ultimoIntento) + 250L
             )
             return
         }
@@ -670,11 +676,15 @@ object Cuenta {
 
     private fun programarSincronizacion(contexto: Context, esperaMs: Long) {
         synchronized(bloqueoAjustes) {
-            if (sincronizacionProgramada) return
+            val momento = System.currentTimeMillis() + esperaMs.coerceAtLeast(250L)
+            if (sincronizacionProgramada && momento >= momentoTareaProgramada) return
+            tareaProgramada?.let { principal.removeCallbacks(it) }
             sincronizacionProgramada = true
+            momentoTareaProgramada = momento
             val tarea = Runnable {
                 sincronizacionProgramada = false
                 tareaProgramada = null
+                momentoTareaProgramada = 0L
                 sincronizarEnSegundoPlano(contexto)
             }
             tareaProgramada = tarea
@@ -686,6 +696,7 @@ object Cuenta {
         synchronized(bloqueoAjustes) {
             tareaProgramada?.let { principal.removeCallbacks(it) }
             tareaProgramada = null
+            momentoTareaProgramada = 0L
             sincronizacionProgramada = false
         }
     }
@@ -971,6 +982,59 @@ object Cuenta {
                 }
             }
             if (cambios) editor.apply()
+        }
+    }
+
+    fun ajustesParaCopia(contexto: Context): Map<String, Pair<String, Long>> {
+        observarAjustes(contexto)
+        val ajustes = clavesAjustes.associateWith { clave ->
+            leerValorAjuste(contexto, clave) to fechaAjuste(contexto, clave)
+        }.toMutableMap()
+        val volumenWeb = preferencias(contexto).getString(CLAVE_VOLUMEN_WEB_VALOR, null)
+        if (volumenWeb != null) {
+            ajustes[AJUSTE_VOLUMEN_WEB] = volumenWeb to
+                preferencias(contexto).getLong(CLAVE_VOLUMEN_WEB_FECHA, 0L)
+        }
+        return ajustes
+    }
+
+    fun aplicarAjusteCopia(
+        contexto: Context,
+        clave: String,
+        valor: String,
+        fechaImportadaMs: Long
+    ): Boolean {
+        if (clave == AJUSTE_VOLUMEN_WEB) {
+            synchronized(bloqueoAjustes) {
+                val preferencias = preferencias(contexto)
+                val fechaLocal = preferencias.getLong(CLAVE_VOLUMEN_WEB_FECHA, 0L)
+                if (!ReglasCopiaSeguridad.debeAplicarAjuste(fechaImportadaMs, fechaLocal)) {
+                    return false
+                }
+                if (valor == preferencias.getString(CLAVE_VOLUMEN_WEB_VALOR, null)) {
+                    return false
+                }
+                preferencias.edit()
+                    .putString(CLAVE_VOLUMEN_WEB_VALOR, valor)
+                    .putLong(CLAVE_VOLUMEN_WEB_FECHA, System.currentTimeMillis())
+                    .apply()
+                return true
+            }
+        }
+        if (clave !in clavesAjustes) return false
+        observarAjustes(contexto)
+        synchronized(bloqueoAjustes) {
+            val fechaLocal = fechaAjuste(contexto, clave)
+            if (!ReglasCopiaSeguridad.debeAplicarAjuste(fechaImportadaMs, fechaLocal)) {
+                return false
+            }
+            if (valor == leerValorAjuste(contexto, clave)) return false
+            if (!aplicarValorAjuste(contexto, clave, valor)) return false
+            preferencias(contexto).edit()
+                .putString(claveAjusteVisto(clave), valor)
+                .putLong(claveAjusteFecha(clave), System.currentTimeMillis())
+                .apply()
+            return true
         }
     }
 

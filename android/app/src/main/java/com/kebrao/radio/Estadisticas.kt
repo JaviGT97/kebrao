@@ -29,18 +29,21 @@ object Estadisticas {
     private const val CLAVE_CORRECTAS = "identificaciones_correctas"
 
     private val formatoDia = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private var cache: DatosEstadisticas? = null
 
     @Synchronized
     fun asegurarInicio(contexto: Context) {
         val preferencias = contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE)
         if (preferencias.getLong(CLAVE_INICIO, 0L) <= 0L) {
             preferencias.edit().putLong(CLAVE_INICIO, System.currentTimeMillis()).apply()
+            cache = null
         }
     }
 
     @Synchronized
     fun registrarEscucha(contexto: Context, inicio: Long, fin: Long) {
         if (fin <= inicio) return
+        cache = null
         asegurarInicio(contexto)
         val preferencias = contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE)
         val porDia = leerMapaLong(preferencias.getString(CLAVE_ESCUCHA_DIA, null)).toMutableMap()
@@ -71,6 +74,7 @@ object Estadisticas {
 
     @Synchronized
     fun registrarIdentificacion(contexto: Context, reconocida: Boolean) {
+        cache = null
         asegurarInicio(contexto)
         val preferencias = contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE)
         val editor = preferencias.edit()
@@ -87,6 +91,7 @@ object Estadisticas {
 
     @Synchronized
     fun registrarMeGusta(contexto: Context) {
+        cache = null
         asegurarInicio(contexto)
         val preferencias = contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE)
         val porDia = leerMapaInt(preferencias.getString(CLAVE_ME_GUSTA_DIA, null)).toMutableMap()
@@ -99,10 +104,11 @@ object Estadisticas {
 
     @Synchronized
     fun leer(contexto: Context): DatosEstadisticas {
+        cache?.let { return it }
         asegurarInicio(contexto)
         val preferencias = contexto.getSharedPreferences(NOMBRE, Context.MODE_PRIVATE)
         val porDia = leerMapaLong(preferencias.getString(CLAVE_ESCUCHA_DIA, null))
-        return DatosEstadisticas(
+        val datos = DatosEstadisticas(
             inicio = preferencias.getLong(CLAVE_INICIO, System.currentTimeMillis()),
             escuchaTotalMs = porDia.values.sum(),
             escuchaPorDia = porDia,
@@ -112,6 +118,8 @@ object Estadisticas {
             intentosIdentificacion = preferencias.getInt(CLAVE_INTENTOS, 0),
             identificacionesCorrectas = preferencias.getInt(CLAVE_CORRECTAS, 0)
         )
+        cache = datos
+        return datos
     }
 
     @Synchronized
@@ -167,6 +175,7 @@ object Estadisticas {
             editor.putLong(CLAVE_INICIO, inicioRemoto)
         }
         editor.apply()
+        cache = null
     }
 
     @Synchronized
@@ -206,6 +215,7 @@ object Estadisticas {
                 if (inicioRemoto > 0L) inicioRemoto else System.currentTimeMillis()
             )
             .apply()
+        cache = null
     }
 
     fun claveDia(momento: Long): String = synchronized(formatoDia) { formatoDia.format(Date(momento)) }

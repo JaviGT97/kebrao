@@ -50,6 +50,7 @@ class RadioService : MediaLibraryService() {
         const val KEY_GAIN_DB = "gain_db"
         const val KEY_EQ = "eq_mode"
         const val KEY_MINUTES = "minutes"
+        const val KEY_GUARDAR = "guardar"
 
         const val PREFS = "radio_prefs"
         const val PREF_SLEEP_END = "sleep_end"
@@ -65,9 +66,10 @@ class RadioService : MediaLibraryService() {
         const val PREF_ESTADO_EN = "estado_en"
         const val PREF_TEMA_ACTUAL = "tema_actual"
         const val PREF_TEMA_ACTUAL_EN = "tema_actual_en"
+        const val PREF_CARATULA_ACTUAL = "caratula_actual"
         const val INTERVALO_POR_DEFECTO_MIN = 3
 
-        const val DEFAULT_GAIN_DB = 9
+        const val DEFAULT_GAIN_DB = 7
         const val MAX_GAIN_DB = 15
         /** Si la pausa dura más que esto, al reanudar se vuelve a conectar al directo. */
         const val STALE_AFTER_MS = 20_000L
@@ -117,6 +119,17 @@ class RadioService : MediaLibraryService() {
     }
 
     private var bufferizandoDesde = 0L
+    private var ultimoRefrescoEstadoMs = 0L
+    private var sonandoPublicado: Boolean? = null
+    private var quierePublicado: Boolean? = null
+    private var textoPublicado: String? = null
+    private val bytesCaratula: ByteArray? by lazy {
+        try {
+            resources.openRawResource(R.drawable.kebrao_cover).use { it.readBytes() }
+        } catch (_: Exception) {
+            null
+        }
+    }
     private val vigilante = object : Runnable {
         override fun run() {
             if (quiereSonar && !pausedByFocus) {
@@ -146,16 +159,23 @@ class RadioService : MediaLibraryService() {
                 }
             }
             if (quiereSonar && !pausedByFocus) {
-                prefs.edit().putLong(PREF_ESTADO_EN, System.currentTimeMillis()).apply()
+                val ahora = System.currentTimeMillis()
+                if (PlanificacionBateria.debeRefrescarEstado(ahora, ultimoRefrescoEstadoMs)) {
+                    ultimoRefrescoEstadoMs = ahora
+                    prefs.edit().putLong(PREF_ESTADO_EN, ahora).apply()
+                }
+                val sonandoBien = player.playbackState == Player.STATE_READY && player.isPlaying
                 handler.removeCallbacks(this)
-                handler.postDelayed(this, 10_000L)
+                handler.postDelayed(this, PlanificacionBateria.esperaVigilanteMs(sonandoBien))
             }
         }
     }
 
     private fun arrancarVigilante() {
         handler.removeCallbacks(vigilante)
-        if (quiereSonar && !pausedByFocus) handler.postDelayed(vigilante, 10_000L)
+        if (quiereSonar && !pausedByFocus) {
+            handler.postDelayed(vigilante, PlanificacionBateria.ESPERA_VIGILANTE_CONECTANDO_MS)
+        }
     }
 
     private fun reconectar() {
@@ -179,7 +199,7 @@ class RadioService : MediaLibraryService() {
                 cerrarTramoEscucha()
                 if (::player.isInitialized && player.isPlaying && !enSilencioPorFoco) {
                     inicioEscuchaMs = System.currentTimeMillis()
-                    handler.postDelayed(this, 60_000L)
+                    handler.postDelayed(this, PlanificacionBateria.PUNTO_CONTROL_ESCUCHA_MS)
                 }
             }
         }
@@ -189,7 +209,7 @@ class RadioService : MediaLibraryService() {
         if (inicioEscuchaMs == 0L && ::player.isInitialized && player.isPlaying && !enSilencioPorFoco) {
             inicioEscuchaMs = System.currentTimeMillis()
             handler.removeCallbacks(puntoControlEscucha)
-            handler.postDelayed(puntoControlEscucha, 60_000L)
+            handler.postDelayed(puntoControlEscucha, PlanificacionBateria.PUNTO_CONTROL_ESCUCHA_MS)
         }
     }
 
@@ -236,6 +256,8 @@ class RadioService : MediaLibraryService() {
                 if (pausedByFocus && quiereSonar) {
                     pausedByFocus = false
                     arrancarVigilante()
+                    handler.removeCallbacks(automatico)
+                    handler.post(automatico)
                     player.prepare()
                     player.play()
                 }
@@ -310,43 +332,72 @@ class RadioService : MediaLibraryService() {
     private val automatico = object : Runnable {
         override fun run() {
             val activado = prefs.getBoolean(PREF_AUTOMATICO, false)
-            val toca = System.currentTimeMillis() - ultimoAutomatico >= intervaloEscaneoMs()
-            if (activado && toca && quiereSonar && player.isPlaying && !reconociendoAutomatico) {
-                ultimoAutomatico = System.currentTimeMillis()
-                reconociendoAutomatico = true
+            if (!activado || !quiereSonar || pausedByFocus) {
                 publicarEstadoAutomatico()
-                Thread {
-                    var textoResultado = "error"
-                    try {
-                        val resultado = Reconocedor.reconocer(this@RadioService)
-                        textoResultado = when (resultado.estado) {
-                            EstadoReconocimiento.RECONOCIDO -> {
-                                if (resultado.tema != null) {
-                                    HistorialTemas.guardar(this@RadioService, resultado.tema)
-                                    Cuenta.sincronizarEnSegundoPlano(this@RadioService)
-                                    val tema = resultado.tema
-                                    handler.post {
-                                        actualizarTemaReconocido(tema.artista, tema.titulo, tema.caratula)
-                                    }
-                                }
-                                "reconocido"
-                            }
-                            EstadoReconocimiento.NO_RECONOCIDO -> "no reconocido"
-                            EstadoReconocimiento.ERROR -> "error"
-                            EstadoReconocimiento.LIMITE_TEMPORAL -> "limite temporal"
-                        }
-                    } catch (_: Exception) {
-                    } finally {
-                        reconociendoAutomatico = false
-                        prefs.edit().putString(PREF_ULTIMO_RESULTADO, textoResultado).apply()
-                        handler.post { publicarEstadoAutomatico() }
-                    }
-                }.start()
-            } else {
-                publicarEstadoAutomatico()
+                return
             }
-            if (activado && quiereSonar) handler.postDelayed(this, 15_000L)
+            val ahora = System.currentTimeMillis()
+            val intervalo = intervaloEscaneoMs()
+            val espera = PlanificacionBateria.esperaAutomaticoMs(ahora, ultimoAutomatico, intervalo)
+            if (espera > 0L) {
+                publicarEstadoAutomatico()
+                handler.removeCallbacks(this)
+                handler.postDelayed(this, espera)
+                return
+            }
+            if (!player.isPlaying || reconociendoAutomatico) {
+                publicarEstadoAutomatico()
+                return
+            }
+            ultimoAutomatico = ahora
+            reconociendoAutomatico = true
+            publicarEstadoAutomatico()
+            handler.removeCallbacks(this)
+            handler.postDelayed(this, intervalo)
+            Thread {
+                var textoResultado = "error"
+                try {
+                    val resultado = Reconocedor.reconocer(this@RadioService)
+                    textoResultado = when (resultado.estado) {
+                        EstadoReconocimiento.RECONOCIDO -> {
+                            if (resultado.tema != null) {
+                                HistorialTemas.guardar(this@RadioService, resultado.tema)
+                                Cuenta.sincronizarEnSegundoPlano(
+                                    this@RadioService,
+                                    esperaMinimaMs = PlanificacionBateria.ESPERA_SINCRONIZACION_AUTOMATICA_MS
+                                )
+                                val tema = resultado.tema
+                                handler.post {
+                                    actualizarTemaReconocido(tema.artista, tema.titulo, tema.caratula)
+                                }
+                            }
+                            "reconocido"
+                        }
+                        EstadoReconocimiento.NO_RECONOCIDO -> "no reconocido"
+                        EstadoReconocimiento.ERROR -> "error"
+                        EstadoReconocimiento.LIMITE_TEMPORAL -> "limite temporal"
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    reconociendoAutomatico = false
+                    prefs.edit().putString(PREF_ULTIMO_RESULTADO, textoResultado).apply()
+                    handler.post {
+                        publicarEstadoAutomatico()
+                        if (PlanificacionBateria.tocaEscanear(
+                                System.currentTimeMillis(), ultimoAutomatico, intervaloEscaneoMs()
+                            )
+                        ) {
+                            reprogramarAutomatico()
+                        }
+                    }
+                }
+            }.start()
         }
+    }
+
+    private fun reprogramarAutomatico() {
+        handler.removeCallbacks(automatico)
+        handler.post(automatico)
     }
 
     private var bajandoVolumen = false
@@ -385,6 +436,7 @@ class RadioService : MediaLibraryService() {
             .putLong(PREF_ESTADO_EN, System.currentTimeMillis())
             .remove(PREF_TEMA_ACTUAL)
             .remove(PREF_TEMA_ACTUAL_EN)
+            .remove(PREF_CARATULA_ACTUAL)
             .apply()
     }
 
@@ -444,10 +496,9 @@ class RadioService : MediaLibraryService() {
                         .setTitle("KEBRAO")
                         .setArtist("Breakbeat 24/7")
                         .apply {
-                            try {
-                                val bytes = resources.openRawResource(R.drawable.kebrao_cover).use { it.readBytes() }
-                                setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-                            } catch (_: Exception) {}
+                            bytesCaratula?.let {
+                                setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                            }
                         }
                         .build()
                 )
@@ -461,6 +512,7 @@ class RadioService : MediaLibraryService() {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState != Player.STATE_READY) arrancarVigilante()
                 if (playbackState == Player.STATE_READY) {
                     ultimoError = false
                     cancelarReintento()
@@ -549,7 +601,8 @@ class RadioService : MediaLibraryService() {
                     when (customCommand.customAction) {
                         CMD_SET_FX -> setFx(
                             args.getInt(KEY_GAIN_DB, gainDb),
-                            args.getInt(KEY_EQ, eqMode)
+                            args.getInt(KEY_EQ, eqMode),
+                            args.getBoolean(KEY_GUARDAR, true)
                         )
                         CMD_SLEEP -> setSleep(args.getInt(KEY_MINUTES, 0))
                         CMD_TEMA_RECONOCIDO -> actualizarTemaReconocido(
@@ -622,11 +675,24 @@ class RadioService : MediaLibraryService() {
             pausedByFocus || (inicializado && player.playbackState != Player.STATE_IDLE) -> "EN PAUSA"
             else -> "EN ESPERA"
         }
+        val ahora = System.currentTimeMillis()
+        if (!PlanificacionBateria.debePublicarEstado(
+                sonando, quiereSonar, texto,
+                sonandoPublicado, quierePublicado, textoPublicado,
+                ahora, ultimoRefrescoEstadoMs
+            )
+        ) {
+            return
+        }
+        sonandoPublicado = sonando
+        quierePublicado = quiereSonar
+        textoPublicado = texto
+        ultimoRefrescoEstadoMs = ahora
         prefs.edit()
             .putBoolean(PREF_SONANDO, sonando)
             .putBoolean(PREF_QUIERE_SONAR, quiereSonar)
             .putString(PREF_ESTADO_TEXTO, texto)
-            .putLong(PREF_ESTADO_EN, System.currentTimeMillis())
+            .putLong(PREF_ESTADO_EN, ahora)
             .apply()
         WidgetKebrao.actualizarTodos(this)
         try {
@@ -639,7 +705,8 @@ class RadioService : MediaLibraryService() {
     }
 
     private fun limpiarTemaActual() {
-        prefs.edit().remove(PREF_TEMA_ACTUAL).remove(PREF_TEMA_ACTUAL_EN).apply()
+        prefs.edit().remove(PREF_TEMA_ACTUAL).remove(PREF_TEMA_ACTUAL_EN)
+            .remove(PREF_CARATULA_ACTUAL).apply()
         if (!::player.isInitialized || player.mediaItemCount == 0) return
         val titulo = player.mediaMetadata.title?.toString().orEmpty()
         if (titulo.isBlank() || titulo == "KEBRAO") return
@@ -647,10 +714,8 @@ class RadioService : MediaLibraryService() {
             .setTitle("KEBRAO")
             .setArtist("Breakbeat 24/7")
             .setAlbumTitle("KEBRAO · Breakbeat 24/7")
-        try {
-            val bytes = resources.openRawResource(R.drawable.kebrao_cover).use { it.readBytes() }
-            metadatos.setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-        } catch (_: Exception) {
+        bytesCaratula?.let {
+            metadatos.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
         }
         player.replaceMediaItem(
             0,
@@ -665,8 +730,21 @@ class RadioService : MediaLibraryService() {
     private fun actualizarTemaReconocido(artista: String, titulo: String, caratula: String) {
         if (titulo.isBlank() && artista.isBlank()) return
         val textoTema = listOf(artista, titulo).filter { it.isNotBlank() }.joinToString(" - ")
+        val ahora = System.currentTimeMillis()
+        val temaGuardadoEn = prefs.getLong(PREF_TEMA_ACTUAL_EN, 0L)
+        if (prefs.getString(PREF_TEMA_ACTUAL, "") == textoTema &&
+            (prefs.getString(PREF_CARATULA_ACTUAL, "") ?: "") == caratula &&
+            player.mediaMetadata.title?.toString().orEmpty() == titulo.ifBlank { artista }
+        ) {
+            if (ahora - temaGuardadoEn >= 300_000L) {
+                prefs.edit().putLong(PREF_TEMA_ACTUAL_EN, ahora).apply()
+            }
+            publicarEstadoExterno()
+            return
+        }
         prefs.edit().putString(PREF_TEMA_ACTUAL, textoTema)
-            .putLong(PREF_TEMA_ACTUAL_EN, System.currentTimeMillis()).apply()
+            .putString(PREF_CARATULA_ACTUAL, caratula)
+            .putLong(PREF_TEMA_ACTUAL_EN, ahora).apply()
         publicarEstadoExterno()
         val metadatos = MediaMetadata.Builder()
             .setTitle(titulo.ifBlank { artista })
@@ -675,10 +753,8 @@ class RadioService : MediaLibraryService() {
         if (caratula.startsWith("https://") || caratula.startsWith("http://")) {
             metadatos.setArtworkUri(android.net.Uri.parse(caratula))
         } else {
-            try {
-                val bytes = resources.openRawResource(R.drawable.kebrao_cover).use { it.readBytes() }
-                metadatos.setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-            } catch (_: Exception) {
+            bytesCaratula?.let {
+                metadatos.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
             }
         }
         val elemento = MediaItem.Builder()
@@ -708,10 +784,14 @@ class RadioService : MediaLibraryService() {
 
     // ---------- Efectos de audio ----------
 
-    private fun setFx(db: Int, eq: Int) {
-        gainDb = db.coerceIn(0, MAX_GAIN_DB)
+    private fun setFx(db: Int, eq: Int, guardar: Boolean = true) {
+        val ganancia = db.coerceIn(0, MAX_GAIN_DB)
+        if (ganancia == gainDb && eq == eqMode) return
+        gainDb = ganancia
         eqMode = eq
-        prefs.edit().putInt(KEY_GAIN_DB, gainDb).putInt(KEY_EQ, eqMode).apply()
+        if (guardar) {
+            prefs.edit().putInt(KEY_GAIN_DB, gainDb).putInt(KEY_EQ, eqMode).apply()
+        }
         audioFx.setTarget(gainDb, eqMode)
     }
 
@@ -750,10 +830,8 @@ class RadioService : MediaLibraryService() {
             .setIsBrowsable(false)
             .setIsPlayable(true)
             .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
-        try {
-            val bytes = resources.openRawResource(R.drawable.kebrao_cover).use { it.readBytes() }
-            metadatos.setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-        } catch (_: Exception) {
+        bytesCaratula?.let {
+            metadatos.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
         }
         return MediaItem.Builder()
             .setMediaId("kebrao-directo")

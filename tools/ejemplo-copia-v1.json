@@ -1,0 +1,108 @@
+{
+  "aplicacion": "KEBRAO",
+  "versionCopia": 1,
+  "creadoEn": "2026-12-31T10:00:00.000Z",
+  "origen": "web",
+  "canciones": [
+    {
+      "artista": "Colombo",
+      "titulo": "Your Dream Will Go",
+      "momento": 1798653900000,
+      "actualizadoEn": 1798653900000,
+      "favorito": true,
+      "caratula": "https://ejemplo.test/portada.jpg",
+      "veces": 3,
+      "genero": "Breakbeat",
+      "album": "",
+      "sello": "",
+      "lanzamiento": "2024",
+      "letra": ""
+    },
+    {
+      "artista": "Ed Solo",
+      "titulo": "When I Was a Yout",
+      "momento": 1798535700000,
+      "actualizadoEn": 1798535700000,
+      "favorito": false,
+      "caratula": "",
+      "veces": 1,
+      "genero": "",
+      "album": "",
+      "sello": "",
+      "lanzamiento": "",
+      "letra": ""
+    }
+  ],
+  "borradas": [
+    {
+      "artista": "Tema",
+      "titulo": "Borrado",
+      "borradoEn": 1798660800000
+    }
+  ],
+  "estadisticas": {
+    "inicio": 1796115600000,
+    "dias": [
+      {
+        "dia": "2026-12-29",
+        "milisegundosEscucha": 1800000,
+        "identificaciones": 2,
+        "aciertos": 2,
+        "meGusta": 2
+      },
+      {
+        "dia": "2026-12-30",
+        "milisegundosEscucha": 3723000,
+        "identificaciones": 4,
+        "aciertos": 3,
+        "meGusta": 1
+      }
+    ],
+    "escuchaPorHoraMs": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1800000,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3723000,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "intentos": 9,
+    "correctas": 5
+  },
+  "ajustes": {
+    "sonido_eq": {
+      "valor": "1",
+      "actualizadoEn": 1798624800000
+    },
+    "ganancia_db": {
+      "valor": "9",
+      "actualizadoEn": 1798624800000
+    },
+    "aviso_favorito": {
+      "valor": "true",
+      "actualizadoEn": 1798625100000
+    },
+    "volumen_web": {
+      "valor": "65",
+      "actualizadoEn": 1798711200000
+    }
+  }
+}

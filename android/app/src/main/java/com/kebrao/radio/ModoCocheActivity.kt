@@ -24,6 +24,9 @@ class ModoCocheActivity : AppCompatActivity() {
     private var controlador: MediaController? = null
     private val principal = Handler(Looper.getMainLooper())
     private var temaActual: TemaReconocido? = null
+    private var claveTemaMostrado: String? = null
+    private var estadoMostrado: String? = null
+    private var quiereMostrado: Boolean? = null
     private var identificando = false
     private var avisoLimiteHasta = 0L
 
@@ -35,14 +38,17 @@ class ModoCocheActivity : AppCompatActivity() {
     private lateinit var botonMeGusta: MaterialButton
 
     private val oyente = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = refrescar()
+        override fun onEvents(player: Player, events: Player.Events) {
+            mostrarUltimoTema()
+            refrescar()
+        }
     }
 
     private val refresco = object : Runnable {
         override fun run() {
             mostrarUltimoTema()
             refrescar()
-            principal.postDelayed(this, 5000)
+            principal.postDelayed(this, 30_000L)
         }
     }
 
@@ -101,9 +107,17 @@ class ModoCocheActivity : AppCompatActivity() {
     private fun mostrarUltimoTema() {
         val tema = HistorialTemas.leer(this).firstOrNull()
         temaActual = tema
+        val clave = if (tema == null) {
+            ""
+        } else {
+            "${tema.artista}\u0000${tema.titulo}\u0000${tema.caratula}\u0000${tema.favorito}"
+        }
+        if (clave == claveTemaMostrado) return
+        claveTemaMostrado = clave
         if (tema == null) {
             cancion.text = "Breakbeat 24/7"
             info.visibility = View.GONE
+            caratula.tag = null
             caratula.setImageResource(R.drawable.kebrao_cover)
             botonMeGusta.isEnabled = false
             botonMeGusta.text = "Me gusta"
@@ -121,7 +135,7 @@ class ModoCocheActivity : AppCompatActivity() {
     private fun refrescar() {
         val quiereSonar = controlador?.playWhenReady == true
         val sonando = controlador?.isPlaying == true
-        estado.text = when {
+        val textoEstado = when {
             identificando -> "IDENTIFICANDO…"
             System.currentTimeMillis() < avisoLimiteHasta -> "LÍMITE TEMPORAL, ESPERA UNOS MINUTOS"
             sonando -> "EN DIRECTO"
@@ -129,8 +143,15 @@ class ModoCocheActivity : AppCompatActivity() {
             quiereSonar -> "CONECTANDO"
             else -> "EN ESPERA"
         }
-        botonReproducir.text = if (quiereSonar) "Detener" else "Reproducir"
-        botonReproducir.setIconResource(if (quiereSonar) R.drawable.ic_pause else R.drawable.ic_play)
+        if (textoEstado != estadoMostrado) {
+            estadoMostrado = textoEstado
+            estado.text = textoEstado
+        }
+        if (quiereSonar != quiereMostrado) {
+            quiereMostrado = quiereSonar
+            botonReproducir.text = if (quiereSonar) "Detener" else "Reproducir"
+            botonReproducir.setIconResource(if (quiereSonar) R.drawable.ic_pause else R.drawable.ic_play)
+        }
     }
 
     private fun identificar() {

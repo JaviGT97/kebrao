@@ -79,27 +79,27 @@ object HistorialTemas {
         val lista = leer(contexto).toMutableList()
         val existente = lista.firstOrNull { claveNormalizada(it.artista, it.titulo) == clave }
         if (existente != null) lista.remove(existente)
-        lista.add(
-            0,
-            tema.copy(
-                momento = if (tema.momento > 0L) tema.momento else ahora,
-                favorito = existente?.favorito ?: tema.favorito,
-                caratula = tema.caratula.ifEmpty { existente?.caratula ?: "" },
-                veces = (existente?.veces ?: 0) + 1,
-                genero = tema.genero.ifEmpty { existente?.genero ?: "" },
-                album = tema.album.ifEmpty { existente?.album ?: "" },
-                sello = tema.sello.ifEmpty { existente?.sello ?: "" },
-                lanzamiento = tema.lanzamiento.ifEmpty { existente?.lanzamiento ?: "" },
-                letra = tema.letra.ifEmpty { existente?.letra ?: "" },
-                actualizadoEn = ahora
-            )
+        val guardado = tema.copy(
+            momento = if (tema.momento > 0L) tema.momento else ahora,
+            favorito = existente?.favorito ?: tema.favorito,
+            caratula = tema.caratula.ifEmpty { existente?.caratula ?: "" },
+            veces = (existente?.veces ?: 0) + 1,
+            genero = tema.genero.ifEmpty { existente?.genero ?: "" },
+            album = tema.album.ifEmpty { existente?.album ?: "" },
+            sello = tema.sello.ifEmpty { existente?.sello ?: "" },
+            lanzamiento = tema.lanzamiento.ifEmpty { existente?.lanzamiento ?: "" },
+            letra = tema.letra.ifEmpty { existente?.letra ?: "" },
+            actualizadoEn = ahora
         )
+        lista.add(0, guardado)
         recortar(lista)
         escribir(contexto, lista)
-        val borradas = leerBorradas(contexto).filter {
+        AvisosFavorito.avisarSiProcede(contexto, guardado, existente?.favorito == true)
+        val borradasPrevias = leerBorradas(contexto)
+        val borradas = borradasPrevias.filter {
             claveNormalizada(it.artista, it.titulo) != clave
         }
-        if (borradas.size != leerBorradas(contexto).size) escribirBorradas(contexto, borradas)
+        if (borradas.size != borradasPrevias.size) escribirBorradas(contexto, borradas)
     }
 
     @Synchronized
@@ -594,6 +594,12 @@ object HuellaShazam {
     private data class Pico(val paso: Int, val magnitud: Int, val frecuencia: Int)
 
     private val ventana = DoubleArray(2048) { indice -> 0.5 - 0.5 * cos(2 * PI * (indice + 1) / 2049) }
+    private val desplazamientosVecinos = intArrayOf(-10, -7, -4, -3, 1, 2, 5, 8)
+    private val desplazamientosLejanos = intArrayOf(
+        -53, -45,
+        165, 172, 179, 186, 193, 200,
+        214, 221, 228, 235, 242, 249
+    )
 
     fun generar(muestras: IntArray): String? {
         if (muestras.size < 16000 * 5) return null
@@ -612,8 +618,11 @@ object HuellaShazam {
                 anillo[posicionAnillo] = muestras[posicion + indice]
                 posicionAnillo = (posicionAnillo + 1) % 2048
             }
+            var indiceAnillo = posicionAnillo
             for (indice in 0 until 2048) {
-                real[indice] = anillo[(posicionAnillo + indice) % 2048] * ventana[indice]
+                real[indice] = anillo[indiceAnillo] * ventana[indice]
+                indiceAnillo++
+                if (indiceAnillo == 2048) indiceAnillo = 0
             }
             imaginaria.fill(0.0)
             fft(real, imaginaria)
@@ -623,16 +632,19 @@ object HuellaShazam {
             }
             val extendida = extendidas[posicionSalidas]
             salida.copyInto(extendida)
+            val previa1 = extendidas[modulo(posicionSalidas - 1, 256)]
+            val previa3 = extendidas[modulo(posicionSalidas - 3, 256)]
+            val previa6 = extendidas[modulo(posicionSalidas - 6, 256)]
             for (bin in 0 until 1025) {
                 if (bin < 1023) {
                     extendida[bin] = max(extendida[bin], max(extendida[bin + 1], extendida[bin + 2]))
                 }
                 var maximo = extendida[bin]
-                for (desplazamiento in intArrayOf(-1, -3, -6)) {
-                    val anterior = extendidas[modulo(posicionSalidas + desplazamiento, 256)]
-                    anterior[bin] = max(anterior[bin], maximo)
-                    maximo = anterior[bin]
-                }
+                previa1[bin] = max(previa1[bin], maximo)
+                maximo = previa1[bin]
+                previa3[bin] = max(previa3[bin], maximo)
+                maximo = previa3[bin]
+                previa6[bin] = max(previa6[bin], maximo)
             }
             posicionSalidas = (posicionSalidas + 1) % 256
             escritas++
@@ -657,17 +669,12 @@ object HuellaShazam {
         for (bin in 10 until 1015) {
             if (fftMenos46[bin] < 1.0 / 64 || fftMenos46[bin] < fftMenos49[bin - 1]) continue
             var maximoVecino = 0.0
-            for (desplazamiento in intArrayOf(-10, -7, -4, -3, 1, 2, 5, 8)) {
+            for (desplazamiento in desplazamientosVecinos) {
                 maximoVecino = max(maximoVecino, fftMenos49[bin + desplazamiento])
             }
             if (fftMenos46[bin] <= maximoVecino) continue
             var maximoOtras = maximoVecino
-            val desplazamientos = mutableListOf(-53, -45)
-            var valor = 165
-            while (valor < 201) { desplazamientos.add(valor); valor += 7 }
-            valor = 214
-            while (valor < 250) { desplazamientos.add(valor); valor += 7 }
-            for (desplazamiento in desplazamientos) {
+            for (desplazamiento in desplazamientosLejanos) {
                 maximoOtras = max(maximoOtras, extendidas[modulo(posicionSalidas + desplazamiento, 256)][bin - 1])
             }
             if (fftMenos46[bin] <= maximoOtras) continue
@@ -813,6 +820,9 @@ object CargadorCaratulas {
     private val enCurso = mutableSetOf<String>()
 
     fun mostrar(contexto: Context, vista: ImageView, url: String) {
+        if (vista.tag == url) {
+            if (url.isEmpty() || memoria.get(url) != null) return
+        }
         vista.tag = url
         if (url.isEmpty()) {
             vista.setImageResource(R.drawable.kebrao_cover)
@@ -855,8 +865,10 @@ object CargadorCaratulas {
         val carpeta = File(contexto.cacheDir, "caratulas").apply { mkdirs() }
         val archivo = File(carpeta, nombreArchivo(url))
         if (archivo.exists() && archivo.length() in 1..TOPE_DESCARGA_BYTES.toLong()) {
-            decodificarReducido(archivo.readBytes())?.let {
-                archivo.setLastModified(System.currentTimeMillis())
+            decodificarReducido(archivo)?.let {
+                if (System.currentTimeMillis() - archivo.lastModified() > 86_400_000L) {
+                    archivo.setLastModified(System.currentTimeMillis())
+                }
                 return it
             }
             archivo.delete()
@@ -909,16 +921,35 @@ object CargadorCaratulas {
         }
     }
 
+    private fun reduccionPara(ancho: Int, alto: Int): Int {
+        var reduccion = 1
+        while (ancho / (reduccion * 2) >= 256 && alto / (reduccion * 2) >= 256) {
+            reduccion *= 2
+        }
+        return reduccion
+    }
+
     private fun decodificarReducido(bytes: ByteArray): Bitmap? {
         val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, limites)
         if (limites.outWidth <= 0 || limites.outHeight <= 0) return null
-        var reduccion = 1
-        while (limites.outWidth / (reduccion * 2) >= 256 && limites.outHeight / (reduccion * 2) >= 256) {
-            reduccion *= 2
-        }
         return BitmapFactory.decodeByteArray(
-            bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = reduccion }
+            bytes, 0, bytes.size,
+            BitmapFactory.Options().apply {
+                inSampleSize = reduccionPara(limites.outWidth, limites.outHeight)
+            }
+        )
+    }
+
+    private fun decodificarReducido(archivo: File): Bitmap? {
+        val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(archivo.absolutePath, limites)
+        if (limites.outWidth <= 0 || limites.outHeight <= 0) return null
+        return BitmapFactory.decodeFile(
+            archivo.absolutePath,
+            BitmapFactory.Options().apply {
+                inSampleSize = reduccionPara(limites.outWidth, limites.outHeight)
+            }
         )
     }
 }

@@ -558,10 +558,10 @@ body.con-mini{padding-bottom:104px}
 .ranking-valor{flex:none;color:var(--kebrao-lima);font:850 14px var(--mono);text-align:right;overflow-wrap:anywhere}
 .ranking-vacia{border:1px dashed var(--kebrao-borde-fuerte);border-radius:16px;padding:18px;color:var(--kebrao-atenuado);line-height:1.55;text-align:center;margin-top:14px;overflow-wrap:anywhere}
 .ranking-nota{margin-top:18px}
-.ranking-interruptor{display:flex;align-items:center;gap:12px;border:1px solid var(--kebrao-borde);background:#0e0e0e;border-radius:16px;padding:14px 16px;margin-top:14px;cursor:pointer;font-weight:850;min-height:56px}
-.ranking-interruptor:has(input:checked){border-color:var(--kebrao-lima);background:rgba(200,255,46,.07)}
-.ranking-interruptor input{width:24px;height:24px;flex:none;accent-color:var(--kebrao-lima)}
-.ranking-periodo:focus-visible,.ranking-interruptor input:focus-visible{outline:3px solid var(--kebrao-hueso);outline-offset:3px;box-shadow:0 0 0 6px rgba(200,255,46,.28)}
+.ranking-interruptor,.interruptor-cuenta{display:flex;align-items:center;gap:12px;border:1px solid var(--kebrao-borde);background:#0e0e0e;border-radius:16px;padding:14px 16px;margin-top:14px;cursor:pointer;font-weight:850;min-height:56px}
+.ranking-interruptor:has(input:checked),.interruptor-cuenta:has(input:checked){border-color:var(--kebrao-lima);background:rgba(200,255,46,.07)}
+.ranking-interruptor input,.interruptor-cuenta input{width:24px;height:24px;flex:none;accent-color:var(--kebrao-lima)}
+.ranking-periodo:focus-visible,.ranking-interruptor input:focus-visible,.interruptor-cuenta input:focus-visible{outline:3px solid var(--kebrao-hueso);outline-offset:3px;box-shadow:0 0 0 6px rgba(200,255,46,.28)}
 @media(max-width:520px){
   .ranking-controles{display:grid}
   .ranking-periodos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -594,4 +594,53 @@ body.con-mini{padding-bottom:104px}
 @media(max-width:380px){
   .navegacion-enlace{font-size:10.5px;padding:7px 2px;gap:2px}
   .navegacion-enlace svg{width:21px;height:21px}
+}
+.aviso-favorito{
+  position:fixed;left:50%;transform:translateX(-50%);z-index:37;
+  bottom:max(24px,env(safe-area-inset-bottom));
+  width:min(440px,calc(100vw - 24px));display:flex;flex-wrap:wrap;align-items:center;gap:12px;
+  background:rgba(18,18,18,.97);border:1px solid var(--kebrao-lima);border-radius:18px;
+  padding:12px;box-shadow:0 22px 54px rgba(0,0,0,.55);backdrop-filter:blur(14px);
+  animation:vista-entrar .24s ease-out;
+}
+.aviso-favorito.hidden{display:none}
+.aviso-favorito-icono{
+  width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:50%;
+  background:rgba(200,255,46,.12);color:var(--kebrao-lima);
+}
+.aviso-favorito-icono svg{width:24px;height:24px;fill:currentColor}
+.aviso-favorito-textos{display:grid;gap:1px;flex:1 1 150px;min-width:0}
+.aviso-favorito-etiqueta{color:var(--kebrao-lima);font:800 10px/1.35 var(--mono);letter-spacing:.12em;overflow-wrap:anywhere}
+.aviso-favorito-titulo{font-weight:900;line-height:1.25;overflow-wrap:anywhere}
+.aviso-favorito-artista{color:var(--kebrao-atenuado);font-size:13.5px;line-height:1.35;overflow-wrap:anywhere}
+.aviso-favorito-ver{
+  min-height:48px;flex:none;border:1px solid var(--kebrao-lima);background:var(--kebrao-lima);
+  color:var(--kebrao-negro);border-radius:999px;padding:10px 14px;
+  font:850 13.5px/1.2 var(--sans);cursor:pointer;overflow-wrap:anywhere;
+}
+.aviso-favorito-ver:hover{filter:brightness(1.07)}
+.aviso-favorito-cerrar{
+  width:48px;height:48px;flex:none;display:grid;place-items:center;
+  border:1px solid var(--kebrao-borde-fuerte);border-radius:50%;
+  background:transparent;color:var(--kebrao-atenuado);cursor:pointer;
+}
+.aviso-favorito-cerrar svg{width:20px;height:20px;fill:currentColor}
+.aviso-favorito-cerrar:hover{border-color:var(--kebrao-lima);color:var(--kebrao-lima)}
+.aviso-favorito-ver:focus-visible,.aviso-favorito-cerrar:focus-visible{
+  outline:3px solid var(--kebrao-hueso);outline-offset:3px;box-shadow:0 0 0 6px rgba(200,255,46,.28);
+}
+@media(max-width:879px){
+  .aviso-favorito{bottom:calc(92px + env(safe-area-inset-bottom))}
+  body.con-mini .aviso-favorito{bottom:calc(172px + env(safe-area-inset-bottom))}
+}
+@media(max-width:480px){
+  .aviso-favorito-ver{flex:1 1 auto}
+}
+@media(max-width:380px){
+  .aviso-favorito{gap:9px;padding:10px}
+  .aviso-favorito-icono{width:38px;height:38px}
+  .aviso-favorito-ver{padding:9px 11px}
+}
+@media(prefers-reduced-motion:reduce){
+  .aviso-favorito{animation:none!important}
 }

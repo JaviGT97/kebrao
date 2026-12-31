@@ -281,6 +281,563 @@
         cambios.estadisticas.length || Object.keys(cambios.ajustes).length));
     }
 
+    const VENTANA_RECIENTE_AVISO_MS = 20 * 60 * 1000;
+    const MARGEN_FUTURO_AVISO_MS = 5 * 60 * 1000;
+    const ESPERA_ENTRE_AVISOS_MS = 2 * 60 * 60 * 1000;
+    const MAXIMO_AVISOS_SIMULTANEOS = 2;
+
+    function favoritosParaAvisar(previoCrudo, nuevoCrudo, ahoraCrudo, registroCrudo) {
+      const ahora = numeroSeguro(ahoraCrudo, Date.now());
+      const previo = limpiarEstado(previoCrudo);
+      const nuevo = limpiarEstado(nuevoCrudo);
+      const registro = registroCrudo && typeof registroCrudo === "object" &&
+        !Array.isArray(registroCrudo) ? registroCrudo : {};
+      const previas = new Map(previo.canciones.map(cancion =>
+        [claveCancion(cancion), cancion]));
+      const candidatas = [];
+      for (const cancion of nuevo.canciones) {
+        if (!cancion.favorito) continue;
+        const antes = previas.get(claveCancion(cancion));
+        if (!antes || !antes.favorito) continue;
+        if (cancion.momento <= antes.momento) continue;
+        if (cancion.momento < ahora - VENTANA_RECIENTE_AVISO_MS) continue;
+        if (cancion.momento > ahora + MARGEN_FUTURO_AVISO_MS) continue;
+        const avisoPrevio = registro[claveCancion(cancion)];
+        if (avisoPrevio && typeof avisoPrevio === "object") {
+          if (numeroSeguro(avisoPrevio.momento) >= cancion.momento) continue;
+          if (ahora - numeroSeguro(avisoPrevio.avisadoEn) < ESPERA_ENTRE_AVISOS_MS) continue;
+        }
+        candidatas.push(cancion);
+      }
+      if (candidatas.length > MAXIMO_AVISOS_SIMULTANEOS) return [];
+      return candidatas.sort((a, b) => b.momento - a.momento);
+    }
+
+    const VERSION_COPIA = 1;
+    const TOLERANCIA_FUTURO_COPIA_MS = 24 * 60 * 60 * 1000;
+    const MOMENTO_MINIMO_CREADO_COPIA = Date.UTC(2000, 0, 1);
+    const CLAVES_COPIA = ["aplicacion", "versionCopia", "creadoEn", "origen",
+      "canciones", "borradas", "estadisticas", "ajustes"];
+    const CAMPOS_CANCION_COPIA = ["artista", "titulo", "momento", "actualizadoEn",
+      "favorito", "caratula", "veces", "genero", "album", "sello", "lanzamiento", "letra"];
+    const CAMPOS_BORRADA_COPIA = ["artista", "titulo", "borradoEn"];
+    const CAMPOS_ESTADISTICAS_COPIA = ["inicio", "dias", "escuchaPorHoraMs",
+      "intentos", "correctas"];
+    const CAMPOS_DIA_COPIA = ["dia", "milisegundosEscucha", "identificaciones",
+      "aciertos", "meGusta"];
+    const CLAVES_AJUSTES_COPIA = ["sonido_eq", "ganancia_db", "automatico",
+      "intervalo_min", "aviso_favorito", "volumen_web"];
+
+    function esObjetoPlano(valor) {
+      return Boolean(valor) && typeof valor === "object" && !Array.isArray(valor);
+    }
+
+    function claveAjusteSensible(clave) {
+      return /contrasena|password|token|secreto|secret|sesion|session|credencial/i
+        .test(String(clave || ""));
+    }
+
+    function valorAjusteCanonico(clave, valor) {
+      if (typeof valor !== "string") return null;
+      switch (clave) {
+        case "sonido_eq": return /^[0-3]$/.test(valor) ? valor : null;
+        case "ganancia_db": return /^(1[0-5]|[0-9])$/.test(valor) ? valor : null;
+        case "automatico": return valor === "true" || valor === "false" ? valor : null;
+        case "aviso_favorito":
+          if (valor === "true" || valor === "1") return "true";
+          if (valor === "false" || valor === "0") return "false";
+          return null;
+        case "intervalo_min": return /^[1235]$/.test(valor) ? valor : null;
+        case "volumen_web": return /^(100|[0-9]{1,2})$/.test(valor) ? valor : null;
+        default: return null;
+      }
+    }
+
+    function caratulaCopiaValida(caratula) {
+      return caratula === "" || (typeof caratula === "string" &&
+        caratula.length <= 2000 &&
+        (caratula.startsWith("https://") || caratula.startsWith("http://")) &&
+        !/[\s\u0000-\u001f\u007f]/.test(caratula));
+    }
+
+    function textoParaExportarCopia(texto, maximo) {
+      return String(texto || "").trim()
+        .replace(/[\u0000-\u001f\u007f]/g, "").slice(0, maximo).trim();
+    }
+
+    function momentoParaExportarCopia(momento, creadoEnMs) {
+      const numero = Math.floor(numeroSeguro(momento));
+      return Math.max(0, Math.min(numero, creadoEnMs + TOLERANCIA_FUTURO_COPIA_MS));
+    }
+
+    function enteroParaExportarCopia(valor, minimo, maximo) {
+      return Math.max(minimo, Math.min(maximo, Math.floor(numeroSeguro(valor, minimo))));
+    }
+
+    function detalleEstadisticasDeEstado(estado) {
+      let detalle = {};
+      try {
+        detalle = JSON.parse(estado.ajustes.estadisticas_detalle?.valor || "{}");
+      } catch {
+        detalle = {};
+      }
+      if (!esObjetoPlano(detalle)) detalle = {};
+      const escuchaPorHoraMs = Array.from({ length: 24 }, (_, hora) => {
+        const crudo = Array.isArray(detalle.escuchaPorHora)
+          ? detalle.escuchaPorHora[hora]
+          : esObjetoPlano(detalle.escuchaPorHora)
+            ? detalle.escuchaPorHora[String(hora)] : 0;
+        return enteroParaExportarCopia(crudo, 0, 34560000000);
+      });
+      const meGustaPorDia = {};
+      if (esObjetoPlano(detalle.meGustaPorDia)) {
+        for (const [dia, valor] of Object.entries(detalle.meGustaPorDia)) {
+          if (diaCopiaValido(dia)) {
+            meGustaPorDia[dia] = enteroParaExportarCopia(valor, 0, 1000000);
+          }
+        }
+      }
+      return {
+        inicio: Math.max(0, Math.floor(numeroSeguro(detalle.inicio))),
+        escuchaPorHoraMs,
+        meGustaPorDia,
+        intentos: enteroParaExportarCopia(detalle.intentos, 0, 10000000),
+        correctas: enteroParaExportarCopia(detalle.correctas, 0, 10000000)
+      };
+    }
+
+    function diaCopiaValido(dia) {
+      const partes = typeof dia === "string"
+        ? dia.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+      if (!partes) return false;
+      const fecha = new Date(Date.UTC(
+        Number(partes[1]), Number(partes[2]) - 1, Number(partes[3])));
+      return fecha.getUTCFullYear() === Number(partes[1]) &&
+        fecha.getUTCMonth() === Number(partes[2]) - 1 &&
+        fecha.getUTCDate() === Number(partes[3]) &&
+        fecha.getUTCFullYear() >= 2000 && fecha.getUTCFullYear() <= 2100;
+    }
+
+    function crearCopiaSeguridad(estadoCrudo, opciones = {}) {
+      const estado = limpiarEstado(estadoCrudo);
+      const creadoEnMs = Math.floor(numeroSeguro(opciones.creadoEn, Date.now()));
+      const canciones = estado.canciones.map(cancion => ({
+        artista: textoParaExportarCopia(cancion.artista, 300),
+        titulo: textoParaExportarCopia(cancion.titulo, 300),
+        momento: momentoParaExportarCopia(cancion.momento, creadoEnMs),
+        actualizadoEn: momentoParaExportarCopia(cancion.actualizadoEn, creadoEnMs),
+        favorito: cancion.favorito === true,
+        caratula: caratulaCopiaValida(String(cancion.caratula || "").trim())
+          ? String(cancion.caratula || "").trim() : "",
+        veces: enteroParaExportarCopia(cancion.veces, 1, 1000000),
+        genero: textoParaExportarCopia(cancion.genero, 300),
+        album: textoParaExportarCopia(cancion.album, 300),
+        sello: textoParaExportarCopia(cancion.sello, 300),
+        lanzamiento: textoParaExportarCopia(cancion.lanzamiento, 300),
+        letra: String(cancion.letra || "").slice(0, 30000)
+      })).filter(cancion => cancion.artista && cancion.titulo)
+        .filter((cancion, indice, lista) =>
+          lista.findIndex(otra => claveCancion(otra) === claveCancion(cancion)) === indice)
+        .slice(0, 20000);
+      const borradas = estado.borradas.map(borrada => ({
+        artista: textoParaExportarCopia(borrada.artista, 300),
+        titulo: textoParaExportarCopia(borrada.titulo, 300),
+        borradoEn: momentoParaExportarCopia(borrada.borradoEn, creadoEnMs)
+      })).filter(borrada => borrada.artista && borrada.titulo)
+        .filter((borrada, indice, lista) =>
+          lista.findIndex(otra => claveCancion(otra) === claveCancion(borrada)) === indice)
+        .slice(0, 20000);
+      const detalle = detalleEstadisticasDeEstado(estado);
+      const diasPorFecha = new Map();
+      for (const dia of estado.estadisticas) {
+        if (!diaCopiaValido(dia.dia)) continue;
+        diasPorFecha.set(dia.dia, {
+          dia: dia.dia,
+          milisegundosEscucha: enteroParaExportarCopia(
+            dia.segundosEscucha * 1000, 0, 172800000),
+          identificaciones: enteroParaExportarCopia(dia.identificaciones, 0, 1000000),
+          aciertos: enteroParaExportarCopia(dia.aciertos, 0, 1000000),
+          meGusta: 0
+        });
+      }
+      for (const [dia, meGusta] of Object.entries(detalle.meGustaPorDia)) {
+        const entrada = diasPorFecha.get(dia) || {
+          dia, milisegundosEscucha: 0, identificaciones: 0, aciertos: 0, meGusta: 0
+        };
+        entrada.meGusta = Math.max(entrada.meGusta, meGusta);
+        diasPorFecha.set(dia, entrada);
+      }
+      const dias = [...diasPorFecha.values()]
+        .filter(dia => dia.milisegundosEscucha > 0 || dia.identificaciones > 0 ||
+          dia.aciertos > 0 || dia.meGusta > 0)
+        .sort((a, b) => a.dia.localeCompare(b.dia))
+        .slice(-5000);
+      const ajustes = {};
+      for (const clave of CLAVES_AJUSTES_COPIA) {
+        const ajuste = estado.ajustes[clave];
+        if (!ajuste) continue;
+        const valor = valorAjusteCanonico(clave, ajuste.valor);
+        if (valor === null) continue;
+        ajustes[clave] = {
+          valor,
+          actualizadoEn: momentoParaExportarCopia(ajuste.actualizadoEn, creadoEnMs)
+        };
+      }
+      if (Number.isFinite(opciones.volumenWeb)) {
+        ajustes.volumen_web = {
+          valor: String(Math.max(0, Math.min(100, Math.round(opciones.volumenWeb)))),
+          actualizadoEn: creadoEnMs
+        };
+      }
+      return {
+        aplicacion: "KEBRAO",
+        versionCopia: VERSION_COPIA,
+        creadoEn: new Date(creadoEnMs).toISOString(),
+        origen: "web",
+        canciones,
+        borradas,
+        estadisticas: {
+          inicio: momentoParaExportarCopia(detalle.inicio, creadoEnMs),
+          dias,
+          escuchaPorHoraMs: detalle.escuchaPorHoraMs,
+          intentos: detalle.intentos,
+          correctas: detalle.correctas
+        },
+        ajustes
+      };
+    }
+
+    function falloCopia(mensaje) {
+      throw new Error(mensaje + " No se ha importado nada.");
+    }
+
+    function clavesExactasCopia(objeto, esperadas) {
+      const claves = Object.keys(objeto);
+      return claves.length === esperadas.length &&
+        esperadas.every(clave => Object.hasOwn(objeto, clave));
+    }
+
+    function textoCopiaValido(valor, maximo) {
+      return typeof valor === "string" && valor.trim().length > 0 &&
+        valor.length <= maximo && !/[\u0000-\u001f\u007f]/.test(valor);
+    }
+
+    function momentoCopiaValido(valor, ahoraMs) {
+      return typeof valor === "number" && Number.isInteger(valor) &&
+        valor >= 0 && valor <= ahoraMs + TOLERANCIA_FUTURO_COPIA_MS;
+    }
+
+    function enteroCopiaValido(valor, minimo, maximo) {
+      return typeof valor === "number" && Number.isInteger(valor) &&
+        valor >= minimo && valor <= maximo;
+    }
+
+    function validarCancionCopia(cancion, indice, ahoraMs) {
+      const donde = "La canción " + (indice + 1) + " de la copia";
+      if (!esObjetoPlano(cancion)) falloCopia(donde + " no es válida.");
+      for (const clave of Object.keys(cancion)) {
+        if (!CAMPOS_CANCION_COPIA.includes(clave)) {
+          falloCopia(donde + " contiene un campo desconocido («" + clave + "»).");
+        }
+      }
+      if (!clavesExactasCopia(cancion, CAMPOS_CANCION_COPIA)) {
+        falloCopia(donde + " está incompleta.");
+      }
+      if (!textoCopiaValido(cancion.artista, 300)) {
+        falloCopia(donde + " no tiene un artista válido.");
+      }
+      if (!textoCopiaValido(cancion.titulo, 300)) {
+        falloCopia(donde + " no tiene un título válido.");
+      }
+      if (!momentoCopiaValido(cancion.momento, ahoraMs)) {
+        falloCopia(donde + " no tiene una fecha de identificación válida.");
+      }
+      if (!momentoCopiaValido(cancion.actualizadoEn, ahoraMs)) {
+        falloCopia(donde + " no tiene una fecha de actualización válida.");
+      }
+      if (typeof cancion.favorito !== "boolean") {
+        falloCopia(donde + " no indica bien si está en Me gusta.");
+      }
+      if (!enteroCopiaValido(cancion.veces, 1, 1000000)) {
+        falloCopia(donde + " no tiene un número de veces válido.");
+      }
+      if (!caratulaCopiaValida(cancion.caratula)) {
+        falloCopia(donde + " tiene una carátula no válida.");
+      }
+      for (const campo of ["genero", "album", "sello", "lanzamiento"]) {
+        if (typeof cancion[campo] !== "string" || cancion[campo].length > 300 ||
+            /[\u0000-\u001f\u007f]/.test(cancion[campo])) {
+          falloCopia(donde + " tiene un campo «" + campo + "» no válido.");
+        }
+      }
+      if (typeof cancion.letra !== "string" || cancion.letra.length > 30000) {
+        falloCopia(donde + " tiene una letra no válida.");
+      }
+      return {
+        artista: cancion.artista.trim(),
+        titulo: cancion.titulo.trim(),
+        momento: cancion.momento,
+        actualizadoEn: cancion.actualizadoEn,
+        favorito: cancion.favorito,
+        caratula: cancion.caratula.trim(),
+        veces: cancion.veces,
+        genero: cancion.genero.trim(),
+        album: cancion.album.trim(),
+        sello: cancion.sello.trim(),
+        lanzamiento: cancion.lanzamiento.trim(),
+        letra: cancion.letra
+      };
+    }
+
+    function validarBorradaCopia(borrada, indice, ahoraMs) {
+      const donde = "El registro de borrado " + (indice + 1) + " de la copia";
+      if (!esObjetoPlano(borrada)) falloCopia(donde + " no es válido.");
+      for (const clave of Object.keys(borrada)) {
+        if (!CAMPOS_BORRADA_COPIA.includes(clave)) {
+          falloCopia(donde + " contiene un campo desconocido («" + clave + "»).");
+        }
+      }
+      if (!clavesExactasCopia(borrada, CAMPOS_BORRADA_COPIA) ||
+          !textoCopiaValido(borrada.artista, 300) ||
+          !textoCopiaValido(borrada.titulo, 300) ||
+          !momentoCopiaValido(borrada.borradoEn, ahoraMs)) {
+        falloCopia(donde + " está incompleto o no es válido.");
+      }
+      return {
+        artista: borrada.artista.trim(),
+        titulo: borrada.titulo.trim(),
+        borradoEn: borrada.borradoEn
+      };
+    }
+
+    function validarEstadisticasCopia(estadisticas, ahoraMs) {
+      const donde = "Las estadísticas de la copia";
+      if (!esObjetoPlano(estadisticas) ||
+          !clavesExactasCopia(estadisticas, CAMPOS_ESTADISTICAS_COPIA)) {
+        falloCopia(donde + " no son válidas.");
+      }
+      if (!momentoCopiaValido(estadisticas.inicio, ahoraMs)) {
+        falloCopia(donde + " no tienen una fecha de inicio válida.");
+      }
+      if (!Array.isArray(estadisticas.dias) || estadisticas.dias.length > 5000) {
+        falloCopia(donde + " ocupan demasiados días o no son válidas.");
+      }
+      const diasVistos = new Set();
+      const dias = estadisticas.dias.map((dia, indice) => {
+        const dondeDia = "El día de estadísticas " + (indice + 1) + " de la copia";
+        if (!esObjetoPlano(dia)) falloCopia(dondeDia + " no es válido.");
+        for (const clave of Object.keys(dia)) {
+          if (!CAMPOS_DIA_COPIA.includes(clave)) {
+            falloCopia(dondeDia + " contiene un campo desconocido («" + clave + "»).");
+          }
+        }
+        if (!clavesExactasCopia(dia, CAMPOS_DIA_COPIA)) {
+          falloCopia(dondeDia + " está incompleto.");
+        }
+        if (!diaCopiaValido(dia.dia)) {
+          falloCopia(dondeDia + " no tiene una fecha válida.");
+        }
+        if (diasVistos.has(dia.dia)) {
+          falloCopia(dondeDia + " está duplicado.");
+        }
+        diasVistos.add(dia.dia);
+        if (!enteroCopiaValido(dia.milisegundosEscucha, 0, 172800000) ||
+            !enteroCopiaValido(dia.identificaciones, 0, 1000000) ||
+            !enteroCopiaValido(dia.aciertos, 0, 1000000) ||
+            !enteroCopiaValido(dia.meGusta, 0, 1000000)) {
+          falloCopia(dondeDia + " tiene cifras no válidas.");
+        }
+        return {
+          dia: dia.dia,
+          milisegundosEscucha: dia.milisegundosEscucha,
+          identificaciones: dia.identificaciones,
+          aciertos: dia.aciertos,
+          meGusta: dia.meGusta
+        };
+      });
+      if (!Array.isArray(estadisticas.escuchaPorHoraMs) ||
+          estadisticas.escuchaPorHoraMs.length !== 24 ||
+          estadisticas.escuchaPorHoraMs.some(valor =>
+            !enteroCopiaValido(valor, 0, 34560000000))) {
+        falloCopia(donde + " no tienen una escucha por hora válida.");
+      }
+      if (!enteroCopiaValido(estadisticas.intentos, 0, 10000000) ||
+          !enteroCopiaValido(estadisticas.correctas, 0, 10000000)) {
+        falloCopia(donde + " no tienen unas identificaciones válidas.");
+      }
+      return {
+        inicio: estadisticas.inicio,
+        dias,
+        escuchaPorHoraMs: [...estadisticas.escuchaPorHoraMs],
+        intentos: estadisticas.intentos,
+        correctas: estadisticas.correctas
+      };
+    }
+
+    function validarCopiaSeguridad(datos, opciones = {}) {
+      const ahoraMs = Math.floor(numeroSeguro(opciones.ahora, Date.now()));
+      if (!esObjetoPlano(datos)) {
+        falloCopia("El archivo no contiene una copia de seguridad válida de KEBRAO.");
+      }
+      for (const clave of Object.keys(datos)) {
+        if (!CLAVES_COPIA.includes(clave)) {
+          falloCopia("El archivo contiene un campo que no forma parte de una copia " +
+            "de KEBRAO («" + clave + "»).");
+        }
+      }
+      if (!clavesExactasCopia(datos, CLAVES_COPIA)) {
+        falloCopia("La copia está incompleta.");
+      }
+      if (datos.aplicacion !== "KEBRAO") {
+        falloCopia("Este archivo no es una copia de seguridad de KEBRAO.");
+      }
+      if (typeof datos.versionCopia === "number" && datos.versionCopia > VERSION_COPIA) {
+        falloCopia("Esta copia es de una versión más nueva (v" + datos.versionCopia +
+          ") y esta web todavía no puede leerla. Actualiza KEBRAO e inténtalo de nuevo.");
+      }
+      if (datos.versionCopia !== VERSION_COPIA) {
+        falloCopia("La versión de la copia no es válida.");
+      }
+      const creadoEn = typeof datos.creadoEn === "string" &&
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(datos.creadoEn)
+        ? Date.parse(datos.creadoEn) : NaN;
+      if (!Number.isFinite(creadoEn) || creadoEn < MOMENTO_MINIMO_CREADO_COPIA ||
+          creadoEn > ahoraMs + TOLERANCIA_FUTURO_COPIA_MS) {
+        falloCopia("La copia no tiene una fecha de creación válida.");
+      }
+      if (datos.origen !== "app" && datos.origen !== "web") {
+        falloCopia("El origen de la copia no es válido.");
+      }
+      if (!Array.isArray(datos.canciones) || datos.canciones.length > 20000) {
+        falloCopia("La lista de canciones de la copia no es válida.");
+      }
+      if (!Array.isArray(datos.borradas) || datos.borradas.length > 20000) {
+        falloCopia("La lista de canciones borradas de la copia no es válida.");
+      }
+      if (!esObjetoPlano(datos.ajustes) ||
+          Object.keys(datos.ajustes).length > CLAVES_AJUSTES_COPIA.length) {
+        falloCopia("Los ajustes de la copia no son válidos.");
+      }
+      const canciones = datos.canciones.map((cancion, indice) =>
+        validarCancionCopia(cancion, indice, ahoraMs));
+      const clavesCanciones = new Set();
+      for (const cancion of canciones) {
+        const clave = claveCancion(cancion);
+        if (clavesCanciones.has(clave)) {
+          falloCopia("La copia contiene una canción duplicada («" +
+            cancion.titulo + "»).");
+        }
+        clavesCanciones.add(clave);
+      }
+      const borradas = datos.borradas.map((borrada, indice) =>
+        validarBorradaCopia(borrada, indice, ahoraMs));
+      const clavesBorradas = new Set();
+      for (const borrada of borradas) {
+        const clave = claveCancion(borrada);
+        if (clavesBorradas.has(clave)) {
+          falloCopia("La copia contiene un registro de borrado duplicado («" +
+            borrada.titulo + "»).");
+        }
+        clavesBorradas.add(clave);
+      }
+      const estadisticas = validarEstadisticasCopia(datos.estadisticas, ahoraMs);
+      const ajustes = {};
+      for (const [clave, ajuste] of Object.entries(datos.ajustes)) {
+        if (claveAjusteSensible(clave)) {
+          falloCopia("La copia contiene un ajuste que parece una credencial («" +
+            clave + "») y por seguridad no se importa.");
+        }
+        if (!CLAVES_AJUSTES_COPIA.includes(clave)) {
+          falloCopia("La copia contiene un ajuste no reconocido («" + clave + "»).");
+        }
+        if (!esObjetoPlano(ajuste) ||
+            !clavesExactasCopia(ajuste, ["valor", "actualizadoEn"]) ||
+            !momentoCopiaValido(ajuste.actualizadoEn, ahoraMs)) {
+          falloCopia("El ajuste «" + clave + "» de la copia no es válido.");
+        }
+        const valor = valorAjusteCanonico(clave, ajuste.valor);
+        if (valor === null) {
+          falloCopia("El ajuste «" + clave + "» de la copia no es válido.");
+        }
+        ajustes[clave] = { valor, actualizadoEn: ajuste.actualizadoEn };
+      }
+      return {
+        aplicacion: "KEBRAO",
+        versionCopia: VERSION_COPIA,
+        creadoEn: new Date(creadoEn).toISOString(),
+        origen: datos.origen,
+        canciones,
+        borradas,
+        estadisticas,
+        ajustes
+      };
+    }
+
+    function volumenDeCopia(copia) {
+      const valor = copia && esObjetoPlano(copia.ajustes)
+        ? copia.ajustes.volumen_web?.valor : undefined;
+      if (typeof valor !== "string" || !/^(100|[0-9]{1,2})$/.test(valor)) return null;
+      return Number(valor);
+    }
+
+    function fusionarCopiaSeguridad(estadoActualCrudo, copia) {
+      const antes = limpiarEstado(estadoActualCrudo);
+      const ajustesCopia = { ...(copia.ajustes || {}) };
+      delete ajustesCopia.volumen_web;
+      const estadisticasCopia = copia.estadisticas || {};
+      const diasCopia = Array.isArray(estadisticasCopia.dias)
+        ? estadisticasCopia.dias : [];
+      const escuchaPorHora = {};
+      (Array.isArray(estadisticasCopia.escuchaPorHoraMs)
+        ? estadisticasCopia.escuchaPorHoraMs : []).forEach((valor, hora) => {
+        if (valor > 0) escuchaPorHora[String(hora)] = valor;
+      });
+      const meGustaPorDia = {};
+      for (const dia of diasCopia) {
+        if (dia.meGusta > 0) meGustaPorDia[dia.dia] = dia.meGusta;
+      }
+      ajustesCopia.estadisticas_detalle = {
+        valor: JSON.stringify({
+          inicio: Math.max(0, Math.floor(numeroSeguro(estadisticasCopia.inicio))),
+          escuchaPorHora,
+          meGustaPorDia,
+          intentos: enteroParaExportarCopia(estadisticasCopia.intentos, 0, 10000000),
+          correctas: enteroParaExportarCopia(estadisticasCopia.correctas, 0, 10000000)
+        }),
+        actualizadoEn: Math.max(0, Math.floor(numeroSeguro(Date.parse(copia.creadoEn))))
+      };
+      const despues = fusionarEstados(antes, {
+        canciones: copia.canciones,
+        borradas: copia.borradas || [],
+        estadisticas: diasCopia.map(dia => ({
+          dia: dia.dia,
+          segundosEscucha: Math.floor(dia.milisegundosEscucha / 1000),
+          identificaciones: dia.identificaciones,
+          aciertos: dia.aciertos
+        })),
+        ajustes: ajustesCopia
+      });
+      const clavesAntes = new Set(antes.canciones.map(claveCancion));
+      const clavesDespues = new Set(despues.canciones.map(claveCancion));
+      return {
+        estado: despues,
+        resumen: {
+          cancionesAntes: antes.canciones.length,
+          cancionesDespues: despues.canciones.length,
+          cancionesNuevas: despues.canciones
+            .filter(cancion => !clavesAntes.has(claveCancion(cancion))).length,
+          cancionesEliminadas: antes.canciones
+            .filter(cancion => !clavesDespues.has(claveCancion(cancion))).length,
+          favoritosAntes: antes.canciones.filter(cancion => cancion.favorito).length,
+          favoritosDespues: despues.canciones.filter(cancion => cancion.favorito).length,
+          borradasDespues: despues.borradas.length,
+          diasEstadisticasAntes: antes.estadisticas.length,
+          diasEstadisticasDespues: despues.estadisticas.length,
+          ajustesEnCopia: Object.keys(copia.ajustes || {}).length
+        }
+      };
+    }
+
     function fechaTexto(momento) {
       if (momento === null || momento === undefined || momento === "" || momento === 0) return "";
       const fecha = new Date(momento);
@@ -542,7 +1099,9 @@
       fusionarEstados, resumenEstadisticas, portadaSegura, estadoVacio,
       esAdministrador, tokenRecuperacionDesdeUrl,
       textoEstadoEnvioRecuperacion, cambiosDuranteSincronizacion,
-      hayCambiosSincronizacion, fechaTexto, correoValido, errorCorreo,
+      hayCambiosSincronizacion, favoritosParaAvisar, crearCopiaSeguridad,
+      validarCopiaSeguridad, fusionarCopiaSeguridad, volumenDeCopia,
+      fechaTexto, correoValido, errorCorreo,
       errorContrasena, errorNombre, fortalezaContrasena, mensajeErrorAcceso,
       debeMostrarBienvenida, inicialPerfil, rachaEscucha, buscarCanciones,
       cancionesInicio, cancionDestacada, esCuentaBloqueada,
@@ -565,6 +1124,8 @@
   const CLAVE_ULTIMA_SINCRONIZACION = "kebrao_cuenta_ultima_sincronizacion";
   const CLAVE_TOKEN = "kebrao_token_sesion";
   const CLAVE_PERFIL = "kebrao_perfil_sesion";
+  const CLAVE_AVISOS_FAVORITO = "kebrao_avisos_favorito";
+  const CLAVE_SUPRIMIR_AVISO = "kebrao_suprimir_aviso_hasta";
   const MODOS = ["natural", "clarity", "bass", "voice"];
   const $ = id => document.getElementById(id);
 
@@ -577,6 +1138,8 @@
   let cancionSeleccionadaClave = "";
   let ultimaVistaPrincipal = "inicio";
   let temporizadorAviso = 0;
+  let temporizadorAvisoFavorito = 0;
+  let cancionAvisoFavorito = null;
   const VISTAS_PRINCIPALES = ["inicio", "biblioteca", "buscar", "ranking", "cuenta"];
   const VISTAS = [...VISTAS_PRINCIPALES, "audio", "apagado", "estadisticas", "privacidad", "cancion"];
   const TITULOS_VISTA = {
@@ -685,6 +1248,62 @@
     aviso.classList.remove("hidden");
     clearTimeout(temporizadorAviso);
     temporizadorAviso = setTimeout(() => aviso.classList.add("hidden"), 3600);
+  }
+
+  function avisoFavoritoActivado() {
+    const valorAviso = estado.ajustes.aviso_favorito?.valor;
+    return valorAviso !== "0" && valorAviso !== "false";
+  }
+
+  function leerRegistroAvisos() {
+    const registro = leerJson(localStorage, CLAVE_AVISOS_FAVORITO, {});
+    return registro && typeof registro === "object" && !Array.isArray(registro)
+      ? registro : {};
+  }
+
+  function registrarAvisos(canciones) {
+    const registro = leerRegistroAvisos();
+    const ahora = Date.now();
+    for (const cancion of canciones) {
+      registro[logica.claveCancion(cancion)] = {
+        momento: cancion.momento, avisadoEn: ahora
+      };
+    }
+    for (const [clave, aviso] of Object.entries(registro)) {
+      if (!aviso || ahora - Number(aviso.avisadoEn || 0) > 7 * 24 * 60 * 60 * 1000) {
+        delete registro[clave];
+      }
+    }
+    guardarJson(localStorage, CLAVE_AVISOS_FAVORITO, registro);
+  }
+
+  function ocultarAvisoFavorito() {
+    clearTimeout(temporizadorAvisoFavorito);
+    cancionAvisoFavorito = null;
+    $("avisoFavorito").classList.add("hidden");
+  }
+
+  function mostrarAvisoFavorito(cancion) {
+    cancionAvisoFavorito = cancion;
+    $("avisoFavoritoTitulo").textContent = cancion.titulo;
+    $("avisoFavoritoArtista").textContent = cancion.artista;
+    $("avisoFavoritoVer").setAttribute("aria-label",
+      "Ver canción: " + cancion.titulo + ", de " + cancion.artista);
+    $("avisoFavorito").classList.remove("hidden");
+    clearTimeout(temporizadorAvisoFavorito);
+    temporizadorAvisoFavorito = setTimeout(ocultarAvisoFavorito, 14000);
+  }
+
+  function detectarAvisoFavorito(previo, nuevo) {
+    if (!avisoFavoritoActivado() || bienvenidaVisible) return;
+    try {
+      if (Number(localStorage.getItem(CLAVE_SUPRIMIR_AVISO) || 0) > Date.now()) return;
+    } catch {}
+    const candidatas = logica.favoritosParaAvisar(
+      previo, nuevo, Date.now(), leerRegistroAvisos());
+    if (!candidatas.length) return;
+    registrarAvisos(candidatas);
+    mostrarAvisoFavorito(candidatas[0]);
   }
 
   function vistaDesdeHash() {
@@ -990,6 +1609,7 @@
           });
       const cambios = logica.cambiosDuranteSincronizacion(enviado, estado);
       necesitaResincronizar = logica.hayCambiosSincronizacion(cambios);
+      const previo = estado;
       estado = logica.fusionarEstados(datos, cambios);
       guardarBiblioteca();
       marcarPropietario();
@@ -999,6 +1619,7 @@
         localStorage.setItem(CLAVE_ULTIMA_SINCRONIZACION, String(Date.now()));
       } catch {}
       pintarTodo();
+      if (modo !== "soloCuenta") detectarAvisoFavorito(previo, estado);
       if (avisar) mensaje("Biblioteca sincronizada con tu cuenta.", "bien");
       return true;
     } catch (fallo) {
@@ -1755,6 +2376,7 @@
     const resumen = logica.resumenEstadisticas(estado);
     const racha = logica.rachaEscucha(estado);
     const totalMeGusta = estado.canciones.filter(cancion => cancion.favorito).length;
+    $("avisoFavoritoInterruptor").checked = avisoFavoritoActivado();
     $("invitadoRacha").textContent = String(racha);
     $("invitadoEscucha").textContent = duracionTexto(resumen.segundos);
     $("invitadoCanciones").textContent = String(estado.canciones.length);
@@ -2288,6 +2910,87 @@
     setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
   }
 
+  function mensajeCopia(texto, tipo = "") {
+    const elemento = $("copiaMensaje");
+    elemento.textContent = texto || "";
+    elemento.className = "cuenta-mensaje" + (tipo ? " " + tipo : "");
+  }
+
+  function exportarCopia() {
+    prepararAjustesParaSincronizar();
+    const volumen = Math.max(0, Math.min(100,
+      Math.round(Number(leerJson(localStorage, "kebrao_vol", 80)) || 0)));
+    const copia = logica.crearCopiaSeguridad(estado, { volumenWeb: volumen });
+    const blob = new Blob([JSON.stringify(copia, null, 2)],
+      { type: "application/json;charset=utf-8" });
+    const enlace = document.createElement("a");
+    enlace.href = URL.createObjectURL(blob);
+    enlace.download = "kebrao-copia-" + copia.creadoEn.slice(0, 10) + ".json";
+    enlace.click();
+    setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+    const favoritos = copia.canciones.filter(cancion => cancion.favorito).length;
+    mensajeCopia("Copia descargada: " + copia.canciones.length + " canciones (" +
+      favoritos + " en Me gusta), " + copia.estadisticas.dias.length +
+      " días de estadísticas y tus ajustes. Guárdala donde quieras; no contiene " +
+      "tu contraseña ni tu sesión.", "bien");
+  }
+
+  async function importarCopia(archivo) {
+    if (!archivo) return;
+    if (archivo.size > 10 * 1024 * 1024) {
+      mensajeCopia("Ese archivo es demasiado grande para ser una copia de KEBRAO " +
+        "(máximo 10 MB). No se ha importado nada.", "error");
+      return;
+    }
+    let copia;
+    try {
+      copia = logica.validarCopiaSeguridad(JSON.parse(await archivo.text()));
+    } catch (fallo) {
+      mensajeCopia(fallo instanceof SyntaxError
+        ? "Ese archivo no es un JSON válido, así que no puede ser una copia de " +
+          "KEBRAO. No se ha importado nada."
+        : fallo.message, "error");
+      return;
+    }
+    const favoritos = copia.canciones.filter(cancion => cancion.favorito).length;
+    const confirmado = confirm(
+      "¿Importar la copia del " + fechaTexto(Date.parse(copia.creadoEn)) + "?\n\n" +
+      "Contiene " + copia.canciones.length + " canciones (" + favoritos +
+      " en Me gusta), " + copia.estadisticas.dias.length +
+      " días de estadísticas y tus ajustes.\n\n" +
+      "Se fusionará con tu biblioteca actual sin duplicar canciones. No se borra " +
+      "nada, salvo lo que la copia marque como borrado.");
+    if (!confirmado) {
+      mensajeCopia("Importación cancelada. Tu biblioteca sigue igual.");
+      return;
+    }
+    try {
+      localStorage.setItem(CLAVE_SUPRIMIR_AVISO, String(Date.now() + 15000));
+    } catch {}
+    const resultado = logica.fusionarCopiaSeguridad(estado, copia);
+    estado = resultado.estado;
+    guardarBiblioteca();
+    const volumen = logica.volumenDeCopia(copia);
+    if (volumen !== null && typeof window.aplicarAjustesCuenta === "function") {
+      window.aplicarAjustesCuenta({ volumen });
+    }
+    aplicarAjustesRemotos();
+    pintarTodo();
+    programarSincronizacion();
+    const resumen = resultado.resumen;
+    mensajeCopia("Copia importada y fusionada: " + resumen.cancionesNuevas +
+      (resumen.cancionesNuevas === 1 ? " canción nueva" : " canciones nuevas") +
+      ", " + resumen.favoritosDespues + " en Me gusta y " +
+      resumen.cancionesDespues + " en total" +
+      (resumen.cancionesEliminadas
+        ? "; " + resumen.cancionesEliminadas +
+          " marcadas como borradas en la copia han salido de tu biblioteca"
+        : "") +
+      (haySesion()
+        ? ". Se sincronizará con tu cuenta."
+        : ". Queda guardada en este navegador."), "bien");
+  }
+
   function enlazarValidacionEnVivo(identificador, validar) {
     const entrada = $(identificador);
     entrada.addEventListener("blur", () => {
@@ -2504,6 +3207,44 @@
     $("bibliotecaBuscar").addEventListener("input", pintarBiblioteca);
     $("bibliotecaExportar").addEventListener("click", exportarVista);
     $("bibliotecaBorrar").addEventListener("click", borrarVista);
+    $("avisoFavoritoCerrar").addEventListener("click", ocultarAvisoFavorito);
+    $("avisoFavoritoVer").addEventListener("click", () => {
+      const cancion = cancionAvisoFavorito;
+      ocultarAvisoFavorito();
+      if (cancion) abrirCancion(cancion);
+    });
+    $("avisoFavoritoInterruptor").addEventListener("change", evento => {
+      estado.ajustes.aviso_favorito = {
+        valor: evento.target.checked ? "true" : "false", actualizadoEn: Date.now()
+      };
+      guardarBiblioteca();
+      if (!evento.target.checked) ocultarAvisoFavorito();
+      mensaje(evento.target.checked
+        ? "Avisos de favoritos activados."
+        : "Avisos de favoritos desactivados.", "bien", "cuenta");
+      programarSincronizacion();
+    });
+    $("copiaExportar").addEventListener("click", exportarCopia);
+    $("copiaImportar").addEventListener("click", () => $("copiaArchivo").click());
+    $("copiaArchivo").addEventListener("change", evento => {
+      const archivo = evento.target.files && evento.target.files[0];
+      evento.target.value = "";
+      importarCopia(archivo);
+    });
+    addEventListener("storage", evento => {
+      if (evento.key !== CLAVE_BIBLIOTECA || !evento.newValue) return;
+      let nuevo;
+      try {
+        nuevo = logica.limpiarEstado(JSON.parse(evento.newValue));
+      } catch {
+        return;
+      }
+      const previo = estado;
+      if (JSON.stringify(previo) === JSON.stringify(nuevo)) return;
+      estado = nuevo;
+      pintarTodo();
+      detectarAvisoFavorito(previo, nuevo);
+    });
     addEventListener("kebrao-ajustes", evento => {
       if (aplicandoAjustesRemotos || evento.detail?.desdeCuenta) return;
       const ahora = Date.now();

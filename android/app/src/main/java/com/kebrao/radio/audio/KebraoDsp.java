@@ -43,13 +43,13 @@ public final class KebraoDsp {
     static final int SECTIONS = 4;
 
     // ---- Compresor ----
-    static final double COMP_THRESHOLD_DB = -12.0;
+    static final double COMP_THRESHOLD_DB = -9.0;
     static final double COMP_KNEE_DB = 6.0;
     static final double COMP_MAX_EXTRA_RATIO = 2.5;   // ratio = 1 + 2.5 * ganancia/15
     static final double COMP_ATTACK_S = 0.005;
-    static final double COMP_RELEASE_S = 0.100;
+    static final double COMP_RELEASE_S = 0.180;
     /** Retención del detector: evita que el compresor siga cada semiciclo de un bajo. */
-    static final double COMP_DETECTOR_HOLD_S = 0.040;
+    static final double COMP_DETECTOR_HOLD_S = 0.080;
 
     // ---- Limitador ----
     static final double LIMIT_RELEASE_S = 0.080;

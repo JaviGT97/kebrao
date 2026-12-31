@@ -7,6 +7,7 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -27,26 +28,43 @@ class EqualizerView @JvmOverloads constructor(
     private val peaks = FloatArray(barCount) { 0.04f }
     private val speeds = FloatArray(barCount) { 1.3f + (it * 37 % 11) / 5f }
     private val phases = FloatArray(barCount) { (it * 53 % 17) / 2f }
+    private var ultimoDibujoNs = 0L
 
     var active: Boolean = false
         set(value) {
             if (field == value) return
             field = value
-            if (isShown) postInvalidateOnAnimation()
+            ultimoDibujoNs = 0L
+            if (isShown) postInvalidate()
         }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (visibility == VISIBLE && active) postInvalidateOnAnimation()
+        if (visibility == VISIBLE && active) {
+            ultimoDibujoNs = 0L
+            postInvalidate()
+        }
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == VISIBLE && active) postInvalidateOnAnimation()
+        if (visibility == VISIBLE && active) {
+            ultimoDibujoNs = 0L
+            postInvalidate()
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
-        val t = System.nanoTime() / 1_000_000_000f
+        val ahoraNs = System.nanoTime()
+        val t = ahoraNs / 1_000_000_000f
+        val pasoMs = if (ultimoDibujoNs == 0L) {
+            16.667f
+        } else {
+            ((ahoraNs - ultimoDibujoNs) / 1_000_000f).coerceIn(1f, 100f)
+        }
+        ultimoDibujoNs = ahoraNs
+        val suavizado = 1f - 0.72f.pow(pasoMs / 16.667f)
+        val caidaPico = 0.012f * pasoMs / 16.667f
         var settled = true
 
         val w = width.toFloat()
@@ -61,9 +79,9 @@ class EqualizerView @JvmOverloads constructor(
                     (0.55f + 0.45f * abs(sin(t * 0.7f + i * 0.4f)))
             } else 0.04f
 
-            levels[i] += (target - levels[i]) * 0.28f
+            levels[i] += (target - levels[i]) * suavizado
             // El pico sube al instante y cae despacio
-            peaks[i] = if (levels[i] > peaks[i]) levels[i] else (peaks[i] - 0.012f).coerceAtLeast(levels[i])
+            peaks[i] = if (levels[i] > peaks[i]) levels[i] else (peaks[i] - caidaPico).coerceAtLeast(levels[i])
             val barSettled = abs(target - levels[i]) <= 0.004f && peaks[i] - levels[i] <= 0.004f
             if (!barSettled) settled = false
 
@@ -83,6 +101,8 @@ class EqualizerView @JvmOverloads constructor(
             canvas.drawRect(rect, peakPaint)
         }
 
-        if ((active || !settled) && isShown && windowVisibility == VISIBLE) postInvalidateOnAnimation()
+        if ((active || !settled) && isShown && windowVisibility == VISIBLE) {
+            postInvalidateDelayed(33L)
+        }
     }
 }

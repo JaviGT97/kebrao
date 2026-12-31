@@ -1,11 +1,17 @@
 package com.kebrao.radio
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Color
 import androidx.appcompat.view.ContextThemeWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Patterns
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -17,6 +23,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -39,6 +47,7 @@ class CuentaActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_CREAR_CUENTA = "crear_cuenta"
         const val EXTRA_DESDE_BIENVENIDA = "desde_bienvenida"
+        private const val CODIGO_PERMISO_AVISO = 207
     }
 
     private lateinit var desplazamiento: ScrollView
@@ -100,8 +109,25 @@ class CuentaActivity : AppCompatActivity() {
     private lateinit var resumenPerfil: TextView
     private lateinit var preferenciasPerfil: TextView
     private lateinit var sincronizacionPerfil: TextView
+    private lateinit var interruptorAvisoFavorito: MaterialSwitch
+    private lateinit var textoPermisoAvisoFavorito: TextView
+    private lateinit var botonPermisoAvisoFavorito: MaterialButton
+    private lateinit var textoEstadoCopia: TextView
+    private var aplicandoAvisoFavorito = false
     private var controladorFuturo: ListenableFuture<MediaController>? = null
     private var controlador: MediaController? = null
+
+    private val lanzadorExportarCopia = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) exportarCopia(uri)
+    }
+
+    private val lanzadorImportarCopia = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) leerCopiaParaImportar(uri)
+    }
 
     private val oyenteReproductor = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = refrescarMini()
@@ -163,6 +189,11 @@ class CuentaActivity : AppCompatActivity() {
         resumenPerfil = findViewById(R.id.resumenPerfil)
         preferenciasPerfil = findViewById(R.id.preferenciasPerfil)
         sincronizacionPerfil = findViewById(R.id.sincronizacionPerfil)
+        interruptorAvisoFavorito = findViewById(R.id.interruptorAvisoFavorito)
+        textoPermisoAvisoFavorito = findViewById(R.id.textoPermisoAvisoFavorito)
+        botonPermisoAvisoFavorito = findViewById(R.id.botonPermisoAvisoFavorito)
+        textoEstadoCopia = findViewById(R.id.textoEstadoCopia)
+        prepararAvisosYCopia()
         findViewById<MaterialButton>(R.id.botonGuardarNombre).setOnClickListener {
             guardarNombrePerfil()
         }
@@ -1444,10 +1475,14 @@ class CuentaActivity : AppCompatActivity() {
             R.id.botonPrivacidad,
             R.id.botonCambioObligatorio,
             R.id.botonGuardarNombre,
-            R.id.botonCrearCuentaPerfil
+            R.id.botonCrearCuentaPerfil,
+            R.id.botonExportarCopia,
+            R.id.botonImportarCopia,
+            R.id.botonPermisoAvisoFavorito
         ).forEach { identificador ->
             findViewById<MaterialButton>(identificador).isEnabled = activos
         }
+        interruptorAvisoFavorito.isEnabled = activos
         listOf(
             campoCorreo,
             campoContrasena,
@@ -1468,6 +1503,341 @@ class CuentaActivity : AppCompatActivity() {
             contenedorContrasenaBorrar,
             contenedorNombrePerfil
         ).forEach { contenedor -> contenedor.isEnabled = activos }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::interruptorAvisoFavorito.isInitialized) refrescarAvisoFavoritoUi()
+    }
+
+    override fun onRequestPermissionsResult(
+        codigo: Int,
+        permisos: Array<out String>,
+        resultados: IntArray
+    ) {
+        super.onRequestPermissionsResult(codigo, permisos, resultados)
+        if (codigo != CODIGO_PERMISO_AVISO) return
+        refrescarAvisoFavoritoUi()
+        val concedido = resultados.isNotEmpty() &&
+            resultados[0] == PackageManager.PERMISSION_GRANTED
+        Toast.makeText(
+            this,
+            if (concedido) {
+                "Avisos de favoritos activados."
+            } else {
+                "Sin permiso de notificaciones no podrán llegar los avisos. " +
+                    "Puedes permitirlo cuando quieras desde esta pantalla."
+            },
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    private fun prepararAvisosYCopia() {
+        interruptorAvisoFavorito.setOnCheckedChangeListener { _, marcado ->
+            if (aplicandoAvisoFavorito) return@setOnCheckedChangeListener
+            AvisosFavorito.guardarActivado(this, marcado)
+            refrescarAvisoFavoritoUi()
+            if (marcado && !AvisosFavorito.permisoConcedido(this)) {
+                pedirPermisoAviso(permitirAjustes = false)
+            } else {
+                Toast.makeText(
+                    this,
+                    if (marcado) "Avisos de favoritos activados."
+                    else "Avisos de favoritos desactivados.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        botonPermisoAvisoFavorito.setOnClickListener {
+            pedirPermisoAviso(permitirAjustes = true)
+        }
+        findViewById<MaterialButton>(R.id.botonExportarCopia).setOnClickListener {
+            if (operando) return@setOnClickListener
+            try {
+                lanzadorExportarCopia.launch(
+                    CopiaSeguridad.nombreArchivoSugerido(System.currentTimeMillis())
+                )
+            } catch (_: ActivityNotFoundException) {
+                mostrarEstadoCopia(
+                    "No se ha encontrado una app para guardar el archivo.",
+                    esError = true
+                )
+            }
+        }
+        findViewById<MaterialButton>(R.id.botonImportarCopia).setOnClickListener {
+            if (operando) return@setOnClickListener
+            try {
+                lanzadorImportarCopia.launch(
+                    arrayOf(
+                        "application/json",
+                        "text/json",
+                        "text/plain",
+                        "application/octet-stream"
+                    )
+                )
+            } catch (_: ActivityNotFoundException) {
+                mostrarEstadoCopia(
+                    "No se ha encontrado una app para elegir el archivo.",
+                    esError = true
+                )
+            }
+        }
+        refrescarAvisoFavoritoUi()
+    }
+
+    private fun refrescarAvisoFavoritoUi() {
+        aplicandoAvisoFavorito = true
+        try {
+            interruptorAvisoFavorito.isChecked = AvisosFavorito.activado(this)
+        } finally {
+            aplicandoAvisoFavorito = false
+        }
+        val activado = AvisosFavorito.activado(this)
+        val permiso = AvisosFavorito.permisoConcedido(this)
+        val notificacionesActivas = NotificationManagerCompat.from(this)
+            .areNotificationsEnabled()
+        val falta = activado && (!permiso || !notificacionesActivas)
+        textoPermisoAvisoFavorito.text = if (!permiso) {
+            "Falta el permiso de notificaciones de Android, así que estos avisos " +
+                "no podrán llegar."
+        } else {
+            "Las notificaciones de KEBRAO están desactivadas en los ajustes de " +
+                "Android, así que estos avisos no podrán llegar."
+        }
+        textoPermisoAvisoFavorito.visibility = if (falta) View.VISIBLE else View.GONE
+        botonPermisoAvisoFavorito.visibility = if (falta) View.VISIBLE else View.GONE
+    }
+
+    private fun pedirPermisoAviso(permitirAjustes: Boolean) {
+        val permiso = AvisosFavorito.permisoConcedido(this)
+        val notificacionesActivas = NotificationManagerCompat.from(this)
+            .areNotificationsEnabled()
+        if (permiso && notificacionesActivas) {
+            refrescarAvisoFavoritoUi()
+            return
+        }
+        if (Build.VERSION.SDK_INT < 33 || permiso ||
+            (AvisosFavorito.permisoYaPedido(this) &&
+                !shouldShowRequestPermissionRationale(
+                    Manifest.permission.POST_NOTIFICATIONS
+                ))
+        ) {
+            if (permitirAjustes) abrirAjustesNotificaciones()
+            refrescarAvisoFavoritoUi()
+            return
+        }
+        AvisosFavorito.marcarPermisoPedido(this)
+        requestPermissions(
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            CODIGO_PERMISO_AVISO
+        )
+    }
+
+    private fun abrirAjustesNotificaciones() {
+        try {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            )
+        } catch (_: Exception) {
+            try {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (_: Exception) {
+                Toast.makeText(
+                    this,
+                    "Abre los ajustes de Android para permitir las notificaciones de KEBRAO.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun mostrarEstadoCopia(mensaje: String, esError: Boolean = false) {
+        textoEstadoCopia.text = mensaje
+        textoEstadoCopia.setTextColor(
+            Color.parseColor(if (esError) "#FF8FA3" else "#9A998F")
+        )
+        textoEstadoCopia.visibility = View.VISIBLE
+        textoEstadoCopia.announceForAccessibility(mensaje)
+    }
+
+    private fun exportarCopia(uri: Uri) {
+        if (operando) return
+        operando = true
+        cambiarControlesActivos(false)
+        mostrarEstadoCopia("Creando la copia…")
+        Thread {
+            try {
+                val copia = CopiaSeguridad.crearTexto(this)
+                val salida = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IllegalStateException("sin salida")
+                salida.use { it.write(copia.texto.toByteArray(Charsets.UTF_8)) }
+                runOnUiThread {
+                    operando = false
+                    cambiarControlesActivos(true)
+                    aplicarRestriccionesCambioObligatorio()
+                    if (!isFinishing && !isDestroyed) {
+                        val resumen = copia.resumen
+                        mostrarEstadoCopia(
+                            "Copia exportada: ${resumen.canciones} canciones " +
+                                "(${resumen.favoritos} en Me gusta) y " +
+                                "${resumen.borradas} borradas registradas."
+                        )
+                        Toast.makeText(this, "Copia exportada.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    operando = false
+                    cambiarControlesActivos(true)
+                    aplicarRestriccionesCambioObligatorio()
+                    if (!isFinishing && !isDestroyed) {
+                        mostrarEstadoCopia(
+                            "No se ha podido exportar la copia. Prueba con otra carpeta.",
+                            esError = true
+                        )
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun leerCopiaParaImportar(uri: Uri) {
+        if (operando) return
+        operando = true
+        cambiarControlesActivos(false)
+        mostrarEstadoCopia("Leyendo la copia…")
+        Thread {
+            try {
+                val entrada = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("sin entrada")
+                val texto = entrada.use { CopiaSeguridad.leerTextoLimitado(it) }
+                val copia = CopiaSeguridad.leerYValidar(texto)
+                runOnUiThread {
+                    operando = false
+                    cambiarControlesActivos(true)
+                    aplicarRestriccionesCambioObligatorio()
+                    if (!isFinishing && !isDestroyed) confirmarImportacion(copia)
+                }
+            } catch (excepcion: ExcepcionCopia) {
+                runOnUiThread {
+                    operando = false
+                    cambiarControlesActivos(true)
+                    aplicarRestriccionesCambioObligatorio()
+                    if (!isFinishing && !isDestroyed) {
+                        mostrarEstadoCopia(
+                            excepcion.message ?: "La copia no es válida.",
+                            esError = true
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    operando = false
+                    cambiarControlesActivos(true)
+                    aplicarRestriccionesCambioObligatorio()
+                    if (!isFinishing && !isDestroyed) {
+                        mostrarEstadoCopia(
+                            "No se ha podido leer el archivo elegido.",
+                            esError = true
+                        )
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun confirmarImportacion(copia: CopiaValidada) {
+        val claves = copia.canciones.map {
+            HistorialTemas.claveNormalizada(it.artista, it.titulo)
+        }.toSet()
+        val favoritos = copia.canciones.filter { it.favorito }.map {
+            HistorialTemas.claveNormalizada(it.artista, it.titulo)
+        }.toSet()
+        val borradas = copia.borradas.map {
+            HistorialTemas.claveNormalizada(it.artista, it.titulo)
+        }.toSet()
+        val fecha = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "ES"))
+            .format(Date(copia.creadoEn))
+        AlertDialog.Builder(this)
+            .setTitle("Importar copia de seguridad")
+            .setMessage(
+                "Archivo del $fecha.\n\n" +
+                    "Contiene ${claves.size} canciones (${favoritos.size} en Me gusta), " +
+                    "${borradas.size} canciones borradas registradas, estadísticas y " +
+                    "${copia.ajustes.size} ajustes.\n\n" +
+                    "Se fusionará con tu biblioteca actual sin duplicados. Una canción " +
+                    "borrada más recientemente que su última actualización se quitará " +
+                    "también aquí. En las estadísticas se conservará el valor mayor " +
+                    "de cada día."
+            )
+            .setPositiveButton("Importar") { _, _ -> aplicarCopia(copia) }
+            .setNegativeButton("Cancelar") { _, _ ->
+                mostrarEstadoCopia("Importación cancelada. No se ha cambiado nada.")
+            }
+            .show()
+    }
+
+    private fun aplicarCopia(copia: CopiaValidada) {
+        if (operando) return
+        operando = true
+        cambiarControlesActivos(false)
+        mostrarEstadoCopia("Importando la copia…")
+        Thread {
+            try {
+                val resumen = CopiaSeguridad.aplicar(this, copia)
+                runOnUiThread {
+                    operando = false
+                    cambiarControlesActivos(true)
+                    aplicarRestriccionesCambioObligatorio()
+                    if (!isFinishing && !isDestroyed) {
+                        refrescarPantalla()
+                        refrescarAvisoFavoritoUi()
+                        val faltaPermiso = AvisosFavorito.activado(this) &&
+                            !AvisosFavorito.permisoConcedido(this)
+                        val mensaje = "Canciones nuevas: ${resumen.cancionesNuevas} " +
+                            "(${resumen.favoritosNuevos} en Me gusta).\n" +
+                            "Biblioteca ahora: ${resumen.totalCanciones} canciones, " +
+                            "${resumen.totalFavoritos} en Me gusta.\n" +
+                            "Días de escucha actualizados: " +
+                            "${resumen.diasEscuchaActualizados}.\n" +
+                            "Ajustes actualizados: ${resumen.ajustesActualizados} " +
+                            "de ${resumen.ajustesArchivo}." +
+                            if (faltaPermiso) {
+                                "\n\nLos avisos de favoritos están activados, pero " +
+                                    "falta el permiso de notificaciones."
+                            } else {
+                                ""
+                            }
+                        mostrarEstadoCopia("Copia importada. $mensaje")
+                        AlertDialog.Builder(this)
+                            .setTitle("Copia importada")
+                            .setMessage(mensaje)
+                            .setPositiveButton("Vale", null)
+                            .show()
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    operando = false
+                    cambiarControlesActivos(true)
+                    aplicarRestriccionesCambioObligatorio()
+                    if (!isFinishing && !isDestroyed) {
+                        refrescarPantalla()
+                        refrescarAvisoFavoritoUi()
+                        mostrarEstadoCopia(
+                            "No se ha podido completar la importación.",
+                            esError = true
+                        )
+                    }
+                }
+            }
+        }.start()
     }
 
     private fun mostrarError(mensaje: String, desplazarAlPrincipio: Boolean = false) {

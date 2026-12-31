@@ -69,3 +69,128 @@ object EstadoCuenta {
         else -> "normal"
     }
 }
+
+object PlanificacionBateria {
+    const val ESPERA_VIGILANTE_SONANDO_MS = 30_000L
+    const val ESPERA_VIGILANTE_CONECTANDO_MS = 10_000L
+    const val REFRESCO_ESTADO_MS = 45_000L
+    const val PUNTO_CONTROL_ESCUCHA_MS = 300_000L
+    const val ESPERA_SINCRONIZACION_AUTOMATICA_MS = 600_000L
+
+    fun esperaVigilanteMs(sonandoBien: Boolean): Long =
+        if (sonandoBien) ESPERA_VIGILANTE_SONANDO_MS else ESPERA_VIGILANTE_CONECTANDO_MS
+
+    fun esperaAutomaticoMs(ahora: Long, ultimoEscaneo: Long, intervaloMs: Long): Long =
+        if (ultimoEscaneo <= 0L) 0L else (ultimoEscaneo + intervaloMs - ahora).coerceAtLeast(0L)
+
+    fun tocaEscanear(ahora: Long, ultimoEscaneo: Long, intervaloMs: Long): Boolean =
+        esperaAutomaticoMs(ahora, ultimoEscaneo, intervaloMs) == 0L
+
+    fun debeRefrescarEstado(ahora: Long, ultimoRefresco: Long): Boolean =
+        ultimoRefresco <= 0L || ahora - ultimoRefresco >= REFRESCO_ESTADO_MS
+
+    fun debePublicarEstado(
+        sonando: Boolean,
+        quiereSonar: Boolean,
+        texto: String,
+        sonandoPublicado: Boolean?,
+        quierePublicado: Boolean?,
+        textoPublicado: String?,
+        ahora: Long,
+        ultimoRefresco: Long
+    ): Boolean =
+        sonando != sonandoPublicado || quiereSonar != quierePublicado ||
+            texto != textoPublicado || debeRefrescarEstado(ahora, ultimoRefresco)
+}
+
+object ReglasAvisoFavorito {
+    const val VENTANA_REPETICION_MS = 30 * 60_000L
+    const val CADUCIDAD_REGISTRO_MS = 24 * 60 * 60_000L
+    const val MAXIMO_REGISTROS = 100
+
+    fun debeAvisar(
+        activado: Boolean,
+        eraFavoritoAntes: Boolean,
+        ultimoAvisoMs: Long,
+        ahoraMs: Long
+    ): Boolean {
+        if (!activado || !eraFavoritoAntes) return false
+        if (ultimoAvisoMs <= 0L) return true
+        return ahoraMs - ultimoAvisoMs >= VENTANA_REPETICION_MS
+    }
+
+    fun podarRegistros(registros: Map<String, Long>, ahoraMs: Long): Map<String, Long> =
+        registros.entries
+            .filter { it.value > 0L && ahoraMs - it.value < CADUCIDAD_REGISTRO_MS }
+            .sortedByDescending { it.value }
+            .take(MAXIMO_REGISTROS)
+            .associate { it.key to it.value }
+}
+
+object ReglasCopiaSeguridad {
+    const val APLICACION = "KEBRAO"
+    const val VERSION_ACTUAL = 1
+    const val MAXIMO_BYTES = 10 * 1024 * 1024
+    const val MAXIMO_CANCIONES = 20_000
+    const val MAXIMO_BORRADAS = 20_000
+    const val MAXIMO_DIAS_ESTADISTICAS = 5_000
+    const val TOLERANCIA_FUTURO_MS = 24 * 60 * 60_000L
+    const val MOMENTO_MINIMO_CREADO_MS = 946_684_800_000L
+
+    val CLAVES_AJUSTES_COPIA = listOf(
+        "sonido_eq", "ganancia_db", "automatico", "intervalo_min",
+        "aviso_favorito", "volumen_web"
+    )
+    const val CLAVE_AJUSTE_AVISO_FAVORITO = "aviso_favorito"
+    const val CLAVE_AJUSTE_VOLUMEN_WEB = "volumen_web"
+
+    fun momentoValido(momentoMs: Long, ahoraMs: Long, permitirCero: Boolean): Boolean {
+        if (momentoMs == 0L) return permitirCero
+        return momentoMs in 1L..(ahoraMs + TOLERANCIA_FUTURO_MS)
+    }
+
+    fun diaValido(dia: String): Boolean {
+        if (!Regex("\\d{4}-\\d{2}-\\d{2}").matches(dia)) return false
+        val partes = dia.split("-")
+        val anio = partes[0].toInt()
+        val mes = partes[1].toInt()
+        val diaMes = partes[2].toInt()
+        if (anio !in 2000..2100 || mes !in 1..12 || diaMes !in 1..31) return false
+        val diasDelMes = when (mes) {
+            1, 3, 5, 7, 8, 10, 12 -> 31
+            4, 6, 9, 11 -> 30
+            else -> if (anio % 4 == 0 && (anio % 100 != 0 || anio % 400 == 0)) 29 else 28
+        }
+        return diaMes <= diasDelMes
+    }
+
+    fun valorAjusteCanonico(clave: String, valor: String): String? = when (clave) {
+        "sonido_eq" -> valor.takeIf { Regex("[0-3]").matches(it) }
+        "ganancia_db" -> valor.takeIf { Regex("1[0-5]|[0-9]").matches(it) }
+        "automatico" -> valor.takeIf { it == "true" || it == "false" }
+        CLAVE_AJUSTE_AVISO_FAVORITO -> when (valor) {
+            "true", "1" -> "true"
+            "false", "0" -> "false"
+            else -> null
+        }
+        "intervalo_min" -> valor.takeIf { Regex("[1235]").matches(it) }
+        CLAVE_AJUSTE_VOLUMEN_WEB -> valor.takeIf { Regex("100|[0-9]{1,2}").matches(it) }
+        else -> null
+    }
+
+    fun valorAjusteValido(clave: String, valor: String): Boolean =
+        valorAjusteCanonico(clave, valor) != null
+
+    fun caratulaValida(caratula: String): Boolean =
+        caratula.isEmpty() || (
+            caratula.length <= 2000 &&
+                (caratula.startsWith("https://") || caratula.startsWith("http://")) &&
+                caratula.none { it.isWhitespace() || it.isISOControl() }
+            )
+
+    fun debeAplicarAjuste(fechaImportadaMs: Long, fechaLocalMs: Long): Boolean =
+        fechaImportadaMs >= fechaLocalMs
+
+    fun contarMejoras(local: Map<String, Long>, importado: Map<String, Long>): Int =
+        importado.count { (clave, valor) -> valor > (local[clave] ?: 0L) }
+}

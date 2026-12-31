@@ -213,16 +213,18 @@ public class DspTest {
 
     static void testDistortion() {
         System.out.println("\n6) Distorsión + ruido (THD+N, relativo al tono)");
-        double[][] cases = {{0, 1000, -20}, {0, 60, -20}, {9, 1000, -20}, {15, 1000, -20}, {15, 60, -15}, {15, 100, -10}};
-        double thd0 = 0;
+        double[][] cases = {{0, 1000, -20}, {0, 60, -20}, {7, 60, -8}, {9, 60, -8}, {9, 1000, -20}, {15, 1000, -20}, {15, 60, -15}, {15, 100, -10}};
+        double thd0 = 0, thdGrave = 0;
         for (double[] c : cases) {
             float[] out = run(dsp(c[0], 0, 1), sine(c[1], c[2], 2.0, 1), 1);
             double[] f = fit(out, 1, c[1], SR, SR + SR);
             double thd = db(f[1] / f[0]);
             if (c[0] == 0 && c[1] == 1000) thd0 = thd;
+            if (c[0] == 9 && c[1] == 60) thdGrave = thd;
             System.out.printf("  +%2.0f dB, %4.0f Hz a %.0f dBFS: THD+N = %.1f dB%n", c[0], c[1], c[2], thd);
         }
         check("Camino transparente (+0 dB) < -110 dB en coma flotante", thd0 < -110, String.format("%.1f dB", thd0));
+        check("Grave sostenido sin rizo excesivo (+9 dB, 60 Hz) < -68 dB", thdGrave < -68, String.format("%.1f dB", thdGrave));
         // camino real con 16 bits entrada/salida
         float[] in = sine(1000, -20, 2.0, 1);
         for (int i = 0; i < in.length; i++) in[i] = Math.round(in[i] * 32768f) / 32768f;

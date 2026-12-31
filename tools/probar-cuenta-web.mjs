@@ -408,8 +408,8 @@ const respuestaPrueba = logica.fusionarEstados(enviadoPrueba, cambiosPrueba);
 assert.equal(respuestaPrueba.canciones[0].favorito, true);
 assert.equal(respuestaPrueba.ajustes.ganancia_db.valor, "12");
 
-assert.match(pagina, /assets\/cuenta-web\.css\?v=20261230-patron1/);
-assert.match(pagina, /assets\/cuenta-web\.js\?v=20261230-patron1/);
+assert.match(pagina, /assets\/cuenta-web\.css\?v=20261231-fase1/);
+assert.match(pagina, /assets\/cuenta-web\.js\?v=20261231-fase1/);
 assert.ok(guion.includes("accediendo"));
 assert.ok(pagina.includes("Number.isInteger(oyentes)"));
 assert.ok(pagina.includes("enteroSaneado"));
@@ -662,5 +662,264 @@ assert.match(pagina, /eventos de tu cuenta y de administración/);
 assert.match(pagina, /se borra solo a los 90 días y solo pueden verlo los administradores/);
 assert.match(pagina, /nunca se guardan contraseñas, tokens ni huellas/);
 assert.ok(estilosCuenta.includes(".cuenta-cambio-obligatorio"));
+
+const ahoraAviso = Date.UTC(2026, 11, 31, 12, 0, 0);
+const estadoPrevioAviso = {
+  canciones: [
+    { artista: "Colombo", titulo: "Your Dream Will Go", momento: ahoraAviso - 86400000,
+      actualizadoEn: ahoraAviso - 86400000, favorito: true, veces: 2 },
+    { artista: "Ed Solo", titulo: "When I Was a Yout", momento: ahoraAviso - 86400000,
+      actualizadoEn: ahoraAviso - 86400000, favorito: false, veces: 1 }
+  ],
+  borradas: [], estadisticas: [], ajustes: {}
+};
+const estadoNuevoAviso = {
+  canciones: [
+    { artista: "Colombo", titulo: "Your Dream Will Go", momento: ahoraAviso - 120000,
+      actualizadoEn: ahoraAviso - 120000, favorito: true, veces: 3 },
+    { artista: "Ed Solo", titulo: "When I Was a Yout", momento: ahoraAviso - 60000,
+      actualizadoEn: ahoraAviso - 60000, favorito: false, veces: 2 }
+  ],
+  borradas: [], estadisticas: [], ajustes: {}
+};
+const avisos = logica.favoritosParaAvisar(
+  estadoPrevioAviso, estadoNuevoAviso, ahoraAviso, {});
+assert.equal(avisos.length, 1, "solo avisa del favorito ya guardado y actualizado");
+assert.equal(avisos[0].titulo, "Your Dream Will Go");
+assert.equal(logica.favoritosParaAvisar(
+  estadoPrevioAviso, estadoPrevioAviso, ahoraAviso, {}).length, 0,
+  "sin actualización reciente no hay aviso");
+const meGustaManual = {
+  canciones: [
+    { artista: "Colombo", titulo: "Your Dream Will Go", momento: ahoraAviso - 86400000,
+      actualizadoEn: ahoraAviso, favorito: true, veces: 2 },
+    { artista: "Ed Solo", titulo: "When I Was a Yout", momento: ahoraAviso - 60000,
+      actualizadoEn: ahoraAviso, favorito: true, veces: 2 }
+  ],
+  borradas: [], estadisticas: [], ajustes: {}
+};
+assert.equal(logica.favoritosParaAvisar(
+  estadoPrevioAviso, meGustaManual, ahoraAviso, {}).length, 0,
+  "dar me gusta a mano no avisa");
+const registroAviso = {};
+registroAviso[logica.claveCancion(avisos[0])] = {
+  momento: avisos[0].momento, avisadoEn: ahoraAviso
+};
+assert.equal(logica.favoritosParaAvisar(
+  estadoPrevioAviso, estadoNuevoAviso, ahoraAviso, registroAviso).length, 0,
+  "el mismo tema no se repite");
+const estadoBloque = { canciones: [], borradas: [], estadisticas: [], ajustes: {} };
+const estadoBloqueNuevo = { canciones: [], borradas: [], estadisticas: [], ajustes: {} };
+for (let indice = 0; indice < 3; indice++) {
+  estadoBloque.canciones.push({
+    artista: "Artista " + indice, titulo: "Tema " + indice,
+    momento: ahoraAviso - 86400000, actualizadoEn: ahoraAviso - 86400000,
+    favorito: true, veces: 1
+  });
+  estadoBloqueNuevo.canciones.push({
+    artista: "Artista " + indice, titulo: "Tema " + indice,
+    momento: ahoraAviso - 60000, actualizadoEn: ahoraAviso - 60000,
+    favorito: true, veces: 2
+  });
+}
+assert.equal(logica.favoritosParaAvisar(
+  estadoBloque, estadoBloqueNuevo, ahoraAviso, {}).length, 0,
+  "una actualización en bloque no avisa");
+assert.equal(logica.favoritosParaAvisar(estadoPrevioAviso, {
+  canciones: [{ artista: "Colombo", titulo: "Your Dream Will Go",
+    momento: ahoraAviso - 3600000, actualizadoEn: ahoraAviso - 3600000,
+    favorito: true, veces: 3 }],
+  borradas: [], estadisticas: [], ajustes: {}
+}, ahoraAviso, {}).length, 0, "una identificación antigua no avisa");
+for (const id of ["avisoFavorito", "avisoFavoritoTitulo", "avisoFavoritoArtista",
+  "avisoFavoritoVer", "avisoFavoritoCerrar", "avisoFavoritoInterruptor",
+  "copiaExportar", "copiaImportar", "copiaArchivo", "copiaMensaje"]) {
+  assert.ok(pagina.includes('id="' + id + '"'), "falta #" + id + " en la fase 1");
+  assert.ok(guion.includes('$("' + id + '")'), "falta el enlace de #" + id);
+}
+assert.ok(pagina.includes("Avisos de favoritos") && pagina.includes("Copia de seguridad"));
+assert.ok(pagina.includes("No pedimos permisos de notificación"));
+assert.ok(!guion.includes("Notification"), "sin Notification API");
+assert.ok(guion.includes('addEventListener("storage"'), "actualización local entre pestañas");
+assert.ok(guion.includes("detectarAvisoFavorito(previo, estado)"),
+  "aviso ligado a la sincronización");
+assert.ok(guion.includes('modo !== "soloCuenta"'), "sin aviso al cargar solo la cuenta");
+assert.ok(estilosCuenta.includes(".aviso-favorito{"));
+assert.match(estilosCuenta, /\.aviso-favorito\{[^}]*width:min\(440px,calc\(100vw - 24px\)\)/);
+assert.match(estilosCuenta, /@media\(max-width:480px\)\{\s*\.aviso-favorito-ver\{flex:1 1 auto\}/);
+assert.ok(estilosCuenta.includes(".interruptor-cuenta"));
+
+const copia = logica.crearCopiaSeguridad({
+  canciones: [
+    { artista: "Colombo", titulo: "Your Dream Will Go", momento: 3000,
+      actualizadoEn: 3000, favorito: true, veces: 2 },
+    { artista: "Ed Solo", titulo: "When I Was a Yout", momento: 1000,
+      actualizadoEn: 1000, favorito: false, veces: 1 }
+  ],
+  borradas: [{ artista: "Tema", titulo: "Borrado", borradoEn: 4000 }],
+  estadisticas: [{ dia: "2026-12-30", segundosEscucha: 120, identificaciones: 3, aciertos: 2 }],
+  ajustes: {
+    sonido_eq: { valor: "1", actualizadoEn: 2000 },
+    aviso_favorito: { valor: "0", actualizadoEn: 2500 },
+    automatico: { valor: "true", actualizadoEn: 2600 },
+    intervalo_min: { valor: "3", actualizadoEn: 2600 },
+    estadisticas_detalle: {
+      valor: JSON.stringify({
+        inicio: 500, escuchaPorHora: { 9: 60000, 18: 120000 },
+        meGustaPorDia: { "2026-12-30": 1, "2026-12-29": 2 },
+        intentos: 7, correctas: 5
+      }),
+      actualizadoEn: 2700
+    },
+    token_sesion: { valor: "no-debe-salir", actualizadoEn: 2000 }
+  }
+}, { creadoEn: Date.UTC(2026, 11, 31, 10, 0, 0), volumenWeb: 65 });
+assert.deepEqual(Object.keys(copia),
+  ["aplicacion", "versionCopia", "creadoEn", "origen", "canciones", "borradas",
+    "estadisticas", "ajustes"], "raíz exacta del formato v1");
+assert.equal(copia.aplicacion, "KEBRAO");
+assert.equal(copia.versionCopia, 1);
+assert.equal(copia.creadoEn, "2026-12-31T10:00:00.000Z");
+assert.equal(copia.origen, "web");
+assert.equal(copia.canciones.length, 2);
+assert.deepEqual(Object.keys(copia.canciones[0]),
+  ["artista", "titulo", "momento", "actualizadoEn", "favorito", "caratula",
+    "veces", "genero", "album", "sello", "lanzamiento", "letra"]);
+assert.equal(copia.borradas.length, 1);
+assert.deepEqual(Object.keys(copia.estadisticas),
+  ["inicio", "dias", "escuchaPorHoraMs", "intentos", "correctas"]);
+assert.equal(copia.estadisticas.inicio, 500);
+assert.equal(copia.estadisticas.intentos, 7);
+assert.equal(copia.estadisticas.correctas, 5);
+assert.equal(copia.estadisticas.escuchaPorHoraMs.length, 24);
+assert.equal(copia.estadisticas.escuchaPorHoraMs[9], 60000);
+assert.equal(copia.estadisticas.escuchaPorHoraMs[18], 120000);
+assert.deepEqual(copia.estadisticas.dias, [
+  { dia: "2026-12-29", milisegundosEscucha: 0, identificaciones: 0,
+    aciertos: 0, meGusta: 2 },
+  { dia: "2026-12-30", milisegundosEscucha: 120000, identificaciones: 3,
+    aciertos: 2, meGusta: 1 }
+]);
+assert.equal(copia.ajustes.aviso_favorito.valor, "false",
+  "el aviso se exporta en su valor canónico");
+assert.equal(copia.ajustes.volumen_web.valor, "65");
+assert.equal(copia.ajustes.volumen_web.actualizadoEn, Date.UTC(2026, 11, 31, 10, 0, 0));
+assert.equal(copia.ajustes.estadisticas_detalle, undefined,
+  "el detalle vive en estadisticas, no en ajustes");
+assert.equal(copia.ajustes.token_sesion, undefined, "la copia nunca lleva credenciales");
+const ahoraCopia = Date.UTC(2027, 0, 1, 10, 0, 0);
+const copiaValidada = logica.validarCopiaSeguridad(
+  JSON.parse(JSON.stringify(copia)), { ahora: ahoraCopia });
+assert.equal(copiaValidada.canciones.length, 2);
+assert.equal(logica.volumenDeCopia(copiaValidada), 65);
+const fusionCopia = logica.fusionarCopiaSeguridad({
+  canciones: [
+    { artista: "colombo", titulo: "your dream will go", momento: 2000,
+      actualizadoEn: 2000, favorito: false, veces: 1 },
+    { artista: "Tema", titulo: "Borrado", momento: 1500,
+      actualizadoEn: 1500, favorito: false, veces: 1 }
+  ],
+  borradas: [],
+  estadisticas: [{ dia: "2026-12-30", segundosEscucha: 60, identificaciones: 1, aciertos: 1 }],
+  ajustes: { sonido_eq: { valor: "0", actualizadoEn: 500 } }
+}, copiaValidada);
+assert.equal(fusionCopia.estado.canciones.length, 2, "fusión sin duplicados");
+assert.equal(fusionCopia.resumen.cancionesNuevas, 1);
+assert.equal(fusionCopia.resumen.cancionesEliminadas, 1, "la tumba de la copia se respeta");
+assert.equal(fusionCopia.resumen.favoritosDespues, 1);
+assert.equal(fusionCopia.estado.ajustes.sonido_eq.valor, "1");
+assert.equal(fusionCopia.estado.ajustes.aviso_favorito.valor, "false");
+assert.equal(fusionCopia.estado.ajustes.automatico.valor, "true",
+  "los ajustes solo de la app se conservan en la web");
+assert.equal(fusionCopia.estado.ajustes.volumen_web, undefined,
+  "el volumen web no entra en los ajustes sincronizados");
+assert.equal(fusionCopia.estado.estadisticas
+  .find(dia => dia.dia === "2026-12-30").segundosEscucha, 120);
+const detalleFusionado = JSON.parse(
+  fusionCopia.estado.ajustes.estadisticas_detalle.valor);
+assert.equal(detalleFusionado.inicio, 500);
+assert.equal(detalleFusionado.escuchaPorHora["18"], 120000);
+assert.equal(detalleFusionado.meGustaPorDia["2026-12-29"], 2);
+assert.equal(detalleFusionado.intentos, 7);
+assert.equal(detalleFusionado.correctas, 5);
+const recopia = logica.crearCopiaSeguridad(fusionCopia.estado,
+  { creadoEn: ahoraCopia, volumenWeb: 65 });
+assert.equal(recopia.estadisticas.dias
+  .find(dia => dia.dia === "2026-12-30").meGusta, 1,
+  "ida y vuelta web conserva Me gusta por día");
+assert.equal(recopia.estadisticas.escuchaPorHoraMs[18], 120000,
+  "ida y vuelta web conserva la escucha por hora");
+const ejemploCopia = JSON.parse(readFileSync(
+  new URL("./ejemplo-copia-v1.json", import.meta.url), "utf8"));
+const ejemploValidado = logica.validarCopiaSeguridad(ejemploCopia, { ahora: ahoraCopia });
+assert.equal(ejemploValidado.origen, "web");
+assert.equal(ejemploValidado.estadisticas.dias.length, 2);
+const copiaDesdeApp = logica.validarCopiaSeguridad({
+  aplicacion: "KEBRAO", versionCopia: 1, creadoEn: "2026-12-31T11:00:00.000Z",
+  origen: "app",
+  canciones: [{
+    artista: "Colombo", titulo: "Your Dream Will Go", momento: 3000,
+    actualizadoEn: 3000, favorito: true, caratula: "", veces: 2, genero: "",
+    album: "", sello: "", lanzamiento: "", letra: ""
+  }],
+  borradas: [],
+  estadisticas: {
+    inicio: 400,
+    dias: [{ dia: "2026-12-30", milisegundosEscucha: 90500,
+      identificaciones: 2, aciertos: 2, meGusta: 1 }],
+    escuchaPorHoraMs: Array.from({ length: 24 }, (_, hora) => hora === 18 ? 90500 : 0),
+    intentos: 4, correctas: 2
+  },
+  ajustes: {
+    aviso_favorito: { valor: "1", actualizadoEn: 3000 },
+    volumen_web: { valor: "40", actualizadoEn: 3000 }
+  }
+}, { ahora: ahoraCopia });
+assert.equal(copiaDesdeApp.ajustes.aviso_favorito.valor, "true",
+  "el alias antiguo del aviso se normaliza al importar");
+const fusionDesdeApp = logica.fusionarCopiaSeguridad(
+  { canciones: [], borradas: [], estadisticas: [], ajustes: {} }, copiaDesdeApp);
+assert.equal(fusionDesdeApp.estado.estadisticas[0].segundosEscucha, 90);
+assert.equal(JSON.parse(fusionDesdeApp.estado.ajustes.estadisticas_detalle.valor)
+  .escuchaPorHora["18"], 90500);
+const cancionValidaCopia = copia.canciones[0];
+for (const [datos, patron] of [
+  [null, /no contiene una copia/],
+  [{ aplicacion: "OTRA", versionCopia: 1, creadoEn: copia.creadoEn, origen: "web",
+    canciones: [], borradas: [],
+    estadisticas: copia.estadisticas, ajustes: {} }, /no es una copia/],
+  [{ ...copia, versionCopia: 2 }, /versión más nueva/],
+  [{ ...copia, creadoEn: "ayer" }, /fecha de creación/],
+  [{ ...copia, creadoEn: "2027-01-03T10:00:00.000Z" }, /fecha de creación/],
+  [{ ...copia, origen: "otro" }, /origen/],
+  [{ ...copia, token: "x" }, /campo que no forma parte/],
+  [{ ...copia, borradas: undefined }, /borradas/],
+  [{ ...copia, canciones: [{ ...cancionValidaCopia, titulo: "" }] }, /título válido/],
+  [{ ...copia, canciones: [{ ...cancionValidaCopia, momento: "1" }] },
+    /fecha de identificación/],
+  [{ ...copia, canciones: [{ ...cancionValidaCopia, favorito: 1 }] },
+    /Me gusta/],
+  [{ ...copia, canciones: [{ ...cancionValidaCopia, extra: 1 }] },
+    /campo desconocido/],
+  [{ ...copia, canciones: [cancionValidaCopia,
+    { ...cancionValidaCopia, artista: "colombo" }] }, /duplicada/],
+  [{ ...copia, estadisticas: { ...copia.estadisticas, dias: [
+    { dia: "2026-02-30", milisegundosEscucha: 1, identificaciones: 0,
+      aciertos: 0, meGusta: 0 }] } }, /fecha válida/],
+  [{ ...copia, estadisticas: { ...copia.estadisticas,
+    escuchaPorHoraMs: [0, 0, 0] } }, /escucha por hora/],
+  [{ ...copia, ajustes: { contrasena: { valor: "x", actualizadoEn: 1 } } },
+    /parece una credencial/],
+  [{ ...copia, ajustes: { estadisticas_detalle: { valor: "{}", actualizadoEn: 1 } } },
+    /no reconocido/],
+  [{ ...copia, ajustes: { sonido_eq: { valor: 1, actualizadoEn: 1 } } },
+    /no es válido/],
+  [{ ...copia, ajustes: { sonido_eq: { valor: "9", actualizadoEn: 1 } } },
+    /no es válido/]
+]) {
+  assert.throws(() => logica.validarCopiaSeguridad(datos, { ahora: ahoraCopia }), patron);
+}
+assert.ok(guion.includes("kebrao-copia-"), "nombre del archivo de copia");
+assert.ok(guion.includes("CLAVE_SUPRIMIR_AVISO"), "importar no dispara el aviso");
 
 console.log("Cuenta web y gestión: pruebas locales en verde");

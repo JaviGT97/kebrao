@@ -56,6 +56,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sleepRemaining: TextView
     private lateinit var oyentes: TextView
     private lateinit var contadorAutomatico: TextView
+    private lateinit var resumenApagado: TextView
+    private lateinit var miniEstado: TextView
+    private lateinit var miniTitulo: TextView
+    private lateinit var miniPunto: View
+    private lateinit var miniBoton: MaterialButton
+    private var oyentesEnCurso = false
+    private var ultimoQuiereMostrado: Boolean? = null
+    private var ultimoTituloMini: String? = null
     private var actividadVisible = false
     private var seccionActual = "inicio"
     private var ventanaActual: View? = null
@@ -69,6 +77,12 @@ class MainActivity : AppCompatActivity() {
     private var sleepArmedAtMs = 0L
 
     private val prefs by lazy { getSharedPreferences(RadioService.PREFS, Context.MODE_PRIVATE) }
+
+    private val guardarAjustesRetrasado = Runnable {
+        sendFx()
+        Cuenta.observarAjustes(this)
+        Cuenta.sincronizarEnSegundoPlano(this)
+    }
 
     private val eqChips = mapOf(
         R.id.eqNatural to RadioService.EQ_NATURAL,
@@ -97,17 +111,27 @@ class MainActivity : AppCompatActivity() {
         override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = refreshUi()
     }
 
-    /** Actualiza cada segundo el temporizador y el volumen del sistema (botones físicos). */
     private val tick = object : Runnable {
         override fun run() {
             updateSleepText()
-            syncVolume()
             actualizarContadorAutomatico()
-            ui.postDelayed(this, 1000)
+            val apagadoArmado = prefs.getLong(RadioService.PREF_SLEEP_END, 0L) >
+                System.currentTimeMillis()
+            val cuentaAtras = seccionActual == "identificar" &&
+                prefs.getBoolean(RadioService.PREF_AUTOMATICO, false) &&
+                controller?.isPlaying == true
+            ui.postDelayed(this, if (apagadoArmado || cuentaAtras) 1000L else 5000L)
+        }
+    }
+
+    private val observadorVolumen = object : android.database.ContentObserver(ui) {
+        override fun onChange(selfChange: Boolean) {
+            syncVolume()
         }
     }
 
     private fun actualizarContadorAutomatico() {
+        if (seccionActual != "identificar") return
         val contador = contadorAutomatico
         if (!prefs.getBoolean(RadioService.PREF_AUTOMATICO, false)) {
             contador.visibility = View.GONE
@@ -154,12 +178,11 @@ class MainActivity : AppCompatActivity() {
         sleepRemaining = findViewById(R.id.sleepRemaining)
         oyentes = findViewById(R.id.oyentes)
         contadorAutomatico = findViewById(R.id.contadorAutomatico)
-
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        }
+        resumenApagado = findViewById(R.id.resumenApagado)
+        miniEstado = findViewById(R.id.miniEstado)
+        miniTitulo = findViewById(R.id.miniTitulo)
+        miniPunto = findViewById(R.id.miniPunto)
+        miniBoton = findViewById(R.id.miniBoton)
 
         // Volumen del sistema
         val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -178,9 +201,9 @@ class MainActivity : AppCompatActivity() {
         gainSlider.addOnChangeListener { _, value, fromUser ->
             if (fromUser) {
                 gainValue.text = "+${value.toInt()} dB"
-                sendFx()
-                Cuenta.observarAjustes(this)
-                Cuenta.sincronizarEnSegundoPlano(this)
+                sendFx(guardar = false)
+                ui.removeCallbacks(guardarAjustesRetrasado)
+                ui.postDelayed(guardarAjustesRetrasado, 800L)
             }
         }
         findViewById<Chip>(R.id.presetNormal).setOnClickListener { applyPreset(0) }
@@ -323,8 +346,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun procesarAtajo(intent: Intent?) {
+        val artistaAviso = intent?.getStringExtra(AvisosFavorito.EXTRA_ARTISTA)
+        val tituloAviso = intent?.getStringExtra(AvisosFavorito.EXTRA_TITULO)
+        if (artistaAviso != null || tituloAviso != null) {
+            intent.removeExtra(AvisosFavorito.EXTRA_ARTISTA)
+            intent.removeExtra(AvisosFavorito.EXTRA_TITULO)
+            val clave = HistorialTemas.claveNormalizada(
+                artistaAviso ?: "",
+                tituloAviso ?: ""
+            )
+            val tema = HistorialTemas.leer(this).firstOrNull {
+                HistorialTemas.claveNormalizada(it.artista, it.titulo) == clave
+            }
+            ui.post {
+                if (tema != null) {
+                    mostrarCancion(tema)
+                } else {
+                    mostrarSeccion("biblioteca", true)
+                }
+            }
+        }
         when (intent?.getStringExtra("accion_atajo")) {
             "reproducir" -> {
+                pedirPermisoNotificacionesSiProcede()
                 val c = controller
                 if (c != null) {
                     c.prepare()
@@ -347,12 +391,14 @@ class MainActivity : AppCompatActivity() {
     private val sondeoOyentes = object : Runnable {
         override fun run() {
             if (!actividadVisible) return
-            cargarOyentes()
-            ui.postDelayed(this, 30000)
+            if (seccionActual == "inicio" && ventanaActual == null) cargarOyentes()
+            ui.postDelayed(this, 60_000L)
         }
     }
 
     private fun cargarOyentes() {
+        if (oyentesEnCurso) return
+        oyentesEnCurso = true
         Thread {
             var texto = ""
             try {
@@ -368,13 +414,20 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (_: Exception) {
             }
-            if (texto.isNotEmpty()) ui.post { if (oyentes.text.toString() != texto) oyentes.text = texto }
+            ui.post {
+                oyentesEnCurso = false
+                if (texto.isNotEmpty() && oyentes.text.toString() != texto) oyentes.text = texto
+            }
         }.start()
     }
 
     override fun onStart() {
         super.onStart()
         actividadVisible = true
+        contentResolver.registerContentObserver(
+            android.provider.Settings.System.CONTENT_URI, true, observadorVolumen
+        )
+        syncVolume()
         ui.removeCallbacks(sondeoOyentes)
         ui.post(sondeoOyentes)
         val token = SessionToken(this, ComponentName(this, RadioService::class.java))
@@ -412,6 +465,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         actividadVisible = false
+        contentResolver.unregisterContentObserver(observadorVolumen)
         ui.removeCallbacks(sondeoOyentes)
         ui.removeCallbacks(tick)
         controller?.removeListener(playerListener)
@@ -446,9 +500,22 @@ class MainActivity : AppCompatActivity() {
         if (c.playWhenReady) {
             c.pause()
         } else {
+            pedirPermisoNotificacionesSiProcede()
             c.prepare()
             c.play()
         }
+    }
+
+    private fun pedirPermisoNotificacionesSiProcede() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        if (AvisosFavorito.permisoYaPedido(this)) return
+        AvisosFavorito.marcarPermisoPedido(this)
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
     }
 
     private fun prepararNavegacion() {
@@ -566,12 +633,14 @@ class MainActivity : AppCompatActivity() {
         ventanaActual = ventana
         ventana.visibility = View.VISIBLE
         ventana.bringToFront()
+        equalizerView.visibility = View.INVISIBLE
         animarEntrada(ventana, 22)
     }
 
     private fun cerrarVentana() {
         val ventana = ventanaActual
         ventanaActual = null
+        equalizerView.visibility = View.VISIBLE
         if (ventana != null && !movimientoReducido()) {
             ventana.animate().cancel()
             ventana.animate().alpha(0f).translationY(14 * resources.displayMetrics.density)
@@ -611,6 +680,7 @@ class MainActivity : AppCompatActivity() {
         val letra = findViewById<MaterialButton>(R.id.cancionLetra)
         if (tema == null) {
             etiqueta.text = "QUÉ ESTÁ SONANDO"
+            caratula.tag = null
             caratula.setImageResource(R.drawable.kebrao_cover)
             caratula.contentDescription = "KEBRAO, breakbeat 24/7"
             titulo.text = "Todavía no sabemos qué suena"
@@ -1942,16 +2012,19 @@ class MainActivity : AppCompatActivity() {
         gainValue.text = "+${db} dB"
     }
 
-    private fun sendFx() {
+    private fun sendFx(guardar: Boolean = true) {
         val ganancia = gainSlider.value.toInt()
         val eq = eqChips[eqGroup.checkedChipId] ?: RadioService.EQ_NATURAL
-        prefs.edit().putInt(RadioService.KEY_GAIN_DB, ganancia).putInt(RadioService.KEY_EQ, eq).apply()
+        if (guardar) {
+            prefs.edit().putInt(RadioService.KEY_GAIN_DB, ganancia)
+                .putInt(RadioService.KEY_EQ, eq).apply()
+        }
         val args = Bundle().apply {
             putInt(RadioService.KEY_GAIN_DB, ganancia)
             putInt(RadioService.KEY_EQ, eq)
+            putBoolean(RadioService.KEY_GUARDAR, guardar)
         }
         controller?.sendCustomCommand(SessionCommand(RadioService.CMD_SET_FX, Bundle.EMPTY), args)
-        actualizarResumenes()
     }
 
     private fun sendSleep(minutes: Int) {
@@ -1968,7 +2041,8 @@ class MainActivity : AppCompatActivity() {
         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         if (volumeSlider.value.toInt() != cur) volumeSlider.value = cur.toFloat()
-        volumeValue.text = "$cur/$max"
+        val texto = "$cur/$max"
+        if (volumeValue.text.toString() != texto) volumeValue.text = texto
     }
 
     private fun updateSleepText() {
@@ -1977,12 +2051,19 @@ class MainActivity : AppCompatActivity() {
         if (end > 0 && left > 0) {
             val m = left / 60_000
             val s = (left / 1000) % 60
-            sleepRemaining.text = String.format("Apagado en %d:%02d", m, s)
-            findViewById<TextView>(R.id.resumenApagado).text =
-                String.format("Se detiene en %d:%02d", m, s)
+            val textoApagado = String.format("Apagado en %d:%02d", m, s)
+            if (sleepRemaining.text.toString() != textoApagado) {
+                sleepRemaining.text = textoApagado
+            }
+            val textoResumen = String.format("Se detiene en %d:%02d", m, s)
+            if (resumenApagado.text.toString() != textoResumen) {
+                resumenApagado.text = textoResumen
+            }
         } else {
-            sleepRemaining.text = ""
-            findViewById<TextView>(R.id.resumenApagado).text = "Desactivado"
+            if (sleepRemaining.text.isNotEmpty()) sleepRemaining.text = ""
+            if (resumenApagado.text.toString() != "Desactivado") {
+                resumenApagado.text = "Desactivado"
+            }
             // El temporizador terminó (el servicio pone el fin a 0): desmarcar el chip.
             val confirmado = System.currentTimeMillis() - sleepArmedAtMs > 3000
             if ((end > 0 || confirmado) && sleepGroup.checkedChipId != R.id.sleepOff) sleepGroup.check(R.id.sleepOff)
@@ -2002,8 +2083,11 @@ class MainActivity : AppCompatActivity() {
             c.isPlaying -> { label = "EN DIRECTO"; dotColor = Color.parseColor("#C8FF2E") }
             else -> { label = "EN ESPERA"; dotColor = Color.parseColor("#8C8B84") }
         }
-        status.text = label
         if (label != ultimaEtiquetaEstado) {
+            status.text = label
+            miniEstado.text = label
+            liveDot.background.mutate().setTint(dotColor)
+            miniPunto.background.mutate().setTint(dotColor)
             ultimaEtiquetaEstado = label
             status.announceForAccessibility(
                 when (label) {
@@ -2015,18 +2099,21 @@ class MainActivity : AppCompatActivity() {
                 }
             )
         }
-        liveDot.background.mutate().setTint(dotColor)
-        playButton.text = if (wants) "Detener" else "Reproducir"
-        playButton.setIconResource(if (wants) R.drawable.ic_pause else R.drawable.ic_play)
+        if (wants != ultimoQuiereMostrado) {
+            ultimoQuiereMostrado = wants
+            playButton.text = if (wants) "Detener" else "Reproducir"
+            playButton.setIconResource(if (wants) R.drawable.ic_pause else R.drawable.ic_play)
+            miniBoton.setIconResource(
+                if (wants) R.drawable.ic_pause_negro else R.drawable.ic_play_negro
+            )
+        }
         equalizerView.active = c.isPlaying
 
         val title = c.mediaMetadata.title?.toString().orEmpty()
-        findViewById<TextView>(R.id.miniEstado).text = label
-        findViewById<TextView>(R.id.miniTitulo).text =
-            if (title.isBlank() || title == "KEBRAO") "Breakbeat 24/7" else title
-        findViewById<View>(R.id.miniPunto).background.mutate().setTint(dotColor)
-        findViewById<MaterialButton>(R.id.miniBoton).setIconResource(
-            if (wants) R.drawable.ic_pause_negro else R.drawable.ic_play_negro
-        )
+        val tituloMini = if (title.isBlank() || title == "KEBRAO") "Breakbeat 24/7" else title
+        if (tituloMini != ultimoTituloMini) {
+            ultimoTituloMini = tituloMini
+            miniTitulo.text = tituloMini
+        }
     }
 }
